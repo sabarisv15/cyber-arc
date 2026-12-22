@@ -41,7 +41,7 @@ if [[ "$SKIP_OPENCODE" -eq 0 ]]; then
   fi
 fi
 
-mkdir -p "$TARGET_DIR/plugins" "$TARGET_DIR/skills"
+mkdir -p "$TARGET_DIR/commands" "$TARGET_DIR/plugins" "$TARGET_DIR/skills"
 
 if [[ -f "$TARGET_DIR/opencode.jsonc" ]]; then
   BACKUP="$TARGET_DIR/opencode.jsonc.bak.$(date +%Y%m%d_%H%M%S)"
@@ -50,6 +50,9 @@ if [[ -f "$TARGET_DIR/opencode.jsonc" ]]; then
 fi
 
 cp "$ROOT_DIR/config/AGENTS.md" "$TARGET_DIR/AGENTS.md"
+if [[ -d "$ROOT_DIR/config/commands" ]]; then
+  cp -a "$ROOT_DIR/config/commands/." "$TARGET_DIR/commands/"
+fi
 case "$PROVIDER_MODE" in
   muse15)   cp "$ROOT_DIR/config/opencode.muse15.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
   adaption) cp "$ROOT_DIR/config/opencode.adaption.example.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
@@ -80,7 +83,7 @@ fi
 
 find "$TARGET_DIR/skills" -type f -name "*.py" -exec chmod +x {} +
 
-echo "[arcnave-install] Installed ArcNave General Harness to $TARGET_DIR (provider=$PROVIDER_MODE)"
+echo "[arcnave-install] Installed Cyber-Arc Cybercrime Investigation Harness to $TARGET_DIR (provider=$PROVIDER_MODE)"
 echo "[arcnave-install] Skills installed  : $(ls -1 "$TARGET_DIR/skills" | wc -l)"
 echo "[arcnave-install] Plugins installed : $(ls -1 "$TARGET_DIR/plugins" | tr '\n' ' ')"
 echo "[arcnave-install] Next step: export your provider env vars (see README.md) and run sandbox/run-chat.sh or sandbox/run-server.sh"

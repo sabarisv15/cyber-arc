@@ -133,6 +133,7 @@ exec bwrap \
   --bind "$SBX/tmp" /tmp \
   --dir /workspace \
   --bind "$SBX/work" /workspace/work \
+  --ro-bind "$INPUT_SRC" /workspace/evidence \
   --ro-bind "$INPUT_SRC" /workspace/work/evidence \
   --ro-bind "$INPUT_SRC" /workspace/input \
   --bind "$SBX/home" /sandbox/home \
@@ -150,6 +151,9 @@ exec bwrap \
   --setenv OPENBLAS_NUM_THREADS 4 \
   --setenv OPENCODE_LOG_LEVEL ERROR \
   --setenv OPENCODE_SESSION_BWRAP 0 \
+  --setenv OPENCODE_AUDIT_LOG "${OPENCODE_AUDIT_LOG:-/tmp/opencode_audit.jsonl}" \
+  --setenv MUSE_BASE_URL "${MUSE_BASE_URL:-http://127.0.0.1:8080/v1}" \
+  --setenv MUSE_API_KEY "${MUSE_API_KEY:-}" \
   --setenv VLLM_BASE_URL "${VLLM_BASE_URL:-http://127.0.0.1:8000/v1}" \
   --setenv VLLM_API_KEY "${VLLM_API_KEY:-}" \
   --setenv ADAPTION_API_KEY "${ADAPTION_API_KEY:-}" \

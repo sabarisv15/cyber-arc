@@ -9,6 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     OPENCODE_LOG_LEVEL=ERROR \
     OPENCODE_SESSION_ROOT=/tmp/opencode-sessions \
     OPENCODE_SESSION_BWRAP=auto \
+    OPENCODE_AUDIT_LOG=/tmp/opencode_audit.jsonl \
     HOME=/home/user \
     PATH="/home/user/.opencode/bin:/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
@@ -44,7 +45,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # 2. Non-root user matching sandbox path layout
 RUN useradd -m -s /bin/bash user \
-    && mkdir -p /home/user/.config/opencode/plugins /home/user/.config/opencode/skills /home/user/.opencode/bin /home/user/.cache/rapid_doc/models /home/user/workspace
+    && mkdir -p /home/user/.config/opencode/commands /home/user/.config/opencode/plugins /home/user/.config/opencode/skills /home/user/.opencode/bin /home/user/.cache/rapid_doc/models /home/user/workspace
 
 # 3. Install pinned Python packages
 COPY specs/requirements-core.txt /tmp/requirements-core.txt
@@ -53,7 +54,9 @@ RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements-cor
 
 # 4. Copy OpenCode General Harness config, plugins, skills, and sandbox launchers
 COPY config/AGENTS.md /home/user/.config/opencode/AGENTS.md
+COPY config/commands/ /home/user/.config/opencode/commands/
 COPY config/opencode.jsonc /home/user/.config/opencode/opencode.jsonc
+COPY config/opencode.muse15.jsonc /home/user/.config/opencode/opencode.muse15.jsonc
 COPY config/opencode.adaption.example.jsonc /home/user/.config/opencode/opencode.adaption.example.jsonc
 COPY plugins/ /home/user/.config/opencode/plugins/
 COPY skills/ /home/user/.config/opencode/skills/

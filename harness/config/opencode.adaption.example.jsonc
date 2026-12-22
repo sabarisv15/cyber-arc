@@ -1,6 +1,6 @@
 {
-  // ArcNave General Harness Configuration (Alternative: Adaption Labs Hosted API)
-  // Copy this file to ~/.config/opencode/opencode.jsonc and export ADAPTION_API_KEY.
+  // OpenCode V2 Cybercrime Investigation Harness Configuration (Alternative: Adaption Labs Testing)
+  // Install via: bash sandbox/install.sh --adaption  (and export ADAPTION_API_KEY)
   "$schema": "https://opencode.ai/config.json",
   "update": "disable",
   "model": "adaption/gemma-4-31b-it#think",
@@ -14,7 +14,7 @@
     "-opencode.tool.cross-session"
   ],
 
-  // Async background compaction: reuses prompt cache without blocking.
+  // Async background compaction (OpenCode v2.6.3): reuses prompt cache without blocking.
   "compaction": {
     "auto": true,
     "background": true,
@@ -48,13 +48,16 @@
     { "action": "browser", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "external_directory", "resource": "~/.config/opencode/skills/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/workspace/evidence/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/workspace/input/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/tmp/opencode-sessions/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
     { "action": "read", "resource": "~/.config/opencode/skills/*", "effect": "allow" },
+    { "action": "read", "resource": "/workspace/evidence/*", "effect": "allow" },
     { "action": "read", "resource": "/workspace/input/*", "effect": "allow" },
     { "action": "read", "resource": "/tmp/opencode-sessions/*", "effect": "allow" },
     { "action": "edit", "resource": "~/.config/opencode/skills/*", "effect": "deny" },
+    { "action": "edit", "resource": "/workspace/evidence/*", "effect": "deny" },
     { "action": "edit", "resource": "/workspace/input/*", "effect": "deny" }
   ],
 

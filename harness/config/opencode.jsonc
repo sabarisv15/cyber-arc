@@ -1,14 +1,14 @@
 {
-  // ArcNave General Harness Configuration (Self-Hosted vLLM Gemma 4 31B)
+  // OpenCode V2 Cybercrime Investigation Harness Configuration (Default: Offline vLLM Gemma 4 31B)
   // Official docs: https://opencode.ai/docs/configure/config/
-  // Swap with config/opencode.adaption.example.jsonc if using Adaption Labs API.
+  // Swap with config/opencode.adaption.example.jsonc for Adaption Labs API testing.
   "$schema": "https://opencode.ai/config.json",
   "update": "disable",
   "model": "vllm-gemma/gemma-4-31b-it#think",
   "default_agent": "build",
 
   // Disable unused auto-detected providers AND built-in cross-session tools
-  // so Chat B can never search, read, or message Chat A's history.
+  // so Case B can never search, read, or message Case A's investigation history.
   "plugins": [
     "-opencode.provider.ollama",
     "-opencode.provider.lmstudio",
@@ -17,7 +17,7 @@
     "-opencode.tool.cross-session"
   ],
 
-  // Async background compaction:
+  // Async background compaction (OpenCode v2.6.3 + Perplexity architecture):
   // summarizes ahead of time in background while reusing prompt cache.
   "compaction": {
     "auto": true,
@@ -28,7 +28,7 @@
     "buffer": "15%"
   },
 
-  // Prefix cache warming: keeps local vLLM KV cache warm
+  // Prefix cache warming (OpenCode v2.6.3): keeps local vLLM KV cache warm
   // every 4 minutes across pauses/long commands for up to 30 minutes.
   "warming": {
     "interval": "auto",
@@ -56,20 +56,23 @@
     { "action": "browser", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "external_directory", "resource": "~/.config/opencode/skills/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/workspace/evidence/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/workspace/input/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/tmp/opencode-sessions/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
     { "action": "read", "resource": "~/.config/opencode/skills/*", "effect": "allow" },
+    { "action": "read", "resource": "/workspace/evidence/*", "effect": "allow" },
     { "action": "read", "resource": "/workspace/input/*", "effect": "allow" },
     { "action": "read", "resource": "/tmp/opencode-sessions/*", "effect": "allow" },
     { "action": "edit", "resource": "~/.config/opencode/skills/*", "effect": "deny" },
+    { "action": "edit", "resource": "/workspace/evidence/*", "effect": "deny" },
     { "action": "edit", "resource": "/workspace/input/*", "effect": "deny" }
   ],
 
-  // Defense-in-depth policies (official /policies spec):
-  // - Only allow configured provider
-  // - Block web/browser/codemode execute tools
-  // - Block all opencode_session_* cross-session history/prompt tools
+  // Air-gapped & strict case-isolation policies:
+  // - Only allow configured offline vLLM provider
+  // - Block all cross-session history/prompt tools (opencode_session_*)
+  // - Block web search, fetch, browser, MCP, and codemode execute
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "vllm-gemma", "effect": "allow" },
@@ -92,11 +95,11 @@
 
   "providers": {
     "vllm-gemma": {
-      "name": "ArcNave — Gemma 4 31B (Local GPU)",
+      "name": "Gemma 4 31B IT (Offline vLLM)",
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
         // Set before running:
-        //   export VLLM_BASE_URL="http://127.0.0.1:8000/v1"  (or your HTTPS endpoint)
+        //   export VLLM_BASE_URL="http://127.0.0.1:8000/v1"
         //   export VLLM_API_KEY="your-secret-api-key"
         "baseURL": "{env:VLLM_BASE_URL}",
         "apiKey": "{env:VLLM_API_KEY}"
@@ -104,7 +107,7 @@
       "models": {
         "gemma-4-31b-it": {
           "modelID": "google/gemma-4-31B-it",
-          "name": "Gemma 4 31B IT",
+          "name": "Gemma 4 31B IT (Offline vLLM)",
           "capabilities": {
             "tools": true,
             "input": ["text", "image"],
@@ -119,8 +122,6 @@
             "input": 110000,
             "output": 16384
           },
-          // Omitting reasoningField auto-detects
-          // the streamed field ("reasoning" on vLLM 0.35+, else "reasoning_content").
           "compatibility": {
             "requireReasoning": true
           },

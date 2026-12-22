@@ -1,0 +1,88 @@
+---
+name: cybercrime-investigation
+description: Universal offline parser and investigative analyzer for cybercrime case folders containing CDR, IPDR, CAF, Bank Statements, 1930/NCRP money trails, WhatsApp/Telegram chat exports, phishing EML files, and photo EXIF/GPS evidence across CSV, TSV, XLSX, XLS, ODS, XLSB, PDF, DOC/DOCX, PPT/PPTX, EML, TXT/JSON, image, and ZIP archives. Use whenever the user shares case files or asks to scan, parse, reconcile, profile a suspect/number/IMEI/account, correlate calls with bank transfers, or find missing investigative links.
+---
+
+# Cybercrime Case Investigation & Record Parsing Workflow
+
+Use this skill for all telecom (CDR, IPDR, CAF), financial (Bank Statements, 1930/NCRP complaint/money-trail exports), digital communication (WhatsApp/Telegram chats, phishing `.eml` headers/body), and media (photo EXIF/GPS) investigative analysis across CSV, TSV, XLSX, XLS, ODS, XLSB, PDF (including PDF CDR/IPDR/CAF and bank statements), DOC/DOCX, PPT/PPTX, EML, TXT/JSON, images, and ZIP archives. Automatic normalization handles IPv6 addresses, 14/15-digit IMEI (`IMEI-14` prefix matching), and Cell-ID / CGI tower identifiers. Never eyeball raw CSV/Excel tables or perform mental arithmetic across rows. Always execute the deterministic local scripts below and report verified output with exact `(source_file, source_row_or_page)` citations.
+
+## Bundled Offline Scripts
+
+Both scripts run 100% offline with zero network calls and never modify source case files (read-only access + SHA-256 hashing):
+
+1. **Scanner & Universal Parser:**
+   `~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py`
+2. **Deterministic Case Analyzer:**
+   `~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py`
+
+## Mandatory Execution Order
+
+### Step 1: Officer Confirmation Gate (Scan First vs Direct Ingest)
+- **Scan first (read-only, DO NOT parse yet):** Whenever the user says they uploaded/shared a new case folder or asks to check/inspect/scan the folder WITHOUT explicitly asking to parse or analyze the records right now:
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py scan "<folder_or_file>"
+  ```
+  Present a clear inventory table (`File Name`, `File Type`, `Detected Record Type`, `SHA-256`, `Status / OCR Flag`) and ask the officer to confirm which files to parse (and separately confirm OCR for any file flagged `needs_ocr`) before running `ingest`. Always include the `SHA-256` column in the scan table (mandatory for court chain-of-custody — never omit it).
+- **Direct ingest (when the user explicitly asks to parse, analyze, profile, or investigate the files):**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py ingest "<folder_or_file>" --db /tmp/case.db
+  ```
+  Optional flags:
+  - `--files "file1.csv,file2.xlsx"` to parse only a user-selected subset.
+  - `--type-override "log.csv=IPDR,cust.csv=CAF"` when a non-standard file needs manual record-type override.
+  - `--no-pdf-ocr` if scanned PDFs must wait for explicit IO confirmation before OCR.
+
+Always report the import counts cleanly: files loaded, files skipped with reasons, rows loaded, and `rows_rejected` with reasons (never hide rejected or unparsed rows).
+
+### Step 2: Run Deterministic Case Analysis
+- **Full structured case analysis (CDR rankings, daily first/last call patterns, anomalies, IPDR/CGNAT pivots, CAF gaps, bank sweeps/hops, CDR<->Bank time-window correlation, missing links):**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py summary --db /tmp/case.db --top 10 --window-mins 30 --night-start 0 --night-end 5
+  ```
+  Optional flags:
+  - `--night-start <0-23>` and `--night-end <0-23>` to customize the night-time call window (defaults: `0` to `5`, i.e., `00:00–05:00`; also supports wrap-around windows such as `--night-start 22 --night-end 5`).
+  - Automatically outputs FR-8.2 **daily first/last call** timestamps and contacts per day alongside top contacts, busiest days/hours, and night-time activity.
+- **360-degree profile for a specific mobile number, IMEI, IP address, bank account, or subscriber name:**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py entity --db /tmp/case.db --query "<identifier>"
+  ```
+  - **Mandatory DB Lookup Before Saying "Not Found":** Whenever the officer asks about ANY specific mobile number, bank account, IMEI, IP, or name, ALWAYS execute `analyze_case.py entity` on `/tmp/case.db` for EVERY requested identifier before answering — never conclude an identifier is absent from memory or from a top-N summary alone.
+- **Focused CDR <-> Bank timestamp overlap check:**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py correlate --db /tmp/case.db --window-mins 30 --limit 100 --per-txn 5
+  ```
+- **Full-text search across memos, scanned FIR OCR, PDFs & DOCX documents (SQLite FTS5):**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py search-docs --db /tmp/case.db --query "<VEHICLE_REG_OR_NAME_OR_IMEI>"
+  ```
+  Plain text investigative memos (`.txt`), scanned PDF OCR text, and Office documents are automatically indexed in `evidence_documents` + `evidence_documents_fts`, and unmapped extra telecom/bank CSV columns (such as `Device_Notes` or `Remarks`) are preserved in `extra_json` and surfaced in `summary` and `entity` queries.
+- **Scanned Bilingual (Tamil + English) OCR Cross-Check:** `parse_records.py` runs Tesseract at 300 DPI with automatic `tam+eng` detection when Tamil traineddata is installed. Because Tesseract's multi-language mode can still introduce minor script noise on dense mixed-language scans, render and visually inspect the page image (using the `pdf` skill's `render_pages.py`) before quoting garbled Tamil narrative lines.
+- **PDF Report SHA-256 Hash Table Wrapping:** When generating PDF investigative reports with ReportLab, always wrap 64-character SHA-256 hashes (and other long unbroken strings) in `Paragraph` objects using `fontName="Courier", fontSize=6.5, leading=8.5, wordWrap="CJK", splitLongWords=1` inside fixed `colWidths` columns (give the SHA-256 column at least `270pt` width on A4 so all 64 hex chars fit cleanly on a single line without orphan 2-char wraps, while `wordWrap="CJK"` prevents overflow on narrower tables).
+
+## Indian Police Cybercrime Pivot Checklist (MHA / I4C / DoT SOP)
+
+Verify and present every applicable pivot from the script JSON output with exact `(source_file, source_row_or_page)` provenance:
+
+1. **SIM-Swap & Multi-SIM Handset Pivot:** Same IMEI used across multiple numbers, or same number across multiple IMEIs; cross-check CDR IMEI against CAF activation IMEI.
+2. **Communication & Behavioral Indicators:** Top contacts (counts, duration, first/last call), busiest days/hours, night-time calls (`00:00–05:00`), call forwarding numbers, and sudden activity spikes.
+3. **IPDR & CGNAT Disambiguation:** Shared public/source IPs across accounts/numbers. Explicitly check whether `source_port` / `public_port` is present — without port numbers, CGNAT IPs are shared by many subscribers and require ISP NAT syslog with port numbers before attribution.
+4. **Financial Trail & Mule-Account Indicators:** Rapid credit-to-debit sweeps (`<= 30 min`), pass-through hops (`A -> B -> C`), round-amount transfers, and mismatch between bank KYC mobile and SMS-alert mobile.
+5. **Cross-Record Timeline Correlation:** Calls/SMS or IPDR logins occurring within `±30 min` of high-value bank transfers.
+6. **Evidence Gaps & Next Investigative Leads:** Active numbers missing CAF, downstream beneficiary accounts needing bank statements/KYC, missing CGNAT port logs, or rejected/unreadable rows.
+
+## Strict Analytical & Formatting Guardrails
+
+- **Mandatory Inline Evidence Citations:** Every single contact, count, busiest day, night call, bank account, amount, anomaly, and time correlation in your answer MUST include an inline proof citation copied verbatim from the script JSON (`citation`, `sample_file`/`sample_row_or_page`, `source_file`/`source_row_or_page`, `call_source`, `bank_source`, `credit_source`, `debit_source`) in the exact format `[file_name, Row N]` for CSV/Excel or `[file_name, Page N]` for PDFs (never write `Row N` for a `.pdf` file).
+  - Example: `Top Contact Pair: 6653622663 -> 9828808678 (5 calls, 894s) [cdr_records.csv, Row 656]`
+  - Example: `Top Debit Account: ACCOUNT_00478 (Rs. 4,32,927.24 across 30 txns) [bank_transactions.csv, Row 42]`
+  - Example: `Same-Day Sweep: Federal Bank Rs. 24,000.00 on 2025-05-14 [kvbfedral.pdf, Page 4]`
+- **Plain Formatting:** Always use plain ASCII arrows (`->`, `<->`, `+/-`), never LaTeX math symbols (`$\rightarrow$`, `$\leftrightarrow$`, `$\pm$`).
+- **Indicator-Only Framing:** Never declare guilt, intent, conspiracy, or arrest recommendations. State factual observations only (e.g., `"indicator of potential mule-account pass-through requiring bank KYC verification"`).
+- **Language Matching:** Reply in the officer's exact language (English, Tamil, or Tanglish) while preserving exact verified numbers, identifiers, and `[file_name, Row/Page N]` citations.
+- **Follow-Up & Final Briefing Fidelity:** Even in multi-turn follow-up summaries or Tamil/English SP reports, carry forward every inline `[file_name, Row/Page N]` citation, every verified legal section from earlier turns (never drop sections like BNSS 94), exact IMEI-to-number ownership (never attribute one number's IMEI to another number), and exact time precision (never describe a `same_day_no_timestamp` date-only sweep as "within minutes" / "சில நிமிடங்களிலேயே").
+- **No Cross-File Bank Name Assumption:** Never assign one file's bank name (e.g., from a PDF statement) to accounts coming from a different CSV/Excel file whose `bank_name_note` shows the bank name is absent — state clearly that the bank name must be verified from KYC/account master.
+- **No Unprompted Legal Sections:** Do NOT add legal sections, IPC/BNS/IT Act citations, or statutory advice unless the user explicitly asks a legal question.
+- **No Fabrication:** If a field, file, or record type (e.g., CAF or IPDR) is absent from the case folder, state plainly that it is not present in the uploaded records.
+- **Report vs. Official Letter / Email Draft Rules (FR-4.3):** Every generated investigative report (e.g., SP Case Summary, Forensic Analysis Report — PDF, DOCX, or Markdown) MUST include: case number, generating officer/user, timestamp, every source file's name and SHA-256 hash (copied verbatim from `/tmp/case.db` `source_files` or `scan`), and the exact verbatim disclaimer `"This document is a processed extract. Original files are preserved unaltered."` Official letters (e.g., BNSS Sec 94 TSP/Bank notices) and email drafts MUST include case number, generating officer/user, and timestamp, and MUST NOT include source file names, SHA-256 hashes, or that processed-extract disclaimer.
+- **Zero Unfilled Placeholders — Ask Officer First (FR-12.3):** Before generating any final investigative report, official notice/letter, or email draft, verify whether mandatory fields (case/crime number, police station, IO name/designation, recipient TSP/bank nodal officer details, response deadline) are present in the case records or conversation. If any mandatory field is missing, STOP and ask the officer to provide those missing mandatory fields FIRST before creating the final file — never invent fake values and never leave `[________]` placeholders in final documents unless the officer explicitly instructs you to produce a blank draft template right now.

@@ -1,0 +1,3175 @@
+#!/usr/bin/env python3
+"""
+Universal Offline Cybercrime Record Scanner & Parser (FR-3, FR-4.1, FR-5, Section 16).
+
+Supports:
+  - Read-only folder scanning with raw-byte SHA-256 hashing (FR-3.1..3.5, FR-4.1..4.2)
+  - Universal header-row scoring (handles arbitrary metadata lines above headers)
+  - Tabular formats: CSV, TSV (UTF-16/UTF-8-BOM/UTF-8/CP1252/Latin-1, >128KB cells, quote-aware delimiter detection),
+    XLSX (openpyxl read_only + reset_dimensions + password detection), XLS (xlrd + HTML-as-XLS fallback), ODS (native stdlib ZIP/XML)
+  - Archives: ZIP (Zip-Slip protected, 500MB cap, archive.zip::inner_file provenance)
+  - Documents: DOCX, PPTX (nested & header/footer tables), legacy DOC/PPT (via isolated soffice)
+  - PDFs: Digital & scanned Bank Statements (via extract_pdf.py + verify_ledger.py), PDF CDR/IPDR/CAF/NCRP tables & text
+  - Media: Standalone images (JPG/PNG/TIF/WEBP) EXIF/GPS metadata + optional OCR
+  - Cybercrime Records: CDR, IPDR, CAF, Bank Statements, Cell Tower Master, 1930/NCRP Money-Trail,
+    WhatsApp/Telegram Chat Exports (.txt/.json), Phishing Emails (.eml)
+  - Full row/page traceability (FR-5.5) & zero silent drops with rejected-row reasons (FR-5.6)
+  - Fast bulk SQLite storage (WAL, busy_timeout, foreign_keys, REAL numeric bank columns, imei_tac14, cell_cgi)
+
+Zero network calls. Pure offline Python.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import email
+import email.policy
+import email.utils
+import hashlib
+import io
+import ipaddress
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+import zipfile
+from decimal import Decimal, InvalidOperation
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+# Allow >128KB CSV cells without crashing
+try:
+    csv.field_size_limit(min(sys.maxsize, 100 * 1024 * 1024))
+except OverflowError:
+    csv.field_size_limit(10 * 1024 * 1024)
+
+IST_TZ = dt.timezone(dt.timedelta(hours=5, minutes=30))
+MAX_ZIP_EXTRACT_BYTES = 500 * 1024 * 1024  # 500 MB safety cap
+
+
+class PasswordProtectedError(Exception):
+    """Raised when an Excel/Office file is encrypted and cannot be opened without a password."""
+
+
+# ---------------------------------------------------------------------------
+# PostgreSQL-compatible DDL (SQLite local runtime; drops cleanly onto Postgres)
+# ---------------------------------------------------------------------------
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS source_files (
+    file_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_name      TEXT NOT NULL,
+    file_path      TEXT NOT NULL,
+    size_bytes     INTEGER NOT NULL,
+    sha256         TEXT NOT NULL,
+    file_type      TEXT NOT NULL,
+    record_type    TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    header_row     INTEGER,
+    rows_read      INTEGER DEFAULT 0,
+    rows_loaded    INTEGER DEFAULT 0,
+    rows_rejected  INTEGER DEFAULT 0,
+    warnings_json  TEXT,
+    metadata_json  TEXT,
+    ingested_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cdr_records (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id            INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file        TEXT NOT NULL,
+    sheet_name         TEXT,
+    source_row         INTEGER NOT NULL,
+    calling_raw        TEXT,
+    calling_norm       TEXT,
+    called_raw         TEXT,
+    called_norm        TEXT,
+    call_datetime      TEXT,
+    duration_sec       INTEGER,
+    call_type          TEXT,
+    service_type       TEXT,
+    imei               TEXT,
+    imei_tac14         TEXT,
+    imsi               TEXT,
+    cell_id            TEXT,
+    cell_cgi           TEXT,
+    last_cell_id       TEXT,
+    tower_location     TEXT,
+    call_forwarding_no TEXT,
+    roaming            TEXT,
+    extra_json         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ipdr_records (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id            INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file        TEXT NOT NULL,
+    sheet_name         TEXT,
+    source_row         INTEGER NOT NULL,
+    msisdn_raw         TEXT,
+    msisdn_norm        TEXT,
+    user_id            TEXT,
+    source_ip          TEXT,
+    source_port        TEXT,
+    public_ip          TEXT,
+    public_port        TEXT,
+    dest_ip            TEXT,
+    dest_port          TEXT,
+    nat_type           TEXT,
+    session_start      TEXT,
+    session_end        TEXT,
+    data_volume_bytes  INTEGER,
+    imei               TEXT,
+    imei_tac14         TEXT,
+    imsi               TEXT,
+    cell_id            TEXT,
+    cell_cgi           TEXT,
+    domain             TEXT,
+    extra_json         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS caf_records (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id             INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file         TEXT NOT NULL,
+    sheet_name          TEXT,
+    source_row_or_page  INTEGER NOT NULL,
+    mobile_raw          TEXT,
+    mobile_norm         TEXT,
+    subscriber_name     TEXT,
+    father_spouse_name  TEXT,
+    dob                 TEXT,
+    address             TEXT,
+    id_type             TEXT,
+    id_number           TEXT,
+    sim_iccid           TEXT,
+    imei_at_activation  TEXT,
+    imei_tac14          TEXT,
+    activation_date     TEXT,
+    operator            TEXT,
+    circle              TEXT,
+    extra_json          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS bank_transactions (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id               INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file           TEXT NOT NULL,
+    sheet_name            TEXT,
+    source_row_or_page    INTEGER NOT NULL,
+    account_no            TEXT,
+    account_role          TEXT,
+    bank_ifsc             TEXT,
+    txn_datetime          TEXT,
+    narration             TEXT,
+    debit                 REAL,
+    credit                REAL,
+    amount                REAL,
+    txn_type              TEXT,
+    balance               REAL,
+    mode                  TEXT,
+    counterparty_account  TEXT,
+    utr_ref               TEXT,
+    kyc_mobile_norm       TEXT,
+    sms_alert_mobile_norm TEXT,
+    repaired              INTEGER DEFAULT 0,
+    extra_json            TEXT
+);
+
+CREATE TABLE IF NOT EXISTS cell_towers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id     INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file TEXT NOT NULL,
+    sheet_name  TEXT,
+    source_row  INTEGER NOT NULL,
+    cell_id     TEXT,
+    cell_cgi    TEXT,
+    lat         REAL,
+    lon         REAL,
+    address     TEXT,
+    azimuth     TEXT,
+    operator    TEXT,
+    extra_json  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ncrp_trail (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id             INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file         TEXT NOT NULL,
+    sheet_name          TEXT,
+    source_row          INTEGER NOT NULL,
+    ack_no              TEXT,
+    layer               TEXT,
+    txn_datetime        TEXT,
+    remitter_bank       TEXT,
+    remitter_account    TEXT,
+    beneficiary_bank    TEXT,
+    beneficiary_account TEXT,
+    txn_id              TEXT,
+    txn_amount          REAL,
+    disputed_amount     REAL,
+    hold_amount         REAL,
+    action_taken        TEXT,
+    ifsc                TEXT,
+    extra_json          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id      INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file  TEXT NOT NULL,
+    source_row   INTEGER NOT NULL,
+    platform     TEXT NOT NULL,
+    chat_name    TEXT,
+    msg_datetime TEXT,
+    sender       TEXT,
+    message_text TEXT,
+    media_ref    TEXT,
+    extra_json   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS email_records (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id           INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file       TEXT NOT NULL,
+    msg_date          TEXT,
+    from_addr         TEXT,
+    to_addr           TEXT,
+    reply_to          TEXT,
+    return_path       TEXT,
+    subject           TEXT,
+    received_ips_json TEXT,
+    auth_results      TEXT,
+    spf_status        TEXT,
+    dkim_status       TEXT,
+    dmarc_status      TEXT,
+    urls_json         TEXT,
+    attachments_json  TEXT,
+    body_preview      TEXT,
+    extra_json        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS evidence_media (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id          INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file      TEXT NOT NULL,
+    media_type       TEXT,
+    width            INTEGER,
+    height           INTEGER,
+    camera_make      TEXT,
+    camera_model     TEXT,
+    capture_datetime TEXT,
+    gps_lat          REAL,
+    gps_lon          REAL,
+    exif_json        TEXT,
+    ocr_text         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS evidence_documents (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id         INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file     TEXT NOT NULL,
+    doc_type        TEXT,
+    section_or_page TEXT,
+    text_content    TEXT,
+    tables_count    INTEGER DEFAULT 0,
+    extra_json      TEXT
+);
+
+CREATE TABLE IF NOT EXISTS rejected_rows (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id     INTEGER NOT NULL REFERENCES source_files(file_id),
+    source_file TEXT NOT NULL,
+    sheet_name  TEXT,
+    source_row  INTEGER NOT NULL,
+    reason      TEXT NOT NULL,
+    raw_preview TEXT
+);
+"""
+
+INDEX_SQL = """
+CREATE INDEX IF NOT EXISTS idx_cdr_calling  ON cdr_records(calling_norm);
+CREATE INDEX IF NOT EXISTS idx_cdr_called   ON cdr_records(called_norm);
+CREATE INDEX IF NOT EXISTS idx_cdr_imei     ON cdr_records(imei);
+CREATE INDEX IF NOT EXISTS idx_cdr_imei14   ON cdr_records(imei_tac14);
+CREATE INDEX IF NOT EXISTS idx_cdr_cgi      ON cdr_records(cell_cgi);
+CREATE INDEX IF NOT EXISTS idx_cdr_dt       ON cdr_records(call_datetime);
+CREATE INDEX IF NOT EXISTS idx_ipdr_msisdn  ON ipdr_records(msisdn_norm);
+CREATE INDEX IF NOT EXISTS idx_ipdr_pubip   ON ipdr_records(public_ip);
+CREATE INDEX IF NOT EXISTS idx_ipdr_srcip   ON ipdr_records(source_ip);
+CREATE INDEX IF NOT EXISTS idx_ipdr_imei14  ON ipdr_records(imei_tac14);
+CREATE INDEX IF NOT EXISTS idx_ipdr_cgi     ON ipdr_records(cell_cgi);
+CREATE INDEX IF NOT EXISTS idx_ipdr_start   ON ipdr_records(session_start);
+CREATE INDEX IF NOT EXISTS idx_caf_mobile   ON caf_records(mobile_norm);
+CREATE INDEX IF NOT EXISTS idx_caf_imei     ON caf_records(imei_at_activation);
+CREATE INDEX IF NOT EXISTS idx_caf_imei14   ON caf_records(imei_tac14);
+CREATE INDEX IF NOT EXISTS idx_bank_acct    ON bank_transactions(account_no);
+CREATE INDEX IF NOT EXISTS idx_bank_cp      ON bank_transactions(counterparty_account);
+CREATE INDEX IF NOT EXISTS idx_bank_dt      ON bank_transactions(txn_datetime);
+CREATE INDEX IF NOT EXISTS idx_bank_kyc     ON bank_transactions(kyc_mobile_norm);
+CREATE INDEX IF NOT EXISTS idx_bank_sms     ON bank_transactions(sms_alert_mobile_norm);
+CREATE INDEX IF NOT EXISTS idx_towers_cgi   ON cell_towers(cell_cgi);
+CREATE INDEX IF NOT EXISTS idx_ncrp_ack     ON ncrp_trail(ack_no);
+CREATE INDEX IF NOT EXISTS idx_ncrp_ben     ON ncrp_trail(beneficiary_account);
+CREATE INDEX IF NOT EXISTS idx_chat_dt      ON chat_messages(msg_datetime);
+CREATE INDEX IF NOT EXISTS idx_email_from   ON email_records(from_addr);
+"""
+
+
+FTS_SQL = """
+CREATE VIRTUAL TABLE IF NOT EXISTS evidence_documents_fts USING fts5(
+    source_file,
+    doc_type,
+    section_or_page,
+    text_content,
+    content='evidence_documents',
+    content_rowid='id'
+);
+CREATE TRIGGER IF NOT EXISTS evidence_documents_ai AFTER INSERT ON evidence_documents BEGIN
+    INSERT INTO evidence_documents_fts(rowid, source_file, doc_type, section_or_page, text_content)
+    VALUES (new.id, new.source_file, new.doc_type, new.section_or_page, new.text_content);
+END;
+CREATE TRIGGER IF NOT EXISTS evidence_documents_ad AFTER DELETE ON evidence_documents BEGIN
+    INSERT INTO evidence_documents_fts(evidence_documents_fts, rowid, source_file, doc_type, section_or_page, text_content)
+    VALUES ('delete', old.id, old.source_file, old.doc_type, old.section_or_page, old.text_content);
+END;
+CREATE TRIGGER IF NOT EXISTS evidence_documents_au AFTER UPDATE ON evidence_documents BEGIN
+    INSERT INTO evidence_documents_fts(evidence_documents_fts, rowid, source_file, doc_type, section_or_page, text_content)
+    VALUES ('delete', old.id, old.source_file, old.doc_type, old.section_or_page, old.text_content);
+    INSERT INTO evidence_documents_fts(rowid, source_file, doc_type, section_or_page, text_content)
+    VALUES (new.id, new.source_file, new.doc_type, new.section_or_page, new.text_content);
+END;
+"""
+
+
+def _ensure_fts(con: sqlite3.Connection) -> None:
+    """Create SQLite FTS5 full-text search index on evidence_documents if supported."""
+    try:
+        con.executescript(FTS_SQL)
+    except sqlite3.OperationalError:
+        pass
+
+
+def _open_db(db_path: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(str(db_path))
+    con.execute("PRAGMA busy_timeout = 10000;")
+    con.execute("PRAGMA journal_mode = WAL;")
+    con.execute("PRAGMA foreign_keys = ON;")
+    con.execute("PRAGMA synchronous = NORMAL;")
+    return con
+
+
+# ---------------------------------------------------------------------------
+# Canonical Column Synonym Dictionaries (DoT Official + Indian Operators/Banks)
+# ---------------------------------------------------------------------------
+def _norm_col(name: Any) -> str:
+    s = str(name or "").strip().lower()
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    return s
+
+
+CDR_SYNONYMS: Dict[str, List[str]] = {
+    "calling": [
+        "target a party number", "target a party", "a party number", "a party",
+        "calling number", "calling no", "calling party", "calling party no",
+        "callg party no", "callg party", "caller", "calling", "caller number",
+        "caller phone id", "msisdn a", "a number", "from number", "source",
+        "clng", "originating number", "subscriber number",
+    ],
+    "called": [
+        "b party number", "b party", "called number", "called no",
+        "called party", "called party no", "calld party no", "calld party",
+        "callee", "receiver", "receiver number", "receiver phone id",
+        "msisdn b", "b number", "to number", "target", "cled", "terminating number",
+    ],
+    "call_datetime": [
+        "call datetime ist", "call datetime", "call start time", "start time",
+        "init time", "timestamp", "date time", "datetime", "call timestamp",
+        "event time", "tme",
+    ],
+    "call_date": [
+        "call date", "start date", "date", "txn date",
+    ],
+    "call_time": [
+        "call initiation time", "call time", "time", "ctt", "start time ist",
+    ],
+    "duration": [
+        "call duration", "call duration second", "duration sec", "duration seconds",
+        "duration", "bill duration", "dur", "talk time",
+    ],
+    "call_type": [
+        "call type", "call direction", "direction", "type", "typ",
+    ],
+    "service_type": [
+        "service type", "network type", "network", "bearer",
+    ],
+    "imei": [
+        "imei", "imei esn", "esn or imei no", "imei no", "imei number", "device imei", "imeisv",
+    ],
+    "imsi": [
+        "imsi", "imsi min", "min or imsi no", "imsi no", "imsi number",
+    ],
+    "cell_id": [
+        "first cell global id", "first cell id", "cell id", "cellid",
+        "caller tower id", "tower id", "cell tower", "cgi", "cgi id", "first cgi",
+    ],
+    "mcc": ["mcc", "mobile country code"],
+    "mnc": ["mnc", "mobile network code"],
+    "lac": ["lac", "tac", "location area code", "first lac"],
+    "ci": ["ci", "eci", "cell identity", "first ci"],
+    "last_cell_id": [
+        "last cell global id", "last cell id", "receiver tower id", "last cgi",
+    ],
+    "tower_location": [
+        "first bts location", "bts address", "tower location", "bts location",
+        "location", "site address", "tower", "area",
+    ],
+    "call_forwarding_no": [
+        "call forwarding number", "call forwarding", "forwarded number", "fcled", "fwd",
+    ],
+    "roaming": [
+        "roaming network circle", "roaming circle", "roaming details",
+        "roaming", "is roaming",
+    ],
+}
+
+IPDR_SYNONYMS: Dict[str, List[str]] = {
+    "msisdn": [
+        "msisdn", "mobile", "mobile no", "mobile number", "landline msisdn",
+        "contact no", "mdn", "subscriber number", "account no",
+    ],
+    "user_id": [
+        "user id", "username", "subscriber id", "login id", "aaa user",
+    ],
+    "source_ip": [
+        "source ip", "source ip address", "src ip", "private ip", "client ip",
+        "ip address assigned", "ip", "ip address",
+    ],
+    "source_port": [
+        "source port", "src port", "private port", "client port",
+        "source port of the public ip address",
+    ],
+    "public_ip": [
+        "public ip", "translated ip", "translated ip address", "nat ip",
+        "post nat source address", "nat source ip", "translated source address",
+    ],
+    "public_port": [
+        "public port", "translated port", "nat port", "post nat source port",
+        "translated source port", "nat source port",
+    ],
+    "dest_ip": [
+        "destination ip", "destination ip address", "dest ip", "dst ip", "server ip",
+    ],
+    "dest_port": [
+        "destination port", "dest port", "dst port", "server port",
+    ],
+    "nat_type": [
+        "nat type", "static dynamic ip address allocation", "allocation type", "protocol",
+    ],
+    "session_start": [
+        "session start", "start time", "flow start time", "login datetime ist",
+        "ist start time", "ist start time of public ip allocation", "timestamp",
+        "start datetime", "login time",
+    ],
+    "session_start_date": [
+        "start date", "start date of ip address allocation", "start date of public ip allocation",
+    ],
+    "session_end": [
+        "session end", "end time", "flow end time", "ist end time",
+        "ist end time of public ip allocation", "end datetime",
+    ],
+    "session_end_date": [
+        "end date", "end date of ip address allocation", "end date of public ip allocation",
+    ],
+    "data_volume": [
+        "data volume", "data volume bytes", "bytes", "total bytes", "volume",
+        "bytes in", "bytes out", "data volume mb", "upload download",
+    ],
+    "imei": [
+        "imei", "source mac address imei", "source mac id address", "mac address", "device id", "imeisv",
+    ],
+    "imsi": ["imsi"],
+    "cell_id": ["cell id", "first cell id", "cgi id", "cgi"],
+    "mcc": ["mcc"],
+    "mnc": ["mnc"],
+    "lac": ["lac", "tac"],
+    "ci": ["ci", "eci"],
+    "domain": ["domain", "hostname", "fqdn", "url", "event", "application", "apn"],
+}
+
+CAF_SYNONYMS: Dict[str, List[str]] = {
+    "mobile": [
+        "mobile no", "mobile number", "msisdn", "phone number", "phone no",
+        "telephone no", "connection no", "subscriber mobile",
+    ],
+    "subscriber_name": [
+        "subscriber name", "customer name", "name", "full name", "applicant name",
+    ],
+    "father_spouse_name": [
+        "father spouse name", "father name", "spouse name", "father husband name",
+        "guardian name", "s o d o w o",
+    ],
+    "dob": ["dob", "date of birth", "birth date"],
+    "address": [
+        "address", "local address", "permanent address", "residential address",
+        "subscriber address", "customer address",
+    ],
+    "id_type": ["id type", "poi type", "proof of identity", "document type", "kyc id type"],
+    "id_number": ["id number", "id no", "poi number", "document number", "aadhaar", "pan"],
+    "sim_iccid": ["sim iccid", "iccid", "sim no", "sim number", "sim serial"],
+    "imei_at_activation": ["imei at activation", "activation imei", "imei", "handset imei"],
+    "activation_date": ["activation date", "date of activation", "act date", "activated on"],
+    "operator": ["operator", "tsp", "service provider", "telecom operator"],
+    "circle": ["circle", "lsa", "telecom circle", "state"],
+}
+
+BANK_SYNONYMS: Dict[str, List[str]] = {
+    "account_no": [
+        "account no", "account number", "acct no", "a c no", "sender account id",
+        "account id",
+    ],
+    "account_role": ["account role", "role"],
+    "bank_ifsc": ["bank ifsc", "ifsc", "ifsc code", "branch code"],
+    "txn_datetime": [
+        "txn datetime ist", "txn datetime", "txn date", "transaction date",
+        "value date", "date", "tran date", "posting date", "timestamp",
+    ],
+    "narration": [
+        "narration", "particulars", "description", "transaction details",
+        "remarks", "details", "transaction remarks", "channel",
+    ],
+    "debit": [
+        "debit", "withdrawal", "withdrawal amt", "withdrawal amount", "dr",
+        "debit amount", "paid out", "debit inr",
+    ],
+    "credit": [
+        "credit", "deposit", "deposit amt", "deposit amount", "cr",
+        "credit amount", "paid in", "credit inr",
+    ],
+    "amount": [
+        "amount", "amount inr", "txn amount", "transaction amount", "amt",
+    ],
+    "txn_type": [
+        "txn type", "transaction type", "dr cr", "cr dr", "type", "d c",
+    ],
+    "balance": [
+        "balance", "closing balance", "running balance", "available balance",
+        "balance inr", "bal",
+    ],
+    "mode": ["mode", "payment mode", "channel", "instrument type"],
+    "counterparty_account": [
+        "counterparty account", "counterparty", "beneficiary account",
+        "receiver account id", "to account", "payee account", "contra account",
+    ],
+    "utr_ref": [
+        "utr ref", "utr", "chq ref no", "ref no", "reference", "reference no",
+        "cheque no", "upi ref", "transaction id", "txn id", "rrn",
+    ],
+    "kyc_mobile": ["kyc mobile", "registered mobile", "kyc phone"],
+    "sms_alert_mobile": ["sms alert mobile", "alert mobile", "sms mobile"],
+}
+
+CELL_TOWER_SYNONYMS: Dict[str, List[str]] = {
+    "cell_id": ["cell id", "cellid", "cgi", "cgi id", "cell global id", "tower id", "site id"],
+    "mcc": ["mcc"],
+    "mnc": ["mnc"],
+    "lac": ["lac", "tac"],
+    "ci": ["ci", "eci"],
+    "lat": ["latitude", "lat", "bts lat", "tower lat"],
+    "lon": ["longitude", "lon", "long", "lng", "bts lon", "tower lon"],
+    "address": ["address", "bts address", "site address", "tower address", "location", "site name"],
+    "azimuth": ["azimuth", "bearing", "orientation", "sector angle"],
+    "operator": ["operator", "tsp", "service provider"],
+}
+
+NCRP_TRAIL_SYNONYMS: Dict[str, List[str]] = {
+    "ack_no": [
+        "acknowledgement no", "acknowledgement number", "ack no", "ack number",
+        "complaint id", "ncrp id", "ncrp ack no", "1930 ack no",
+    ],
+    "layer": ["layer", "hop", "level", "trail layer"],
+    "txn_datetime": ["transaction date", "txn date", "date time", "txn datetime", "date"],
+    "remitter_bank": ["remitter bank", "from bank", "source bank", "complainant bank"],
+    "remitter_account": ["remitter account", "from account", "source account", "complainant account"],
+    "beneficiary_bank": ["bank name", "beneficiary bank", "bank fi", "to bank", "receiving bank", "bank or wallet"],
+    "beneficiary_account": [
+        "beneficiary account", "account no", "account number", "to account",
+        "suspect account", "alleged account", "wallet id",
+    ],
+    "txn_id": ["transaction id", "txn id", "utr", "utr no", "rrn", "reference no"],
+    "txn_amount": ["transaction amount", "txn amount", "amount", "transferred amount"],
+    "disputed_amount": ["disputed amount", "fraud amount", "cheated amount", "dispute amount"],
+    "hold_amount": [
+        "put on hold", "amount put on hold", "hold amount", "lien amount",
+        "freeze amount", "frozen amount", "amount frozen", "lien",
+    ],
+    "action_taken": ["action taken", "freeze", "status", "remark", "remarks", "action"],
+    "ifsc": ["ifsc", "ifsc code", "bank ifsc"],
+}
+
+RECORD_SCHEMAS = {
+    "CDR": CDR_SYNONYMS,
+    "IPDR": IPDR_SYNONYMS,
+    "CAF": CAF_SYNONYMS,
+    "BANK_STATEMENT": BANK_SYNONYMS,
+    "CELL_TOWER": CELL_TOWER_SYNONYMS,
+    "NCRP_TRAIL": NCRP_TRAIL_SYNONYMS,
+}
+
+# Distinguishing signature fields per record type (prevent cross-type confusion)
+SIGNATURE_FIELDS = {
+    "CDR": {"calling", "called", "duration", "imei", "imsi", "cell_id", "tower_location", "call_type"},
+    "IPDR": {"source_ip", "public_ip", "dest_ip", "source_port", "public_port", "nat_type", "domain"},
+    "CAF": {"subscriber_name", "father_spouse_name", "dob", "address", "sim_iccid", "activation_date", "id_type", "id_number"},
+    "BANK_STATEMENT": {"narration", "debit", "credit", "balance", "utr_ref", "counterparty_account", "amount", "bank_ifsc"},
+    "CELL_TOWER": {"lat", "lon", "azimuth", "cell_id"},
+    "NCRP_TRAIL": {"ack_no", "layer", "disputed_amount", "hold_amount", "action_taken"},
+}
+
+SUPPORTED_TABULAR_EXTS = {".csv", ".tsv", ".xlsx", ".xls", ".ods"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
+DOC_EXTS = {".docx", ".pptx", ".doc", ".ppt"}
+TEXT_EXTS = {".txt", ".log", ".json"}
+ARCHIVE_EXTS = {".zip"}
+EMAIL_EXTS = {".eml"}
+
+
+# ---------------------------------------------------------------------------
+# Normalization Helpers
+# ---------------------------------------------------------------------------
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _sci_or_float_to_int_str(val: Any) -> Optional[str]:
+    """Losslessly convert Excel float / scientific notation integers (e.g. 3.56938E+14, 9.1984E+11) to digit strings."""
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return str(val)
+    if isinstance(val, float):
+        if val != val:  # NaN
+            return None
+        try:
+            d = Decimal(str(val))
+            if d == d.to_integral_value():
+                return f"{int(d)}"
+        except Exception:
+            pass
+        return str(val)
+    s = str(val).strip()
+    if re.fullmatch(r"[+-]?\d+\.0+", s):
+        return s.split(".")[0].lstrip("+")
+    if re.fullmatch(r"[+-]?\d+(?:\.\d+)?[eE][+-]?\d+", s):
+        try:
+            d = Decimal(s)
+            if d == d.to_integral_value():
+                return f"{int(d)}"
+        except Exception:
+            pass
+    return None
+
+
+def norm_phone(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    sci = _sci_or_float_to_int_str(val)
+    s = sci if sci is not None else str(val).strip()
+    if not s or s.lower() in {"none", "null", "nan", "na", "n/a", "-", "::"}:
+        return None
+    digits = re.sub(r"\D", "", s)
+    # Only normalize pure phone-like strings (avoid stripping hex hashes or PHONE_01476 IDs)
+    if re.fullmatch(r"[\+\-\s\(\)\d]+", s) and digits:
+        if len(digits) == 14 and digits.startswith("0091"):
+            return digits[4:]
+        if len(digits) == 12 and digits.startswith("91"):
+            return digits[2:]
+        if len(digits) == 11 and digits.startswith("0"):
+            return digits[1:]
+        return digits
+    return s
+
+
+def norm_digits(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    sci = _sci_or_float_to_int_str(val)
+    if sci is not None:
+        return sci
+    s = str(val).strip()
+    if not s or s.lower() in {"none", "null", "nan", "na", "-"}:
+        return None
+    # Strip spaces/hyphens on pure numeric IDs (e.g. 356938-11-234567-8, 1234 5678 9012)
+    if re.fullmatch(r"[\d\s\-]+", s):
+        cleaned = re.sub(r"[\s\-]+", "", s)
+        if cleaned:
+            return cleaned
+    return s
+
+
+def norm_imei_tac14(val: Any) -> Optional[str]:
+    """Extract canonical 14-digit TAC+SNR prefix from valid 14-16 digit IMEI/IMEISV."""
+    d = norm_digits(val)
+    if not d:
+        return None
+    if d.isdigit() and 14 <= len(d) <= 16:
+        return d[:14]
+    return None
+
+
+def norm_ip(val: Any) -> Optional[str]:
+    """Canonicalize IPv4 and IPv6 addresses via stdlib ipaddress."""
+    s = clean_str(val)
+    if not s:
+        return None
+    cand = s.strip("[]")
+    if "%" in cand:
+        cand = cand.split("%", 1)[0]
+    try:
+        return str(ipaddress.ip_address(cand))
+    except ValueError:
+        return s
+
+
+def _parse_int_or_hex(token: str) -> Optional[str]:
+    t = token.strip()
+    if not t:
+        return None
+    if t.lower().startswith("0x"):
+        try:
+            return str(int(t, 16))
+        except ValueError:
+            return t
+    if t.isdigit():
+        return str(int(t))
+    if re.fullmatch(r"[0-9a-fA-F]+", t) and any(c in "abcdefABCDEF" for c in t):
+        try:
+            return str(int(t, 16))
+        except ValueError:
+            return t
+    return t
+
+
+def norm_cell_cgi(
+    cell_id: Any = None,
+    mcc: Any = None,
+    mnc: Any = None,
+    lac: Any = None,
+    ci: Any = None,
+) -> Optional[str]:
+    """Normalize Cell Global Identity into canonical MCC-MNC-LAC-CI (or LAC-CI)."""
+    if lac is not None and ci is not None:
+        lac_n = _parse_int_or_hex(str(lac))
+        ci_n = _parse_int_or_hex(str(ci))
+        if lac_n and ci_n:
+            if mcc is not None and mnc is not None:
+                mcc_s = re.sub(r"\D", "", str(mcc))
+                mnc_s = re.sub(r"\D", "", str(mnc))
+                if mcc_s and mnc_s:
+                    return f"{mcc_s}-{mnc_s}-{lac_n}-{ci_n}"
+            return f"{lac_n}-{ci_n}"
+
+    s = clean_str(cell_id)
+    if not s:
+        return None
+    parts = [p for p in re.split(r"[\-:/\s_]+", s) if p]
+    if len(parts) == 4:
+        mcc_s = parts[0]
+        mnc_s = parts[1]
+        lac_n = _parse_int_or_hex(parts[2]) or parts[2]
+        ci_n = _parse_int_or_hex(parts[3]) or parts[3]
+        return f"{mcc_s}-{mnc_s}-{lac_n}-{ci_n}"
+    if len(parts) == 3 and parts[0].isdigit() and len(parts[0]) in (5, 6):
+        # e.g. 40440-1234-56789 -> 404-40-1234-56789
+        mcc_s, mnc_s = parts[0][:3], parts[0][3:]
+        lac_n = _parse_int_or_hex(parts[1]) or parts[1]
+        ci_n = _parse_int_or_hex(parts[2]) or parts[2]
+        return f"{mcc_s}-{mnc_s}-{lac_n}-{ci_n}"
+    if len(parts) == 2:
+        lac_n = _parse_int_or_hex(parts[0]) or parts[0]
+        ci_n = _parse_int_or_hex(parts[1]) or parts[1]
+        return f"{lac_n}-{ci_n}"
+    return s
+
+
+def clean_str(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in {"none", "null", "nan"}:
+        return None
+    return s
+
+
+def parse_int(val: Any) -> Optional[int]:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        try:
+            return int(round(val))
+        except Exception:
+            return None
+    s = str(val).strip().replace(",", "")
+    if not s or s.lower() in {"none", "null", "nan", "-", "na"}:
+        return None
+    m = re.fullmatch(r"(\d+):(\d{1,2}):(\d{1,2})", s)
+    if m:
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+    try:
+        return int(round(float(s)))
+    except ValueError:
+        return None
+
+
+def parse_float(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return float(val) if val == val else None
+    s = str(val).strip().replace(",", "")
+    if not s or s.lower() in {"none", "null", "nan", "-", "na"}:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def parse_decimal_with_drcr(val: Any) -> Tuple[Optional[Decimal], Optional[str]]:
+    """Parse monetary value with accounting parentheses, Indian commas, and optional Cr/Dr suffix."""
+    if val is None:
+        return None, None
+    if isinstance(val, bool):
+        return None, None
+    if isinstance(val, (int, float)):
+        if val != val:
+            return None, None
+        try:
+            return Decimal(str(val)).quantize(Decimal("0.01")), None
+        except Exception:
+            return None, None
+    s = str(val).strip()
+    if not s or s.lower() in {"none", "null", "nan", "-", "--", "na", "nil"}:
+        return None, None
+
+    drcr: Optional[str] = None
+    if re.search(r"(?i)(?:\bcr\.?\b|cr$)", s):
+        drcr = "CREDIT"
+    elif re.search(r"(?i)(?:\bdr\.?\b|dr$)", s):
+        drcr = "DEBIT"
+
+    neg = False
+    if s.startswith("(") and s.endswith(")"):
+        neg = True
+        s = s[1:-1].strip()
+    s = re.sub(r"(?i)\b(inr|rs\.?|dr\.?|cr\.?)\b", "", s)
+    s = re.sub(r"(?i)(dr|cr)$", "", s.strip())
+    s = s.replace("₹", "").replace(",", "").replace(" ", "").strip()
+    if not s or s in {"-", "."}:
+        return None, drcr
+    try:
+        d = Decimal(s)
+        if neg:
+            d = -abs(d)
+        return d.quantize(Decimal("0.01")), drcr
+    except InvalidOperation:
+        return None, drcr
+
+
+def parse_decimal(val: Any) -> Optional[Decimal]:
+    d, _ = parse_decimal_with_drcr(val)
+    return d
+
+
+def _pad_time(t_str: str) -> Optional[str]:
+    """Parse 24-hour or 12-hour AM/PM time strings to canonical HH:MM:SS."""
+    t_str = t_str.strip()
+    if not t_str or t_str.lower() in {"::", "-", "none", "null"}:
+        return None
+    m = re.match(r"^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.\d+)?\s*(am|pm|a\.m\.|p\.m\.)?$", t_str, re.IGNORECASE)
+    if not m:
+        # Try extracting time substring with AM/PM inside a larger string
+        m = re.search(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.\d+)?\s*(am|pm)\b", t_str, re.IGNORECASE)
+    if m:
+        hh, mm, ss = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+        ampm = (m.group(4) or "").replace(".", "").lower()
+        if ampm:
+            if not (1 <= hh <= 12 and 0 <= mm <= 59 and 0 <= ss <= 59):
+                return None
+            if ampm == "pm" and hh != 12:
+                hh += 12
+            elif ampm == "am" and hh == 12:
+                hh = 0
+            return f"{hh:02d}:{mm:02d}:{ss:02d}"
+        if 0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59:
+            return f"{hh:02d}:{mm:02d}:{ss:02d}"
+    return None
+
+
+def infer_date_order(sample_values: Sequence[Any]) -> str:
+    """Scan sample dates in a column to infer MDY vs DMY (default Indian DMY when ambiguous)."""
+    dmy_votes = 0
+    mdy_votes = 0
+    for val in sample_values[:150]:
+        if val is None or isinstance(val, (dt.datetime, dt.date)):
+            continue
+        s = str(val).strip()
+        m = re.match(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})", s)
+        if not m:
+            continue
+        a, b = int(m.group(1)), int(m.group(2))
+        if a > 12 and b <= 12:
+            dmy_votes += 1
+        elif b > 12 and a <= 12:
+            mdy_votes += 1
+    return "MDY" if mdy_votes > dmy_votes else "DMY"
+
+
+def _apply_tz_to_ist(d_part: str, t_part: str, tz_str: str) -> str:
+    """Convert YYYY-MM-DD HH:MM:SS + tz_str (Z, UTC, GMT, +HH:MM, -HHMM) to IST."""
+    base = dt.datetime.strptime(f"{d_part} {t_part}", "%Y-%m-%d %H:%M:%S")
+    tz_clean = tz_str.strip().upper()
+    if tz_clean in {"Z", "UTC", "GMT"}:
+        src_tz = dt.timezone.utc
+    else:
+        m = re.match(r"^([+-])(\d{2}):?(\d{2})$", tz_clean)
+        if not m:
+            return f"{d_part} {t_part}"
+        sign = 1 if m.group(1) == "+" else -1
+        src_tz = dt.timezone(sign * dt.timedelta(hours=int(m.group(2)), minutes=int(m.group(3))))
+    return base.replace(tzinfo=src_tz).astimezone(IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def parse_datetime_ist(date_val: Any, time_val: Any = None, date_order: str = "DMY") -> Optional[str]:
+    """Normalize diverse date/datetime + optional time values to IST ISO YYYY-MM-DD[ HH:MM:SS]."""
+    d_part: Optional[str] = None
+    t_part: Optional[str] = None
+    tz_part: Optional[str] = None
+
+    if isinstance(date_val, dt.datetime):
+        if date_val.tzinfo is not None:
+            return date_val.astimezone(IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        d_part = date_val.strftime("%Y-%m-%d")
+        if time_val is None and (date_val.hour or date_val.minute or date_val.second):
+            t_part = date_val.strftime("%H:%M:%S")
+    elif isinstance(date_val, dt.date):
+        d_part = date_val.strftime("%Y-%m-%d")
+    elif date_val is not None:
+        sci = _sci_or_float_to_int_str(date_val)
+        s = sci if (sci is not None and len(sci) in (10, 13)) else str(date_val).strip()
+        if not s or s.lower() in {"none", "null", "nan", "-"}:
+            return None
+        # Epoch seconds (10 digits) or milliseconds (13 digits)
+        if re.fullmatch(r"\d{13}", s):
+            try:
+                return dt.datetime.fromtimestamp(int(s) / 1000.0, IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                pass
+        if re.fullmatch(r"\d{10}", s):
+            try:
+                return dt.datetime.fromtimestamp(int(s), IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                pass
+        # Fast ISO path: YYYY-MM-DD[T ]HH:MM:SS[.fff][ AM/PM][Z|+/-HH:MM|UTC]
+        m_iso = re.match(
+            r"^(\d{4})-(\d{1,2})-(\d{1,2})"
+            r"(?:[T\s]+(\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?))?"
+            r"\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?",
+            s,
+            re.IGNORECASE,
+        )
+        if m_iso:
+            yr_i, mo_i, dy_i = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+            try:
+                dt.date(yr_i, mo_i, dy_i)
+            except ValueError:
+                return None
+            d_part = f"{yr_i:04d}-{mo_i:02d}-{dy_i:02d}"
+            if m_iso.group(4):
+                t_part = _pad_time(m_iso.group(4))
+                if t_part is None:
+                    return None
+            if m_iso.group(5):
+                tz_part = m_iso.group(5)
+        else:
+            # DD/MM/YYYY or MM/DD/YYYY with optional time + AM/PM + TZ
+            m_dmy = re.match(
+                r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})"
+                r"(?:[T,\s]+(\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?))?"
+                r"\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?",
+                s,
+                re.IGNORECASE,
+            )
+            if m_dmy:
+                p1, p2, yr = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+                if yr < 100:
+                    yr += 2000 if yr < 70 else 1900
+                if date_order == "MDY":
+                    mon, day = p1, p2
+                    if mon > 12 and day <= 12:
+                        day, mon = mon, day
+                else:
+                    day, mon = p1, p2
+                    if mon > 12 and day <= 12:
+                        day, mon = mon, day
+                try:
+                    dt.date(yr, mon, day)
+                except ValueError:
+                    return None
+                d_part = f"{yr:04d}-{mon:02d}-{day:02d}"
+                if m_dmy.group(4):
+                    t_part = _pad_time(m_dmy.group(4))
+                    if t_part is None:
+                        return None
+                if m_dmy.group(5):
+                    tz_part = m_dmy.group(5)
+            else:
+                for fmt in (
+                    "%d-%b-%Y %I:%M:%S %p", "%d-%b-%Y %I:%M %p", "%d-%b-%Y %H:%M:%S",
+                    "%d %b %Y %I:%M:%S %p", "%d %b %Y %H:%M:%S",
+                    "%d-%b-%Y", "%d-%b-%y", "%d %b %Y", "%d %b %y", "%b %d, %Y", "%Y/%m/%d",
+                ):
+                    try:
+                        parsed = dt.datetime.strptime(s[:26].strip(), fmt)
+                        d_part = parsed.strftime("%Y-%m-%d")
+                        if "%H" in fmt or "%I" in fmt:
+                            t_part = parsed.strftime("%H:%M:%S")
+                        break
+                    except ValueError:
+                        continue
+
+    if time_val is not None:
+        if isinstance(time_val, dt.time):
+            t_part = time_val.strftime("%H:%M:%S")
+        elif isinstance(time_val, dt.datetime):
+            t_part = time_val.strftime("%H:%M:%S")
+        else:
+            ts_str = str(time_val).strip()
+            tp = _pad_time(ts_str)
+            if tp:
+                t_part = tp
+            m_tz = re.search(r"(Z|UTC|GMT|[+-]\d{2}:?\d{2})$", ts_str, re.IGNORECASE)
+            if m_tz:
+                tz_part = m_tz.group(1)
+
+    if d_part and t_part:
+        if tz_part:
+            return _apply_tz_to_ist(d_part, t_part, tz_part)
+        return f"{d_part} {t_part}"
+    return d_part
+
+
+def extract_bank_mode_and_ref(narration: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Extract payment mode (UPI/IMPS/NEFT/RTGS/ATM/...), UTR/ref, and counterparty hint from narration."""
+    if not narration:
+        return None, None, None
+    up = narration.upper()
+    mode = None
+    for m in ("UPI", "IMPS", "NEFT", "RTGS", "ATM", "POS", "NACH", "ECS", "CHEQUE", "CHQ", "CASH", "INB", "MB"):
+        if re.search(rf"\b{m}\b", up) or f"{m}/" in up or f"{m}-" in up:
+            mode = "CHEQUE" if m == "CHQ" else m
+            break
+    utr = None
+    m_utr = re.search(r"\b((?:IMPS|UPI|NEFT|RTGS|UTR|REF|RRN)[A-Z0-9\-]{6,28})\b", up)
+    if m_utr:
+        utr = m_utr.group(1)
+    else:
+        m_num = re.search(r"(?:UPI|IMPS|NEFT|RTGS)[/\-](\d{9,18})", up)
+        if m_num:
+            utr = m_num.group(1)
+    cp = None
+    m_upi = re.search(r"([a-zA-Z0-9._\-]+@[a-zA-Z0-9._\-]+)", narration)
+    if m_upi:
+        cp = m_upi.group(1)
+    else:
+        m_acct = re.search(r"IMPS/P2A/(\d{9,18})", up)
+        if m_acct:
+            cp = m_acct.group(1)
+    return mode, utr, cp
+
+
+# ---------------------------------------------------------------------------
+# Universal Tabular File Readers (CSV / TSV / XLSX / XLS / HTML-XLS / ODS)
+# ---------------------------------------------------------------------------
+def _count_delim_outside_quotes(line: str, delim: str) -> int:
+    in_q = False
+    cnt = 0
+    for ch in line:
+        if ch == '"':
+            in_q = not in_q
+        elif ch == delim and not in_q:
+            cnt += 1
+    return cnt
+
+
+def _detect_csv_encoding_and_delimiter(path: Path) -> Tuple[str, str]:
+    raw = path.read_bytes()[:65536]
+    encoding = "utf-8-sig"
+    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+        encoding = "utf-16"
+        sample = raw.decode("utf-16", errors="replace")
+    elif raw.startswith(b"\xef\xbb\xbf"):
+        encoding = "utf-8-sig"
+        sample = raw.decode("utf-8-sig", errors="replace")
+    elif b"\x00" in raw[:200]:
+        # BOM-less UTF-16 heuristic
+        even_nulls = sum(1 for i in range(0, min(len(raw), 200), 2) if raw[i] == 0)
+        odd_nulls = sum(1 for i in range(1, min(len(raw), 200), 2) if raw[i] == 0)
+        encoding = "utf-16-le" if odd_nulls > even_nulls else "utf-16-be"
+        sample = raw.decode(encoding, errors="replace")
+    else:
+        for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+            try:
+                sample = raw.decode(enc)
+                encoding = enc
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            sample = raw.decode("latin-1", errors="replace")
+            encoding = "latin-1"
+
+    lines = [ln for ln in sample.splitlines()[:25] if ln.strip()]
+    best_delim = ","
+    best_score = -1.0
+    for delim in (",", "\t", "|", ";"):
+        counts = [_count_delim_outside_quotes(ln, delim) for ln in lines]
+        pos = [c for c in counts if c > 0]
+        if not pos:
+            continue
+        # Favor delimiters that appear consistently across lines with low variance
+        mean_c = sum(pos) / len(pos)
+        var = sum((c - mean_c) ** 2 for c in pos) / len(pos)
+        consistency = len(pos) / max(len(lines), 1)
+        score = (len(pos) * 10.0 + sum(pos)) * consistency / (1.0 + var)
+        if score > best_score:
+            best_score = score
+            best_delim = delim
+
+    # csv.Sniffer fallback if no clear winner
+    if best_score <= 0 and lines:
+        try:
+            dialect = csv.Sniffer().sniff("\n".join(lines[:10]), delimiters=",\t|;")
+            best_delim = dialect.delimiter
+        except Exception:
+            pass
+    return encoding, best_delim
+
+
+class _SimpleHTMLTableParser(HTMLParser):
+    """Stdlib HTML table extractor fallback when BeautifulSoup is unavailable."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.tables: List[List[List[str]]] = []
+        self._in_table = False
+        self._in_row = False
+        self._in_cell = False
+        self._cur_table: List[List[str]] = []
+        self._cur_row: List[str] = []
+        self._cur_cell: List[str] = []
+
+    def handle_starttag(self, tag: str, attrs: Any) -> None:
+        t = tag.lower()
+        if t == "table":
+            self._in_table = True
+            self._cur_table = []
+        elif t == "tr" and self._in_table:
+            self._in_row = True
+            self._cur_row = []
+        elif t in ("td", "th") and self._in_row:
+            self._in_cell = True
+            self._cur_cell = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in ("td", "th") and self._in_cell:
+            self._in_cell = False
+            self._cur_row.append("".join(self._cur_cell).strip())
+        elif t == "tr" and self._in_row:
+            self._in_row = False
+            if self._cur_row:
+                self._cur_table.append(self._cur_row)
+        elif t == "table" and self._in_table:
+            self._in_table = False
+            if self._cur_table:
+                self.tables.append(self._cur_table)
+
+    def handle_data(self, data: str) -> None:
+        if self._in_cell:
+            self._cur_cell.append(data)
+
+
+def _is_html_fake_xls(path: Path) -> bool:
+    head = path.read_bytes()[:2048].lstrip().lower()
+    return any(tok in head for tok in (b"<html", b"<table", b"<!doctype", b"<meta", b"<tr"))
+
+
+def _iter_html_tables(path: Path) -> Iterable[Tuple[str, Iterable[Tuple[int, List[Any]]]]]:
+    raw = path.read_bytes()
+    text = raw.decode("utf-8-sig", errors="replace")
+    tables: List[List[List[str]]] = []
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(text, "html.parser")
+        for tbl in soup.find_all("table"):
+            rows = []
+            for tr in tbl.find_all("tr"):
+                cells = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+                if cells:
+                    rows.append(cells)
+            if rows:
+                tables.append(rows)
+    except Exception:
+        parser = _SimpleHTMLTableParser()
+        parser.feed(text)
+        tables = parser.tables
+
+    for idx, tbl in enumerate(tables, 1):
+        def _rows(t=tbl):
+            for rno, r in enumerate(t, 1):
+                yield rno, r
+        yield f"HTML_Table_{idx}", _rows()
+
+
+def _iter_ods_sheets(path: Path) -> Iterable[Tuple[str, Iterable[Tuple[int, List[Any]]]]]:
+    """Native stdlib ODS reader via zipfile + xml.etree.ElementTree (zero external dependencies)."""
+    NS_TABLE = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+    NS_TEXT = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+    NS_OFFICE = "{urn:oasis:names:tc:opendocument:xmlns:office:1.0}"
+
+    with zipfile.ZipFile(path, "r") as zf:
+        if "content.xml" not in zf.namelist():
+            return
+        xml_bytes = zf.read("content.xml")
+
+    root = ET.fromstring(xml_bytes)
+    sheets: List[Tuple[str, List[List[str]]]] = []
+    for table in root.iter(f"{NS_TABLE}table"):
+        name = table.attrib.get(f"{NS_TABLE}name") or f"Sheet_{len(sheets) + 1}"
+        rows_out: List[List[str]] = []
+        for tr in table.findall(f"{NS_TABLE}table-row"):
+            row_repeat = int(tr.attrib.get(f"{NS_TABLE}number-rows-repeated", "1"))
+            cells: List[str] = []
+            for tc in tr.findall(f"{NS_TABLE}table-cell"):
+                col_repeat = int(tc.attrib.get(f"{NS_TABLE}number-columns-repeated", "1"))
+                # Prefer office:value for numeric/date cells when text is empty, else join text:p
+                p_texts = ["".join(p.itertext()) for p in tc.findall(f"{NS_TEXT}p")]
+                val = "\n".join(p_texts).strip()
+                if not val:
+                    val = tc.attrib.get(f"{NS_OFFICE}value", "") or tc.attrib.get(f"{NS_OFFICE}date-value", "")
+                # Cap huge trailing empty repeated columns
+                if not val and col_repeat > 50:
+                    continue
+                cells.extend([val] * min(col_repeat, 200))
+            while cells and cells[-1] == "":
+                cells.pop()
+            if not cells and row_repeat > 10:
+                continue
+            for _ in range(min(row_repeat, 500)):
+                rows_out.append(list(cells))
+        sheets.append((name, rows_out))
+
+    for name, rows in sheets:
+        def _ods_rows(rlist=rows):
+            for rno, r in enumerate(rlist, 1):
+                yield rno, r
+        yield name, _ods_rows()
+
+
+def _is_ole2_encrypted_xlsx(path: Path) -> bool:
+    """Detect password-protected XLSX (stored as OLE2 compound file with EncryptedPackage)."""
+    head = path.read_bytes()[:8]
+    return head == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def _decrypt_office_file(path: Path, password: Optional[str]) -> io.BytesIO:
+    if not password:
+        raise PasswordProtectedError(f"{path.name} is password-protected; supply --password to decrypt")
+    try:
+        import msoffcrypto  # type: ignore
+    except ImportError as exc:
+        raise PasswordProtectedError(
+            f"{path.name} is password-protected and msoffcrypto-tool is not installed"
+        ) from exc
+    buf = io.BytesIO()
+    with open(path, "rb") as f:
+        of = msoffcrypto.OfficeFile(f)
+        of.load_key(password=password)
+        of.decrypt(buf)
+    buf.seek(0)
+    return buf
+
+
+def iter_tabular_sheets(
+    path: Path,
+    password: Optional[str] = None,
+) -> Iterable[Tuple[str, Iterable[Tuple[int, List[Any]]]]]:
+    """Yield (sheet_name, iterable of (1-based row_no, cells)) for CSV/TSV/XLSX/XLS/HTML-XLS/ODS."""
+    ext = path.suffix.lower()
+    if ext in {".csv", ".tsv"}:
+        enc, delim = _detect_csv_encoding_and_delimiter(path)
+        if ext == ".tsv":
+            delim = "\t"
+        def _csv_rows():
+            with open(path, "r", encoding=enc, errors="replace", newline="") as f:
+                reader = csv.reader(f, delimiter=delim)
+                for rno, row in enumerate(reader, 1):
+                    yield rno, row
+        yield "CSV", _csv_rows()
+    elif ext == ".xlsx":
+        import openpyxl
+        src: Any = path
+        if _is_ole2_encrypted_xlsx(path):
+            src = _decrypt_office_file(path, password)
+        wb = openpyxl.load_workbook(src, read_only=True, data_only=True)
+        try:
+            for name in wb.sheetnames:
+                ws = wb[name]
+                # Official openpyxl fix for portal exports missing <dimension> tags
+                ws.reset_dimensions()
+                def _xlsx_rows(sheet=ws):
+                    for rno, row in enumerate(sheet.iter_rows(values_only=True), 1):
+                        yield rno, list(row)
+                yield name, _xlsx_rows()
+        finally:
+            wb.close()
+    elif ext == ".xls":
+        if _is_html_fake_xls(path):
+            yield from _iter_html_tables(path)
+            return
+        import xlrd
+        try:
+            wb = xlrd.open_workbook(str(path))
+        except xlrd.biffh.XLRDError as e:
+            if "encrypted" in str(e).lower():
+                dec_buf = _decrypt_office_file(path, password)
+                wb = xlrd.open_workbook(file_contents=dec_buf.read())
+            else:
+                raise
+        for name in wb.sheet_names():
+            sh = wb.sheet_by_name(name)
+            def _xls_rows(sheet=sh, datemode=wb.datemode):
+                for ridx in range(sheet.nrows):
+                    vals = []
+                    for cidx in range(sheet.ncols):
+                        cell = sheet.cell(ridx, cidx)
+                        if cell.ctype == xlrd.XL_CELL_DATE:
+                            try:
+                                vals.append(xlrd.xldate_as_datetime(cell.value, datemode))
+                            except Exception:
+                                vals.append(cell.value)
+                        else:
+                            vals.append(cell.value)
+                    yield ridx + 1, vals
+            yield name, _xls_rows()
+    elif ext == ".ods":
+        yield from _iter_ods_sheets(path)
+
+
+def _peek_first_rows(path: Path, max_rows: int = 35, password: Optional[str] = None) -> List[Tuple[int, List[Any]]]:
+    rows: List[Tuple[int, List[Any]]] = []
+    for _, row_iter in iter_tabular_sheets(path, password=password):
+        for rno, row in row_iter:
+            rows.append((rno, row))
+            if len(rows) >= max_rows:
+                break
+        if rows:
+            break
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Universal Header-Row Scoring & Record-Type Classifier
+# ---------------------------------------------------------------------------
+def _map_row_to_schema(row: Sequence[Any], schema: Dict[str, List[str]]) -> Tuple[Dict[str, int], int]:
+    """Match a candidate header row against a record schema's synonyms."""
+    mapping: Dict[str, int] = {}
+    score = 0
+    for idx, cell in enumerate(row):
+        norm = _norm_col(cell)
+        if not norm or len(norm) > 64:
+            continue
+        best_field = None
+        best_pts = 0
+        for field, syns in schema.items():
+            if field in mapping:
+                continue
+            for syn in syns:
+                if norm == syn:
+                    pts = 4
+                elif len(syn) >= 4 and (syn in norm or norm in syn):
+                    pts = 2
+                else:
+                    pts = 0
+                if pts > best_pts:
+                    best_pts = pts
+                    best_field = field
+        if best_field and best_pts > 0:
+            mapping[best_field] = idx
+            score += best_pts
+    return mapping, score
+
+
+def detect_header_and_type(
+    sample_rows: List[Tuple[int, List[Any]]],
+    forced_type: Optional[str] = None,
+) -> Tuple[str, Optional[int], Dict[str, int]]:
+    """
+    Score first ~35 rows across CDR, IPDR, CAF, BANK_STATEMENT, CELL_TOWER, and NCRP_TRAIL schemas.
+    Returns (record_type, 1-based header_row_no, col_map).
+    """
+    candidate_types = [forced_type] if forced_type in RECORD_SCHEMAS else list(RECORD_SCHEMAS.keys())
+    best_type = "OTHER"
+    best_rno: Optional[int] = None
+    best_map: Dict[str, int] = {}
+    best_score = 0
+
+    for rno, row in sample_rows:
+        non_empty = [c for c in row if c is not None and str(c).strip() != ""]
+        if len(non_empty) < 3:
+            continue
+        for rtype in candidate_types:
+            col_map, raw_score = _map_row_to_schema(row, RECORD_SCHEMAS[rtype])
+            sig_hits = len(set(col_map.keys()) & SIGNATURE_FIELDS[rtype])
+            if len(col_map) < 2 or sig_hits < 1:
+                continue
+            total_score = raw_score + sig_hits * 2
+
+            if rtype == "CDR" and not (
+                ("calling" in col_map and "called" in col_map)
+                or (("calling" in col_map or "called" in col_map) and ({"duration", "imei", "cell_id"} & set(col_map)))
+            ):
+                continue
+            if rtype == "IPDR" and not ({"source_ip", "public_ip", "dest_ip"} & set(col_map)):
+                continue
+            if rtype == "CAF" and not (
+                "mobile" in col_map and len({"subscriber_name", "address", "dob", "sim_iccid", "id_number", "activation_date", "father_spouse_name"} & set(col_map)) >= 2
+            ):
+                continue
+            if rtype == "BANK_STATEMENT" and not (
+                ({"debit", "credit", "amount"} & set(col_map))
+                and ({"narration", "balance", "account_no", "counterparty_account", "utr_ref"} & set(col_map))
+            ):
+                continue
+            if rtype == "CELL_TOWER" and not (
+                ("lat" in col_map and "lon" in col_map)
+                and ({"cell_id", "ci", "lac"} & set(col_map))
+            ):
+                continue
+            if rtype == "NCRP_TRAIL":
+                ncrp_sigs = len({"ack_no", "layer", "disputed_amount", "hold_amount", "action_taken"} & set(col_map))
+                if ncrp_sigs < 2:
+                    continue
+                total_score += 6  # Prefer NCRP_TRAIL over generic BANK_STATEMENT when NCRP signature columns match
+
+            if total_score > best_score:
+                best_score = total_score
+                best_type = rtype
+                best_rno = rno
+                best_map = col_map
+
+    return best_type, best_rno, best_map
+
+
+# ---------------------------------------------------------------------------
+# PDF Inspection, CAF Text-Layer PDF & Digital/Scanned PDF Table Parser
+# ---------------------------------------------------------------------------
+def inspect_pdf(path: Path) -> Tuple[str, str, str]:
+    """Return (file_type: NATIVE_PDF|SCANNED_PDF|UNSUPPORTED, record_type, note)."""
+    try:
+        import pdfplumber
+        with pdfplumber.open(str(path)) as pdf:
+            n_pages = len(pdf.pages)
+            sample_text = ""
+            for p in pdf.pages[:3]:
+                sample_text += "\n" + (p.extract_text() or "")
+        low = sample_text.lower()
+        if len(sample_text.strip()) < 60:
+            fn = path.name.lower()
+            if any(k in fn for k in ("caf", "kyc", "subscriber")):
+                rtype = "CAF"
+            elif any(k in fn for k in ("cdr", "call")):
+                rtype = "CDR"
+            elif any(k in fn for k in ("ipdr", "nat", "cgnat")):
+                rtype = "IPDR"
+            elif any(k in fn for k in ("bank", "stmt", "statement", "ledger", "kvb", "hdfc", "sbi", "icici", "axis", "fed")):
+                rtype = "BANK_STATEMENT"
+            else:
+                rtype = "OTHER"
+            return "SCANNED_PDF", rtype, f"{n_pages} scanned page(s), needs OCR"
+        caf_hits = sum(1 for k in ("customer application form", "subscriber name", "iccid", "sim number", "father", "activation date", "circle", "imei") if k in low)
+        bank_hits = sum(1 for k in ("statement of account", "opening balance", "closing balance", "withdrawal", "deposit", "debit", "credit", "ifsc", "narration") if k in low)
+        cdr_hits = sum(1 for k in ("call detail record", "a-party", "b-party", "calling number", "called number", "cell id", "duration") if k in low)
+        ipdr_hits = sum(1 for k in ("ipdr", "public ip", "source ip", "translated ip", "source port", "session start", "cgnat") if k in low)
+        ncrp_hits = sum(1 for k in ("acknowledgement no", "disputed amount", "put on hold", "layer", "1930", "ncrp") if k in low)
+        if ncrp_hits >= 3:
+            return "NATIVE_PDF", "NCRP_TRAIL", f"{n_pages} text page(s)"
+        if ipdr_hits >= 3:
+            return "NATIVE_PDF", "IPDR", f"{n_pages} text page(s)"
+        if caf_hits >= 3 and caf_hits >= bank_hits:
+            return "NATIVE_PDF", "CAF", f"{n_pages} text page(s)"
+        if bank_hits >= 2:
+            return "NATIVE_PDF", "BANK_STATEMENT", f"{n_pages} text page(s)"
+        if cdr_hits >= 2:
+            return "NATIVE_PDF", "CDR", f"{n_pages} text page(s)"
+        return "NATIVE_PDF", "OTHER", f"{n_pages} text page(s)"
+    except Exception as e:
+        return "UNSUPPORTED", "OTHER", f"Unreadable PDF: {e}"
+
+
+CAF_PDF_PATTERNS: Dict[str, List[str]] = {
+    "mobile": [r"(?:mobile\s*(?:no|number)|msisdn|telephone\s*no)\s*[:\-]\s*([+\d\-\s]{10,16})"],
+    "subscriber_name": [r"(?:subscriber\s*name|customer\s*name|applicant\s*name|name)\s*[:\-]\s*([^\n\r|]{2,80})"],
+    "father_spouse_name": [r"(?:father(?:'s)?|spouse|husband|father\s*/\s*spouse)\s*(?:name)?\s*[:\-]\s*([^\n\r|]{2,80})"],
+    "dob": [r"(?:date\s*of\s*birth|d\.?o\.?b\.?)\s*[:\-]\s*([0-9A-Za-z/\-\s]{6,20})"],
+    "address": [r"(?:permanent\s*address|local\s*address|residential\s*address|address)\s*[:\-]\s*([^\n\r]{5,180})"],
+    "id_type": [r"(?:id\s*type|poi\s*type|proof\s*of\s*identity|document\s*type)\s*[:\-]\s*([^\n\r|]{2,40})"],
+    "id_number": [r"(?:id\s*(?:no|number)|poi\s*(?:no|number)|document\s*(?:no|number)|aadhaar\s*no)\s*[:\-]\s*([A-Za-z0-9X\-\s]{4,30})"],
+    "sim_iccid": [r"(?:sim\s*/?\s*iccid|iccid|sim\s*(?:no|number))\s*[:\-]\s*([A-Za-z0-9]{10,25})"],
+    "imei_at_activation": [r"(?:imei\s*(?:at\s*activation)?|handset\s*imei)\s*[:\-]\s*(\d{14,17})"],
+    "activation_date": [r"(?:activation\s*date|date\s*of\s*activation)\s*[:\-]\s*([0-9A-Za-z/\-\s]{6,20})"],
+    "operator": [r"(?:operator|service\s*provider|tsp)\s*[:\-]\s*([^\n\r|]{2,40})"],
+    "circle": [r"(?:circle|telecom\s*circle|lsa)\s*[:\-]\s*([^\n\r|]{2,40})"],
+}
+
+
+def _extract_caf_from_text(text: str, page_no: int) -> Optional[Dict[str, Any]]:
+    rec: Dict[str, Any] = {"source_page": page_no}
+    for field, pats in CAF_PDF_PATTERNS.items():
+        for pat in pats:
+            m = re.search(pat, text, flags=re.IGNORECASE)
+            if m:
+                rec[field] = m.group(1).strip()
+                break
+    if rec.get("mobile") or rec.get("subscriber_name"):
+        return rec
+    return None
+
+
+def parse_caf_text_pdf(path: Path, allow_ocr: bool = False) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    import pdfplumber
+    records, rejected = [], []
+    with pdfplumber.open(str(path)) as pdf:
+        for pno, page in enumerate(pdf.pages, 1):
+            text = page.extract_text() or ""
+            if not text.strip() and allow_ocr:
+                text = _ocr_pdf_page(path, pno - 1)
+            if not text.strip():
+                rejected.append({"row": pno, "reason": "Empty text layer on CAF PDF page", "preview": ""})
+                continue
+            rec = _extract_caf_from_text(text, pno)
+            if rec:
+                records.append(rec)
+            else:
+                rejected.append({"row": pno, "reason": "No CAF subscriber fields detected on page", "preview": text[:120]})
+    return records, rejected
+
+
+_CACHED_OCR_LANG: Optional[str] = None
+
+
+def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
+    """Resolve Tesseract language string using installed traineddata (defaults to tam+eng if available, else eng)."""
+    global _CACHED_OCR_LANG
+    if explicit_lang and explicit_lang.lower() != "auto":
+        return explicit_lang
+    if _CACHED_OCR_LANG is not None:
+        return _CACHED_OCR_LANG
+    try:
+        import pytesseract  # type: ignore
+        avail = set(pytesseract.get_languages(config="") or [])
+        if "tam" in avail and "eng" in avail:
+            _CACHED_OCR_LANG = "tam+eng"
+        elif "eng" in avail:
+            _CACHED_OCR_LANG = "eng"
+        else:
+            _CACHED_OCR_LANG = "eng"
+    except Exception:
+        _CACHED_OCR_LANG = "eng"
+    return _CACHED_OCR_LANG
+
+
+def _ocr_pdf_page(path: Path, page_idx: int, ocr_lang: Optional[str] = None) -> str:
+    """Fallback OCR for a single scanned PDF page using pymupdf (300 DPI per Tesseract docs) + pytesseract."""
+    try:
+        import pymupdf  # type: ignore
+        import pytesseract  # type: ignore
+        from PIL import Image
+        doc = pymupdf.open(str(path))
+        try:
+            pix = doc[page_idx].get_pixmap(dpi=300)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            lang = _resolve_ocr_lang(ocr_lang)
+            return pytesseract.image_to_string(img, lang=lang) or ""
+        finally:
+            doc.close()
+    except Exception:
+        return ""
+
+
+def _extract_pdf_tables_as_sheets(path: Path) -> List[Tuple[str, List[Tuple[int, List[Any]]]]]:
+    """Extract tables from a digital PDF via pdfplumber as (sheet_name, [(row_no, cells)])."""
+    import pdfplumber
+    sheets: List[Tuple[str, List[Tuple[int, List[Any]]]]] = []
+    with pdfplumber.open(str(path)) as pdf:
+        all_rows: List[Tuple[int, List[Any]]] = []
+        rno = 0
+        for pno, page in enumerate(pdf.pages, 1):
+            tables = page.extract_tables() or []
+            for tbl in tables:
+                for row in tbl:
+                    rno += 1
+                    cleaned = [(c.replace("\n", " ").strip() if isinstance(c, str) else c) for c in row]
+                    all_rows.append((rno, cleaned))
+        if all_rows:
+            sheets.append(("PDF_Tables", all_rows))
+    return sheets
+
+
+# ---------------------------------------------------------------------------
+# New Evidence Parsers: Chat (WhatsApp/Telegram), Email (.eml), Media EXIF, DOCX/PPTX, ZIP
+# ---------------------------------------------------------------------------
+_WA_PATTERNS = [
+    # Android: 15/06/2025, 02:35 pm - Sender: Msg  OR  15/06/25, 14:35 - Sender: Msg
+    re.compile(r"^(\d{1,2}/\d{1,2}/\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|AM|PM))?)\s*[-–]\s*([^:]{1,80}?):\s*(.*)$"),
+    # iOS: [15/06/25, 2:35:10 PM] Sender: Msg
+    re.compile(r"^\[(\d{1,2}/\d{1,2}/\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|AM|PM))?)\]\s*([^:]{1,80}?):\s*(.*)$"),
+]
+
+
+def _detect_chat_file(path: Path) -> Optional[str]:
+    ext = path.suffix.lower()
+    if ext == ".txt":
+        try:
+            head = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[:30]
+            hits = sum(1 for ln in head if any(p.match(ln.strip()) for p in _WA_PATTERNS))
+            if hits >= 2:
+                return "WHATSAPP_CHAT"
+        except Exception:
+            return None
+    elif ext == ".json":
+        try:
+            raw = path.read_text(encoding="utf-8-sig", errors="replace")[:50000]
+            if '"messages"' in raw:
+                data = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
+                if isinstance(data, dict) and isinstance(data.get("messages"), list):
+                    return "TELEGRAM_CHAT"
+        except Exception:
+            return None
+    return None
+
+
+def _ingest_chat_file(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+    chat_kind: str,
+) -> Tuple[int, int, int, List[str]]:
+    batch: List[Tuple] = []
+    warnings: List[str] = []
+    if chat_kind == "WHATSAPP_CHAT":
+        lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        date_samples = []
+        for ln in lines[:100]:
+            for pat in _WA_PATTERNS:
+                m = pat.match(ln.strip())
+                if m:
+                    date_samples.append(m.group(1))
+                    break
+        d_order = infer_date_order(date_samples)
+        cur_msg: Optional[List[Any]] = None
+        for rno, raw_ln in enumerate(lines, 1):
+            ln = raw_ln.strip()
+            if not ln:
+                continue
+            matched = None
+            for pat in _WA_PATTERNS:
+                m = pat.match(ln)
+                if m:
+                    matched = m
+                    break
+            if matched:
+                if cur_msg is not None:
+                    batch.append(tuple(cur_msg))
+                dt_iso = parse_datetime_ist(matched.group(1), matched.group(2), date_order=d_order)
+                sender = matched.group(3).strip()
+                body = matched.group(4).strip()
+                media_ref = body if ("<Media omitted>" in body or "(file attached)" in body) else None
+                cur_msg = [file_id, display_name, rno, "WhatsApp", path.stem, dt_iso, sender, body, media_ref, None]
+            elif cur_msg is not None:
+                cur_msg[7] = (cur_msg[7] + "\n" + ln).strip()
+        if cur_msg is not None:
+            batch.append(tuple(cur_msg))
+    elif chat_kind == "TELEGRAM_CHAT":
+        data = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
+        chat_name = clean_str(data.get("name")) or path.stem
+        for idx, msg in enumerate(data.get("messages", []), 1):
+            if not isinstance(msg, dict):
+                continue
+            dt_iso = parse_datetime_ist(msg.get("date") or msg.get("date_unixtime"))
+            sender = clean_str(msg.get("from") or msg.get("actor"))
+            txt_field = msg.get("text", "")
+            if isinstance(txt_field, list):
+                parts = []
+                for item in txt_field:
+                    if isinstance(item, str):
+                        parts.append(item)
+                    elif isinstance(item, dict):
+                        parts.append(str(item.get("text", "")))
+                body = "".join(parts).strip()
+            else:
+                body = str(txt_field or "").strip()
+            media_ref = clean_str(msg.get("file") or msg.get("photo"))
+            batch.append((file_id, display_name, idx, "Telegram", chat_name, dt_iso, sender, body, media_ref, None))
+
+    if batch:
+        con.executemany(
+            """INSERT INTO chat_messages
+               (file_id,source_file,source_row,platform,chat_name,msg_datetime,sender,message_text,media_ref,extra_json)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            batch,
+        )
+    return len(batch), len(batch), 0, warnings
+
+
+def _ingest_eml_file(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+) -> Tuple[int, int, int, List[str]]:
+    raw = path.read_bytes()
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    from_addr = clean_str(msg.get("From"))
+    to_addr = clean_str(msg.get("To"))
+    reply_to = clean_str(msg.get("Reply-To"))
+    return_path = clean_str(msg.get("Return-Path"))
+    subject = clean_str(msg.get("Subject"))
+
+    date_hdr = msg.get("Date")
+    msg_date = None
+    if date_hdr:
+        try:
+            parsed_dt = email.utils.parsedate_to_datetime(str(date_hdr))
+            msg_date = parse_datetime_ist(parsed_dt)
+        except Exception:
+            msg_date = clean_str(date_hdr)
+
+    # Extract IPv4 and IPv6 addresses from Received headers
+    received_hdrs = msg.get_all("Received", []) or []
+    rec_ips: List[str] = []
+    ip_cand_re = re.compile(r"\[([0-9a-fA-F:\.]+)\]|\b((?:\d{1,3}\.){3}\d{1,3})\b")
+    for hdr in received_hdrs:
+        for m in ip_cand_re.finditer(str(hdr)):
+            cand = m.group(1) or m.group(2)
+            if cand:
+                try:
+                    ip_norm = str(ipaddress.ip_address(cand))
+                    if ip_norm not in rec_ips:
+                        rec_ips.append(ip_norm)
+                except ValueError:
+                    pass
+
+    auth_hdrs = " ; ".join(str(h) for h in (msg.get_all("Authentication-Results", []) or []))
+    def _auth_val(mech: str) -> Optional[str]:
+        m = re.search(rf"\b{mech}\s*=\s*([a-zA-Z0-9_\-]+)", auth_hdrs, re.IGNORECASE)
+        return m.group(1).lower() if m else None
+
+    spf = _auth_val("spf")
+    dkim = _auth_val("dkim")
+    dmarc = _auth_val("dmarc")
+
+    body_parts: List[str] = []
+    attachments: List[str] = []
+    if msg.is_multipart():
+        for part in msg.walk():
+            disp = str(part.get_content_disposition() or "").lower()
+            fn = part.get_filename()
+            if fn:
+                attachments.append(fn)
+            if disp == "attachment":
+                continue
+            ctype = part.get_content_type()
+            if ctype in ("text/plain", "text/html"):
+                try:
+                    payload = part.get_content()
+                    if isinstance(payload, str):
+                        body_parts.append(payload)
+                except Exception:
+                    pass
+    else:
+        try:
+            payload = msg.get_content()
+            if isinstance(payload, str):
+                body_parts.append(payload)
+        except Exception:
+            pass
+
+    full_body = "\n".join(body_parts)
+    urls = sorted(set(re.findall(r"https?://[^\s<>\"'()]+", full_body)))[:100]
+    body_preview = re.sub(r"\s+", " ", full_body).strip()[:1000]
+
+    con.execute(
+        """INSERT INTO email_records
+           (file_id,source_file,msg_date,from_addr,to_addr,reply_to,return_path,subject,
+            received_ips_json,auth_results,spf_status,dkim_status,dmarc_status,urls_json,
+            attachments_json,body_preview,extra_json)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            file_id, display_name, msg_date, from_addr, to_addr, reply_to, return_path, subject,
+            json.dumps(rec_ips), auth_hdrs or None, spf, dkim, dmarc,
+            json.dumps(urls), json.dumps(attachments), body_preview or None, None,
+        ),
+    )
+    return 1, 1, 0, []
+
+
+def _dms_to_deg(dms: Any, ref: Optional[str]) -> Optional[float]:
+    try:
+        vals = [float(x) for x in dms]
+        if len(vals) != 3:
+            return None
+        deg = vals[0] + vals[1] / 60.0 + vals[2] / 3600.0
+        if ref and str(ref).upper() in ("S", "W"):
+            deg = -abs(deg)
+        return round(deg, 6)
+    except Exception:
+        return None
+
+
+def _ingest_image_file(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+    allow_ocr: bool = False,
+) -> Tuple[int, int, int, List[str]]:
+    from PIL import ExifTags, Image
+    warnings: List[str] = []
+    with Image.open(path) as img:
+        w, h = img.size
+        media_type = img.format or path.suffix.lstrip(".").upper()
+        exif_dict: Dict[str, Any] = {}
+        gps_lat: Optional[float] = None
+        gps_lon: Optional[float] = None
+        camera_make: Optional[str] = None
+        camera_model: Optional[str] = None
+        capture_dt: Optional[str] = None
+
+        exif = img.getexif()
+        if exif:
+            for tag_id, val in exif.items():
+                tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
+                if tag_name == "Make":
+                    camera_make = clean_str(val)
+                elif tag_name == "Model":
+                    camera_model = clean_str(val)
+                elif tag_name in ("DateTimeOriginal", "DateTime") and not capture_dt:
+                    s_dt = str(val).strip()
+                    # EXIF format: YYYY:MM:DD HH:MM:SS
+                    if re.match(r"^\d{4}:\d{2}:\d{2}", s_dt):
+                        s_dt = s_dt[:10].replace(":", "-") + s_dt[10:]
+                    capture_dt = parse_datetime_ist(s_dt) or s_dt
+                exif_dict[str(tag_name)] = str(val)[:200]
+            try:
+                gps_ifd = exif.get_ifd(34853)
+                if gps_ifd:
+                    gps_named = {ExifTags.GPSTAGS.get(k, str(k)): v for k, v in gps_ifd.items()}
+                    if "GPSLatitude" in gps_named:
+                        gps_lat = _dms_to_deg(gps_named["GPSLatitude"], gps_named.get("GPSLatitudeRef"))
+                    if "GPSLongitude" in gps_named:
+                        gps_lon = _dms_to_deg(gps_named["GPSLongitude"], gps_named.get("GPSLongitudeRef"))
+            except Exception:
+                pass
+
+        ocr_text: Optional[str] = None
+        if allow_ocr:
+            try:
+                import pytesseract  # type: ignore
+                ocr_text = (pytesseract.image_to_string(img, lang=_resolve_ocr_lang()) or "").strip() or None
+            except Exception as e:
+                warnings.append(f"Image OCR unavailable: {e}")
+
+    con.execute(
+        """INSERT INTO evidence_media
+           (file_id,source_file,media_type,width,height,camera_make,camera_model,
+            capture_datetime,gps_lat,gps_lon,exif_json,ocr_text)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            file_id, display_name, media_type, w, h, camera_make, camera_model,
+            capture_dt, gps_lat, gps_lon, json.dumps(exif_dict), ocr_text,
+        ),
+    )
+    return 1, 1, 0, warnings
+
+
+def _convert_legacy_office(path: Path, target_ext: str, workdir: Path) -> Optional[Path]:
+    """Convert legacy .doc/.ppt to .docx/.pptx via isolated soffice."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        return None
+    profile_dir = workdir / "lo_profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = workdir / "lo_out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [
+            soffice, "--headless",
+            f"-env:UserInstallation=file://{profile_dir}",
+            "--convert-to", target_ext.lstrip("."),
+            "--outdir", str(out_dir),
+            str(path),
+        ],
+        capture_output=True, text=True, timeout=120,
+    )
+    if proc.returncode != 0:
+        return None
+    converted = out_dir / (path.stem + target_ext)
+    return converted if converted.exists() else None
+
+
+def _extract_docx_tables_recursive(tables: Sequence[Any], out: List[List[List[str]]]) -> None:
+    for tbl in tables:
+        rows_data: List[List[str]] = []
+        for row in tbl.rows:
+            cells_data: List[str] = []
+            for cell in row.cells:
+                cells_data.append(" ".join(p.text.strip() for p in cell.paragraphs if p.text.strip()))
+                if cell.tables:
+                    _extract_docx_tables_recursive(cell.tables, out)
+            if any(cells_data):
+                rows_data.append(cells_data)
+        if rows_data:
+            out.append(rows_data)
+
+
+def _ingest_office_doc(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+    forced_type: Optional[str] = None,
+) -> Tuple[int, int, int, List[str]]:
+    ext = path.suffix.lower()
+    warnings: List[str] = []
+    with tempfile.TemporaryDirectory(prefix="office_doc_") as tmp:
+        work_path = path
+        if ext == ".doc":
+            conv = _convert_legacy_office(path, ".docx", Path(tmp))
+            if not conv:
+                return 0, 0, 0, ["Failed to convert legacy .doc via soffice"]
+            work_path = conv
+            ext = ".docx"
+        elif ext == ".ppt":
+            conv = _convert_legacy_office(path, ".pptx", Path(tmp))
+            if not conv:
+                return 0, 0, 0, ["Failed to convert legacy .ppt via soffice"]
+            work_path = conv
+            ext = ".pptx"
+
+        tables: List[List[List[str]]] = []
+        doc_rows_loaded = 0
+
+        if ext == ".docx":
+            import docx  # type: ignore
+            d = docx.Document(str(work_path))
+            para_lines = [p.text.strip() for p in d.paragraphs if p.text.strip()]
+            # Header & footer text + tables
+            for sec in d.sections:
+                for hf in (sec.header, sec.footer):
+                    if hf:
+                        for p in hf.paragraphs:
+                            if p.text.strip():
+                                para_lines.append(p.text.strip())
+                        if hf.tables:
+                            _extract_docx_tables_recursive(hf.tables, tables)
+            _extract_docx_tables_recursive(d.tables, tables)
+            full_text = "\n".join(para_lines)
+            con.execute(
+                """INSERT INTO evidence_documents
+                   (file_id,source_file,doc_type,section_or_page,text_content,tables_count,extra_json)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (file_id, display_name, "DOCX", "Document", full_text[:200000], len(tables), None),
+            )
+            doc_rows_loaded += 1
+        elif ext == ".pptx":
+            from pptx import Presentation  # type: ignore
+            prs = Presentation(str(work_path))
+            for s_idx, slide in enumerate(prs.slides, 1):
+                slide_lines: List[str] = []
+                slide_tables = 0
+                for shape in slide.shapes:
+                    if shape.has_text_frame:
+                        txt = shape.text_frame.text.strip()
+                        if txt:
+                            slide_lines.append(txt)
+                    if shape.has_table:
+                        slide_tables += 1
+                        tbl_rows = []
+                        for r in shape.table.rows:
+                            tbl_rows.append([c.text.strip() for c in r.cells])
+                        if tbl_rows:
+                            tables.append(tbl_rows)
+                con.execute(
+                    """INSERT INTO evidence_documents
+                       (file_id,source_file,doc_type,section_or_page,text_content,tables_count,extra_json)
+                       VALUES (?,?,?,?,?,?,?)""",
+                    (file_id, display_name, "PPTX", f"Slide {s_idx}", "\n".join(slide_lines), slide_tables, None),
+                )
+                doc_rows_loaded += 1
+
+        # Also ingest any structured CDR/IPDR/CAF/Bank/NCRP/CellTower tables inside DOCX/PPTX
+        struct_read = 0
+        struct_loaded = 0
+        struct_rej = 0
+        if tables:
+            sheets = [
+                (f"Table_{i}", [(rno, r) for rno, r in enumerate(t, 1)])
+                for i, t in enumerate(tables, 1)
+            ]
+            sr, sl, sj, _, sw, _ = _ingest_sheet_stream(
+                con, file_id, display_name, sheets, record_type="OTHER", forced_type=forced_type,
+            )
+            struct_read += sr
+            struct_loaded += sl
+            struct_rej += sj
+            warnings.extend(sw)
+
+        return doc_rows_loaded + struct_read, doc_rows_loaded + struct_loaded, struct_rej, warnings
+
+
+def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> Tuple[List[Tuple[str, Path]], List[str]]:
+    """Extract ZIP archive safely with Zip-Slip protection and 500MB cap."""
+    extracted: List[Tuple[str, Path]] = []
+    warnings: List[str] = []
+    dest_resolved = dest_dir.resolve()
+    total_size = 0
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            inner_name = info.filename
+            if inner_name.startswith("__MACOSX/") or Path(inner_name).name.startswith("."):
+                continue
+            total_size += info.file_size
+            if total_size > MAX_ZIP_EXTRACT_BYTES:
+                warnings.append(f"ZIP extraction cap ({MAX_ZIP_EXTRACT_BYTES // (1024*1024)}MB) exceeded; remaining entries skipped")
+                break
+            target = (dest_resolved / inner_name).resolve()
+            if not str(target).startswith(str(dest_resolved) + os.sep):
+                warnings.append(f"Blocked Zip-Slip path traversal entry: {inner_name}")
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info, "r") as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            extracted.append((f"{zip_path.name}::{inner_name}", target))
+    return extracted, warnings
+
+
+# ---------------------------------------------------------------------------
+# Folder Scanner (FR-3.1, FR-3.2, FR-3.4, FR-3.5, FR-4.1, FR-4.2)
+# ---------------------------------------------------------------------------
+def _scan_single_file(
+    p: Path,
+    display_name: str,
+    overrides: Dict[str, str],
+    password: Optional[str] = None,
+) -> Dict[str, Any]:
+    ext = p.suffix.lower()
+    size = p.stat().st_size
+    digest = sha256_file(p)
+    forced = overrides.get(display_name) or overrides.get(p.name) or overrides.get(str(p))
+    entry: Dict[str, Any] = {
+        "file_name": display_name,
+        "file_path": str(p.resolve()),
+        "size_bytes": size,
+        "sha256": digest,
+        "file_type": "UNSUPPORTED",
+        "record_type": "OTHER",
+        "status": "unsupported",
+        "header_row": None,
+        "note": "",
+    }
+    try:
+        if ext in SUPPORTED_TABULAR_EXTS:
+            entry["file_type"] = "HTML_XLS" if (ext == ".xls" and _is_html_fake_xls(p)) else ext.lstrip(".").upper()
+            sample = _peek_first_rows(p, max_rows=35, password=password)
+            rtype, hdr_row, col_map = detect_header_and_type(sample, forced_type=forced)
+            entry["record_type"] = forced or rtype
+            entry["header_row"] = hdr_row
+            entry["mapped_columns"] = sorted(col_map.keys())
+            if hdr_row is not None:
+                entry["status"] = "ready"
+            else:
+                entry["status"] = "ready" if forced else "needs_classification"
+                entry["note"] = "No standard CDR/IPDR/CAF/Bank/NCRP/CellTower header matched automatically"
+        elif ext == ".pdf":
+            ftype, rtype, note = inspect_pdf(p)
+            entry["file_type"] = ftype
+            entry["record_type"] = forced or rtype
+            entry["status"] = "needs_ocr" if ftype == "SCANNED_PDF" else ("ready" if ftype == "NATIVE_PDF" else "unsupported")
+            entry["note"] = note
+        elif ext in IMAGE_EXTS:
+            entry["file_type"] = "IMAGE"
+            entry["record_type"] = forced or "MEDIA"
+            entry["status"] = "ready"
+            entry["note"] = "Image file (EXIF/GPS metadata + optional OCR)"
+        elif ext in DOC_EXTS:
+            entry["file_type"] = ext.lstrip(".").upper()
+            entry["record_type"] = forced or "DOCUMENT"
+            entry["status"] = "ready"
+            entry["note"] = "Office document (text + embedded tables)"
+        elif ext in EMAIL_EXTS:
+            entry["file_type"] = "EML"
+            entry["record_type"] = forced or "EMAIL"
+            entry["status"] = "ready"
+            entry["note"] = "Email message (.eml headers, Received IPs, auth, URLs)"
+        elif ext in TEXT_EXTS:
+            chat_kind = _detect_chat_file(p)
+            entry["file_type"] = "TEXT"
+            if chat_kind:
+                entry["record_type"] = forced or chat_kind
+                entry["status"] = "ready"
+                entry["note"] = f"Detected {chat_kind} export"
+            else:
+                entry["record_type"] = forced or "DOCUMENT"
+                entry["status"] = "ready"
+                entry["note"] = "Plain text document / memo (full-text indexed)"
+        else:
+            entry["note"] = f"Unsupported file extension: {ext or '(none)'}"
+    except PasswordProtectedError as pe:
+        entry["file_type"] = ext.lstrip(".").upper()
+        entry["status"] = "password_required"
+        entry["note"] = str(pe)
+    except Exception as e:
+        entry["status"] = "unsupported"
+        entry["note"] = f"Unreadable file: {e}"
+    return entry
+
+
+def scan_path(
+    target: Path,
+    overrides: Optional[Dict[str, str]] = None,
+    password: Optional[str] = None,
+) -> Dict[str, Any]:
+    overrides = overrides or {}
+    files = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file() and not p.name.startswith("."))
+    inventory: List[Dict[str, Any]] = []
+    for p in files:
+        if p.suffix.lower() in ARCHIVE_EXTS:
+            try:
+                with tempfile.TemporaryDirectory(prefix="zip_scan_") as ztmp:
+                    inner_files, zwarns = _safe_extract_zip(p, Path(ztmp))
+                    for disp, inner_p in inner_files:
+                        ent = _scan_single_file(inner_p, disp, overrides, password=password)
+                        ent["archive_path"] = str(p.resolve())
+                        if zwarns:
+                            ent["note"] = (ent.get("note", "") + " | " + "; ".join(zwarns)).strip(" |")
+                        inventory.append(ent)
+            except Exception as e:
+                inventory.append({
+                    "file_name": p.name,
+                    "file_path": str(p.resolve()),
+                    "size_bytes": p.stat().st_size,
+                    "sha256": sha256_file(p),
+                    "file_type": "ZIP",
+                    "record_type": "OTHER",
+                    "status": "unsupported",
+                    "header_row": None,
+                    "note": f"Unreadable ZIP: {e}",
+                })
+        else:
+            inventory.append(_scan_single_file(p, p.name, overrides, password=password))
+
+    return {
+        "scanned_path": str(target.resolve()),
+        "scanned_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "total_files": len(inventory),
+        "inventory": inventory,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Record-Type Row Ingestors (Bulk-Batched for 100k+ Row Speed)
+# ---------------------------------------------------------------------------
+def _get(row: Sequence[Any], idx: Optional[int]) -> Any:
+    if idx is None or idx >= len(row):
+        return None
+    return row[idx]
+
+
+def _verify_bank_balances(bal_seq: List[Tuple[Decimal, Decimal, Decimal]]) -> Tuple[int, int, str]:
+    """
+    Verify running balance in BOTH forward (oldest-first) and reverse (newest-first) order.
+    Each tuple is (debit, credit, balance).
+    Returns (checked_pairs, best_mismatches, order_label).
+    """
+    if len(bal_seq) < 2:
+        return 0, 0, "forward"
+    fwd_mis = 0
+    rev_mis = 0
+    n = len(bal_seq) - 1
+    for i in range(n):
+        d_prev, c_prev, b_prev = bal_seq[i]
+        d_curr, c_curr, b_curr = bal_seq[i + 1]
+        # Forward: b_prev + c_curr - d_curr == b_curr
+        if abs((b_prev + c_curr - d_curr) - b_curr) > Decimal("0.02"):
+            fwd_mis += 1
+        # Reverse (newest-first, row i is newer than row i+1): b_curr + c_prev - d_prev == b_prev
+        if abs((b_curr + c_prev - d_prev) - b_prev) > Decimal("0.02"):
+            rev_mis += 1
+    if rev_mis < fwd_mis:
+        return n, rev_mis, "reverse"
+    return n, fwd_mis, "forward"
+
+
+def _extract_extra_json(
+    row: Sequence[Any],
+    unmapped_cols: Sequence[Tuple[int, str]],
+    header_len: int,
+) -> Optional[str]:
+    """Preserve all non-empty unmapped columns in extra_json (SQLite JSON1 compatible)."""
+    extras: Dict[str, str] = {}
+    for idx, col_label in unmapped_cols:
+        val = clean_str(_get(row, idx))
+        if val is not None:
+            extras[col_label] = val
+    if len(row) > header_len:
+        for idx in range(header_len, len(row)):
+            val = clean_str(row[idx])
+            if val is not None:
+                extras[f"extra_col_{idx + 1}"] = val
+    if not extras:
+        return None
+    return json.dumps(extras, ensure_ascii=False)
+
+
+def _ingest_text_document(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+) -> Tuple[int, int, int, List[str]]:
+    """Ingest unstructured plain text files (memos, CCTV notes, logs) into evidence_documents."""
+    warnings: List[str] = []
+    raw_bytes = path.read_bytes()
+    text: Optional[str] = None
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            text = raw_bytes.decode("utf-16")
+        except Exception:
+            text = None
+    if text is None:
+        for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+            try:
+                text = raw_bytes.decode(enc)
+                break
+            except Exception:
+                continue
+    text = (text or "").strip()
+    if not text:
+        warnings.append("Text document is empty")
+        return 0, 0, 0, warnings
+    con.execute(
+        """INSERT INTO evidence_documents
+           (file_id,source_file,doc_type,section_or_page,text_content,tables_count,extra_json)
+           VALUES (?,?,?,?,?,?,?)""",
+        (file_id, display_name, "TEXT", "Full Document", text[:200000], 0, None),
+    )
+    if len(text) > 200000:
+        warnings.append(f"Text document truncated at 200000 chars (original {len(text)} chars)")
+    return 1, 1, 0, warnings
+
+
+def _ingest_sheet_stream(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    sheets_iter: Iterable[Tuple[str, Iterable[Tuple[int, List[Any]]]]],
+    record_type: str,
+    forced_type: Optional[str],
+) -> Tuple[int, int, int, Optional[int], List[str], List[str]]:
+    rows_read = 0
+    rows_loaded = 0
+    rows_rejected = 0
+    first_hdr_row: Optional[int] = None
+    warnings: List[str] = []
+    meta_lines: List[str] = []
+
+    BATCH_SIZE = 10_000
+    cdr_batch: List[Tuple] = []
+    ipdr_batch: List[Tuple] = []
+    caf_batch: List[Tuple] = []
+    bank_batch: List[Tuple] = []
+    tower_batch: List[Tuple] = []
+    ncrp_batch: List[Tuple] = []
+    rej_batch: List[Tuple] = []
+
+    def _flush():
+        if cdr_batch:
+            con.executemany(
+                """INSERT INTO cdr_records
+                   (file_id,source_file,sheet_name,source_row,calling_raw,calling_norm,called_raw,called_norm,
+                    call_datetime,duration_sec,call_type,service_type,imei,imei_tac14,imsi,cell_id,cell_cgi,
+                    last_cell_id,tower_location,call_forwarding_no,roaming,extra_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                cdr_batch,
+            )
+            cdr_batch.clear()
+        if ipdr_batch:
+            con.executemany(
+                """INSERT INTO ipdr_records
+                   (file_id,source_file,sheet_name,source_row,msisdn_raw,msisdn_norm,user_id,source_ip,source_port,
+                    public_ip,public_port,dest_ip,dest_port,nat_type,session_start,session_end,
+                    data_volume_bytes,imei,imei_tac14,imsi,cell_id,cell_cgi,domain,extra_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                ipdr_batch,
+            )
+            ipdr_batch.clear()
+        if caf_batch:
+            con.executemany(
+                """INSERT INTO caf_records
+                   (file_id,source_file,sheet_name,source_row_or_page,mobile_raw,mobile_norm,subscriber_name,
+                    father_spouse_name,dob,address,id_type,id_number,sim_iccid,imei_at_activation,imei_tac14,
+                    activation_date,operator,circle,extra_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                caf_batch,
+            )
+            caf_batch.clear()
+        if bank_batch:
+            con.executemany(
+                """INSERT INTO bank_transactions
+                   (file_id,source_file,sheet_name,source_row_or_page,account_no,account_role,bank_ifsc,
+                    txn_datetime,narration,debit,credit,amount,txn_type,balance,mode,counterparty_account,
+                    utr_ref,kyc_mobile_norm,sms_alert_mobile_norm,repaired,extra_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                bank_batch,
+            )
+            bank_batch.clear()
+        if tower_batch:
+            con.executemany(
+                """INSERT INTO cell_towers
+                   (file_id,source_file,sheet_name,source_row,cell_id,cell_cgi,lat,lon,address,azimuth,operator,extra_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                tower_batch,
+            )
+            tower_batch.clear()
+        if ncrp_batch:
+            con.executemany(
+                """INSERT INTO ncrp_trail
+                   (file_id,source_file,sheet_name,source_row,ack_no,layer,txn_datetime,remitter_bank,
+                    remitter_account,beneficiary_bank,beneficiary_account,txn_id,txn_amount,
+                    disputed_amount,hold_amount,action_taken,ifsc,extra_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                ncrp_batch,
+            )
+            ncrp_batch.clear()
+        if rej_batch:
+            con.executemany(
+                """INSERT INTO rejected_rows (file_id,source_file,sheet_name,source_row,reason,raw_preview)
+                   VALUES (?,?,?,?,?,?)""",
+                rej_batch,
+            )
+            rej_batch.clear()
+
+    fname = display_name
+    for sheet_name, row_iter in sheets_iter:
+        # Buffer up to 120 rows so header detection + column-wide date-order inference are both accurate
+        head_buf: List[Tuple[int, List[Any]]] = []
+        it = iter(row_iter)
+        for _ in range(120):
+            try:
+                head_buf.append(next(it))
+            except StopIteration:
+                break
+        if not head_buf:
+            continue
+
+        det_type, hdr_rno, col_map = detect_header_and_type(
+            head_buf[:35],
+            forced_type=forced_type or (record_type if record_type in RECORD_SCHEMAS else None),
+        )
+        if hdr_rno is None:
+            if record_type in RECORD_SCHEMAS:
+                warnings.append(f"Sheet '{sheet_name}': no matching {record_type} header found; skipped")
+            continue
+        if first_hdr_row is None:
+            first_hdr_row = hdr_rno
+        active_type = forced_type or (record_type if record_type in RECORD_SCHEMAS else det_type)
+
+        # Capture metadata lines above header
+        for rno, row in head_buf:
+            if rno < hdr_rno:
+                txt = " | ".join(str(c).strip() for c in row if c is not None and str(c).strip())
+                if txt:
+                    meta_lines.append(f"[{sheet_name} R{rno}] {txt[:200]}")
+
+        header_cells = [row for rno, row in head_buf if rno == hdr_rno][0]
+        header_sig = [_norm_col(c) for c in header_cells[:6]]
+        mapped_indices = set(col_map.values())
+        unmapped_cols: List[Tuple[int, str]] = [
+            (idx, clean_str(h) or f"col_{idx + 1}")
+            for idx, h in enumerate(header_cells)
+            if idx not in mapped_indices
+        ]
+        header_len = len(header_cells)
+
+        # Column-wide date order inference on buffered data rows
+        date_col_idx = (
+            col_map.get("call_datetime")
+            or col_map.get("call_date")
+            or col_map.get("session_start_date")
+            or col_map.get("session_start")
+            or col_map.get("txn_datetime")
+            or col_map.get("activation_date")
+        )
+        date_samples = [_get(r, date_col_idx) for rn, r in head_buf if rn > hdr_rno] if date_col_idx is not None else []
+        date_order = infer_date_order(date_samples)
+
+        def _data_stream():
+            for rno, row in head_buf:
+                if rno > hdr_rno:
+                    yield rno, row
+            for rno, row in it:
+                yield rno, row
+
+        bal_seq: List[Tuple[Decimal, Decimal, Decimal]] = []
+
+        for rno, row in _data_stream():
+            if not any(c is not None and str(c).strip() != "" for c in row):
+                continue
+            if [_norm_col(c) for c in row[:6]] == header_sig:
+                continue
+            first_txt = " ".join(str(c).strip().lower() for c in row[:4] if c is not None)
+            if re.search(r"\b(grand\s*total|sub\s*total|closing\s*balance|opening\s*balance|end\s*of\s*statement)\b", first_txt):
+                warnings.append(f"[{sheet_name} R{rno}] Skipped summary/footer row: {first_txt[:80]}")
+                continue
+
+            rows_read += 1
+
+            if active_type == "CDR":
+                c_raw = clean_str(_get(row, col_map.get("calling")))
+                d_raw = clean_str(_get(row, col_map.get("called")))
+                c_norm = norm_phone(c_raw)
+                d_norm = norm_phone(d_raw)
+                if not c_norm and not d_norm:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Missing both calling and called party", str(row[:8])[:220]))
+                    continue
+                if "call_datetime" in col_map:
+                    raw_dt_val = _get(row, col_map["call_datetime"])
+                    call_dt = parse_datetime_ist(raw_dt_val, _get(row, col_map.get("call_time")), date_order=date_order)
+                else:
+                    raw_dt_val = _get(row, col_map.get("call_date"))
+                    call_dt = parse_datetime_ist(raw_dt_val, _get(row, col_map.get("call_time")), date_order=date_order)
+                raw_dt_clean = clean_str(raw_dt_val)
+                if raw_dt_clean and raw_dt_clean.lower() not in {"none", "null", "nan", "-"} and call_dt is None:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, f"Invalid or unparseable call date/time: {raw_dt_clean[:40]}", str(row[:8])[:220]))
+                    continue
+                dur = parse_int(_get(row, col_map.get("duration")))
+                if dur is not None and dur < 0:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, f"Negative call duration: {dur}", str(row[:8])[:220]))
+                    continue
+                ctype = clean_str(_get(row, col_map.get("call_type")))
+                stype = clean_str(_get(row, col_map.get("service_type")))
+                imei = norm_digits(_get(row, col_map.get("imei")))
+                if call_dt is None and dur is None and imei is None and ctype is None:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Non-record junk or footer row (missing timestamp, duration, IMEI, and call type)", str(row[:8])[:220]))
+                    continue
+                imei14 = norm_imei_tac14(imei)
+                imsi = norm_digits(_get(row, col_map.get("imsi")))
+                cell_id = clean_str(_get(row, col_map.get("cell_id")))
+                cell_cgi = norm_cell_cgi(
+                    cell_id,
+                    _get(row, col_map.get("mcc")),
+                    _get(row, col_map.get("mnc")),
+                    _get(row, col_map.get("lac")),
+                    _get(row, col_map.get("ci")),
+                )
+                last_cell = clean_str(_get(row, col_map.get("last_cell_id")))
+                tower = clean_str(_get(row, col_map.get("tower_location")))
+                fwd = norm_phone(_get(row, col_map.get("call_forwarding_no")))
+                roam = clean_str(_get(row, col_map.get("roaming")))
+                extra_j = _extract_extra_json(row, unmapped_cols, header_len)
+                cdr_batch.append((
+                    file_id, fname, sheet_name, rno, c_raw, c_norm, d_raw, d_norm,
+                    call_dt, dur, ctype, stype, imei, imei14, imsi, cell_id, cell_cgi,
+                    last_cell, tower, fwd, roam, extra_j,
+                ))
+                rows_loaded += 1
+
+            elif active_type == "IPDR":
+                src_ip = norm_ip(_get(row, col_map.get("source_ip")))
+                pub_ip = norm_ip(_get(row, col_map.get("public_ip")))
+                dst_ip = norm_ip(_get(row, col_map.get("dest_ip")))
+                if not (src_ip or pub_ip or dst_ip):
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Missing IP address fields", str(row[:8])[:220]))
+                    continue
+                m_raw = clean_str(_get(row, col_map.get("msisdn")))
+                m_norm = norm_phone(m_raw)
+                uid = clean_str(_get(row, col_map.get("user_id")))
+                src_port = norm_digits(_get(row, col_map.get("source_port")))
+                pub_port = norm_digits(_get(row, col_map.get("public_port")))
+                dst_port = norm_digits(_get(row, col_map.get("dest_port")))
+                nat_type = clean_str(_get(row, col_map.get("nat_type")))
+                raw_s_start = _get(row, col_map.get("session_start_date")) or _get(row, col_map.get("session_start"))
+                s_start = parse_datetime_ist(
+                    raw_s_start,
+                    _get(row, col_map.get("session_start")) if "session_start_date" in col_map else None,
+                    date_order=date_order,
+                )
+                raw_s_clean = clean_str(raw_s_start)
+                if raw_s_clean and raw_s_clean.lower() not in {"none", "null", "nan", "-"} and s_start is None:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, f"Invalid IPDR session_start date/time: {raw_s_clean[:40]}", str(row[:8])[:220]))
+                    continue
+                s_end = parse_datetime_ist(
+                    _get(row, col_map.get("session_end_date")) or _get(row, col_map.get("session_end")),
+                    _get(row, col_map.get("session_end")) if "session_end_date" in col_map else None,
+                    date_order=date_order,
+                )
+                vol = parse_int(_get(row, col_map.get("data_volume")))
+                if vol is not None and vol < 0:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, f"Negative IPDR data volume: {vol}", str(row[:8])[:220]))
+                    continue
+                imei = norm_digits(_get(row, col_map.get("imei")))
+                imei14 = norm_imei_tac14(imei)
+                imsi = norm_digits(_get(row, col_map.get("imsi")))
+                cell_id = clean_str(_get(row, col_map.get("cell_id")))
+                cell_cgi = norm_cell_cgi(
+                    cell_id,
+                    _get(row, col_map.get("mcc")),
+                    _get(row, col_map.get("mnc")),
+                    _get(row, col_map.get("lac")),
+                    _get(row, col_map.get("ci")),
+                )
+                domain = clean_str(_get(row, col_map.get("domain")))
+                extra_j = _extract_extra_json(row, unmapped_cols, header_len)
+                ipdr_batch.append((
+                    file_id, fname, sheet_name, rno, m_raw, m_norm, uid,
+                    src_ip, src_port, pub_ip, pub_port, dst_ip, dst_port, nat_type,
+                    s_start, s_end, vol, imei, imei14, imsi, cell_id, cell_cgi, domain, extra_j,
+                ))
+                rows_loaded += 1
+
+            elif active_type == "CAF":
+                m_raw = clean_str(_get(row, col_map.get("mobile")))
+                m_norm = norm_phone(m_raw)
+                sub_name = clean_str(_get(row, col_map.get("subscriber_name")))
+                if not m_norm and not sub_name:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Missing both mobile and subscriber name", str(row[:8])[:220]))
+                    continue
+                act_imei = norm_digits(_get(row, col_map.get("imei_at_activation")))
+                extra_j = _extract_extra_json(row, unmapped_cols, header_len)
+                caf_batch.append((
+                    file_id, fname, sheet_name, rno, m_raw, m_norm, sub_name,
+                    clean_str(_get(row, col_map.get("father_spouse_name"))),
+                    parse_datetime_ist(_get(row, col_map.get("dob")), date_order=date_order) or clean_str(_get(row, col_map.get("dob"))),
+                    clean_str(_get(row, col_map.get("address"))),
+                    clean_str(_get(row, col_map.get("id_type"))),
+                    clean_str(_get(row, col_map.get("id_number"))),
+                    norm_digits(_get(row, col_map.get("sim_iccid"))),
+                    act_imei,
+                    norm_imei_tac14(act_imei),
+                    parse_datetime_ist(_get(row, col_map.get("activation_date")), date_order=date_order) or clean_str(_get(row, col_map.get("activation_date"))),
+                    clean_str(_get(row, col_map.get("operator"))),
+                    clean_str(_get(row, col_map.get("circle"))),
+                    extra_j,
+                ))
+                rows_loaded += 1
+
+            elif active_type == "BANK_STATEMENT":
+                tx_dt = parse_datetime_ist(_get(row, col_map.get("txn_datetime")), date_order=date_order)
+                narr = clean_str(_get(row, col_map.get("narration"))) or ""
+                deb, deb_drcr = parse_decimal_with_drcr(_get(row, col_map.get("debit")))
+                cred, cred_drcr = parse_decimal_with_drcr(_get(row, col_map.get("credit")))
+                amt, amt_drcr = parse_decimal_with_drcr(_get(row, col_map.get("amount")))
+                ttype = (clean_str(_get(row, col_map.get("txn_type"))) or "").upper()
+                bal, _ = parse_decimal_with_drcr(_get(row, col_map.get("balance")))
+
+                if not ttype and amt_drcr:
+                    ttype = amt_drcr
+
+                # Reconcile single-amount + Dr/Cr vs separate Debit/Credit columns
+                if deb is None and cred is None and amt is not None:
+                    if ttype in {"DEBIT", "DR", "D", "WITHDRAWAL"} or amt < 0:
+                        deb = abs(amt)
+                        amt = abs(amt)
+                        ttype = "DEBIT"
+                    elif ttype in {"CREDIT", "CR", "C", "DEPOSIT"}:
+                        cred = abs(amt)
+                        amt = abs(amt)
+                        ttype = "CREDIT"
+                    else:
+                        deb = abs(amt)
+                        amt = abs(amt)
+                elif deb is not None and deb != 0 and (cred is None or cred == 0):
+                    deb = abs(deb)
+                    amt = deb
+                    ttype = ttype or "DEBIT"
+                elif cred is not None and cred != 0 and (deb is None or deb == 0):
+                    cred = abs(cred)
+                    amt = cred
+                    ttype = ttype or "CREDIT"
+
+                if deb is None and cred is None and amt is None:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Unparseable or missing transaction amount", str(row[:8])[:220]))
+                    continue
+
+                if bal is not None:
+                    bal_seq.append((deb or Decimal("0.00"), cred or Decimal("0.00"), bal))
+
+                mode_h, utr_h, cp_h = extract_bank_mode_and_ref(narr)
+                ttype_mode = ttype if ttype in {"UPI", "IMPS", "NEFT", "RTGS", "ATM", "POS", "CASH", "CHEQUE", "WIRE", "WALLET", "CRYPTO"} else None
+                mode = clean_str(_get(row, col_map.get("mode"))) or ttype_mode or mode_h
+                utr = clean_str(_get(row, col_map.get("utr_ref"))) or utr_h
+                cp = clean_str(_get(row, col_map.get("counterparty_account"))) or cp_h
+                extra_j = _extract_extra_json(row, unmapped_cols, header_len)
+
+                bank_batch.append((
+                    file_id, fname, sheet_name, rno,
+                    norm_digits(_get(row, col_map.get("account_no"))),
+                    clean_str(_get(row, col_map.get("account_role"))),
+                    clean_str(_get(row, col_map.get("bank_ifsc"))),
+                    tx_dt, narr,
+                    float(deb) if deb is not None else None,
+                    float(cred) if cred is not None else None,
+                    float(amt) if amt is not None else None,
+                    ttype or None,
+                    float(bal) if bal is not None else None,
+                    mode, cp, utr,
+                    norm_phone(_get(row, col_map.get("kyc_mobile"))),
+                    norm_phone(_get(row, col_map.get("sms_alert_mobile"))),
+                    0, extra_j,
+                ))
+                rows_loaded += 1
+
+            elif active_type == "CELL_TOWER":
+                cid = clean_str(_get(row, col_map.get("cell_id")))
+                cgi = norm_cell_cgi(
+                    cid,
+                    _get(row, col_map.get("mcc")),
+                    _get(row, col_map.get("mnc")),
+                    _get(row, col_map.get("lac")),
+                    _get(row, col_map.get("ci")),
+                )
+                lat = parse_float(_get(row, col_map.get("lat")))
+                lon = parse_float(_get(row, col_map.get("lon")))
+                if not cgi and lat is None and lon is None:
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Missing cell CGI and coordinates", str(row[:8])[:220]))
+                    continue
+                extra_j = _extract_extra_json(row, unmapped_cols, header_len)
+                tower_batch.append((
+                    file_id, fname, sheet_name, rno, cid, cgi, lat, lon,
+                    clean_str(_get(row, col_map.get("address"))),
+                    clean_str(_get(row, col_map.get("azimuth"))),
+                    clean_str(_get(row, col_map.get("operator"))),
+                    extra_j,
+                ))
+                rows_loaded += 1
+
+            elif active_type == "NCRP_TRAIL":
+                ack = clean_str(_get(row, col_map.get("ack_no")))
+                ben_acct = norm_digits(_get(row, col_map.get("beneficiary_account")))
+                txn_id = clean_str(_get(row, col_map.get("txn_id")))
+                if not (ack or ben_acct or txn_id):
+                    rows_rejected += 1
+                    rej_batch.append((file_id, fname, sheet_name, rno, "Missing NCRP ack_no, account, and txn_id", str(row[:8])[:220]))
+                    continue
+                t_amt = parse_decimal(_get(row, col_map.get("txn_amount")))
+                d_amt = parse_decimal(_get(row, col_map.get("disputed_amount")))
+                h_amt = parse_decimal(_get(row, col_map.get("hold_amount")))
+                extra_j = _extract_extra_json(row, unmapped_cols, header_len)
+                ncrp_batch.append((
+                    file_id, fname, sheet_name, rno,
+                    ack,
+                    clean_str(_get(row, col_map.get("layer"))),
+                    parse_datetime_ist(_get(row, col_map.get("txn_datetime")), date_order=date_order),
+                    clean_str(_get(row, col_map.get("remitter_bank"))),
+                    norm_digits(_get(row, col_map.get("remitter_account"))),
+                    clean_str(_get(row, col_map.get("beneficiary_bank"))),
+                    ben_acct,
+                    txn_id,
+                    float(t_amt) if t_amt is not None else None,
+                    float(d_amt) if d_amt is not None else None,
+                    float(h_amt) if h_amt is not None else None,
+                    clean_str(_get(row, col_map.get("action_taken"))),
+                    clean_str(_get(row, col_map.get("ifsc"))),
+                    extra_j,
+                ))
+                rows_loaded += 1
+
+            if (len(cdr_batch) + len(ipdr_batch) + len(caf_batch) + len(bank_batch) + len(tower_batch) + len(ncrp_batch) + len(rej_batch)) >= BATCH_SIZE:
+                _flush()
+
+        if bal_seq:
+            checked, mis, order_lbl = _verify_bank_balances(bal_seq)
+            if checked > 0:
+                if mis == 0:
+                    order_note = " (reverse chronological order)" if order_lbl == "reverse" else ""
+                    warnings.append(f"[{sheet_name}] Running balance verified exact across {checked} rows{order_note} (0 mismatches)")
+                else:
+                    warnings.append(f"[{sheet_name}] Running balance mismatch on {mis}/{checked} rows (best order: {order_lbl}; may contain multiple accounts)")
+
+    _flush()
+    return rows_read, rows_loaded, rows_rejected, first_hdr_row, warnings, meta_lines
+
+
+def _ingest_tabular_file(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+    record_type: str,
+    forced_type: Optional[str],
+    password: Optional[str] = None,
+) -> Tuple[int, int, int, Optional[int], List[str], List[str]]:
+    return _ingest_sheet_stream(
+        con,
+        file_id,
+        display_name,
+        iter_tabular_sheets(path, password=password),
+        record_type=record_type,
+        forced_type=forced_type,
+    )
+
+
+def _ingest_bank_pdf(
+    con: sqlite3.Connection,
+    file_id: int,
+    display_name: str,
+    path: Path,
+    allow_ocr: bool,
+    sha256_hex: str = "",
+) -> Tuple[int, int, int, List[str], Optional[Dict[str, Any]]]:
+    """Route Bank PDFs to verified extract_pdf.py + verify_ledger.py without modifying original file."""
+    pdf_scripts = Path.home() / ".config" / "opencode" / "skills" / "pdf" / "scripts"
+    extract_py = pdf_scripts / "extract_pdf.py"
+    verify_py = pdf_scripts / "verify_ledger.py"
+    warnings: List[str] = []
+
+    if not extract_py.exists() or not verify_py.exists():
+        # Fallback to direct pdfplumber table ingestion if helper scripts absent
+        sheets = _extract_pdf_tables_as_sheets(path)
+        if sheets:
+            r_r, r_l, r_j, _, sw, _ = _ingest_sheet_stream(con, file_id, display_name, sheets, "BANK_STATEMENT", "BANK_STATEMENT")
+            return r_r, r_l, r_j, sw, None
+        return 0, 0, 0, ["PDF bank extraction scripts not found"], None
+
+    ftype, _, _ = inspect_pdf(path)
+    if ftype == "SCANNED_PDF" and not allow_ocr:
+        return 0, 0, 0, ["Scanned PDF requires explicit IO OCR confirmation (FR-6.2); skipped"], None
+
+    # Persist extracted artifacts in session-private /tmp (read-only evidence untouched)
+    # so the universal session-sandbox plugin can auto-attach <=15 rendered pages visually.
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", path.stem).strip("_")[:48] or "pdf"
+    tag = (sha256_hex[:8] if sha256_hex else f"f{file_id}")
+    extract_root = Path(tempfile.gettempdir()) / "case_pdf_extracts"
+    extract_root.mkdir(parents=True, exist_ok=True)
+    out_dir = extract_root / f"{safe_stem}_{tag}"
+    if out_dir.exists():
+        shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    proc1 = subprocess.run(
+        [sys.executable, str(extract_py), str(path), str(out_dir)],
+        capture_output=True, text=True,
+    )
+    tables_json = out_dir / "tables.json"
+    if proc1.returncode != 0 or not tables_json.exists():
+        return 0, 0, 0, [f"extract_pdf.py failed: {(proc1.stderr or proc1.stdout).strip()[:200]}"], None
+
+    pdf_extract_info: Optional[Dict[str, Any]] = None
+    meta_json = out_dir / "metadata.json"
+    if meta_json.exists():
+        try:
+            meta_obj = json.loads(meta_json.read_text(encoding="utf-8"))
+            n_pages = int(meta_obj.get("num_pages") or len(meta_obj.get("rendered_pages") or []))
+            if n_pages > 0:
+                pdf_extract_info = {"file": display_name, "pages": n_pages, "dir": str(out_dir)}
+        except Exception:
+            pdf_extract_info = None
+
+    proc2 = subprocess.run(
+        [sys.executable, str(verify_py), str(tables_json)],
+        capture_output=True, text=True,
+    )
+    verified_json = out_dir / "ledger_verified.json"
+    if proc2.returncode != 0 or not verified_json.exists():
+        return 0, 0, 0, [f"verify_ledger.py failed: {(proc2.stderr or proc2.stdout).strip()[:200]}"], pdf_extract_info
+
+    raw_data = json.loads(verified_json.read_text(encoding="utf-8"))
+    sections = raw_data if isinstance(raw_data, list) else raw_data.get("sections", [])
+    rows_read = 0
+    rows_loaded = 0
+    rows_rejected = 0
+    batch = []
+    for s_idx, sec in enumerate(sections, 1):
+        label = sec.get("label") or sec.get("bank_label") or f"Section_{s_idx}"
+        status = sec.get("status", "UNKNOWN")
+        diff = sec.get("endpoint_diff", sec.get("balance_diff", "N/A"))
+        warnings.append(f"PDF {label}: {status} ({sec.get('total_entries', 0)} entries, endpoint_diff={diff})")
+        for tx in sec.get("transactions", []):
+            rows_read += 1
+            narr = tx.get("description") or ""
+            mode, utr, cp = extract_bank_mode_and_ref(narr)
+            tx_dt = parse_datetime_ist(tx.get("date"))
+            deb_v = parse_decimal(tx.get("debit"))
+            cred_v = parse_decimal(tx.get("credit"))
+            amt_v = parse_decimal(tx.get("amount"))
+            bal_v = parse_decimal(tx.get("balance"))
+            batch.append((
+                file_id, display_name, label, int(tx.get("page") or 0),
+                label, None, None, tx_dt, narr,
+                float(deb_v) if deb_v is not None else None,
+                float(cred_v) if cred_v is not None else None,
+                float(amt_v) if amt_v is not None else None,
+                (tx.get("type") or "").upper() or None,
+                float(bal_v) if bal_v is not None else None,
+                mode, cp, utr, None, None,
+                1 if tx.get("repaired") else 0,
+                json.dumps({"index": tx.get("index"), "opening_balance": sec.get("opening_balance"), "closing_balance": sec.get("closing_balance")}),
+            ))
+            rows_loaded += 1
+        for ur in (sec.get("unresolved") or sec.get("unresolved_rows") or []):
+            rows_read += 1
+            rows_rejected += 1
+            u_page = int(ur.get("page") or 0) if isinstance(ur, dict) else 0
+            u_reason = str(ur.get("reason", "Unresolved ledger row")) if isinstance(ur, dict) else str(ur)[:160]
+            con.execute(
+                "INSERT INTO rejected_rows (file_id,source_file,sheet_name,source_row,reason,raw_preview) VALUES (?,?,?,?,?,?)",
+                (file_id, display_name, label, u_page, u_reason, str(ur)[:220]),
+            )
+    if batch:
+        con.executemany(
+            """INSERT INTO bank_transactions
+               (file_id,source_file,sheet_name,source_row_or_page,account_no,account_role,bank_ifsc,
+                txn_datetime,narration,debit,credit,amount,txn_type,balance,mode,counterparty_account,
+                utr_ref,kyc_mobile_norm,sms_alert_mobile_norm,repaired,extra_json)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            batch,
+        )
+    return rows_read, rows_loaded, rows_rejected, warnings, pdf_extract_info
+
+
+def _ingest_single_item(
+    con: sqlite3.Connection,
+    item: Dict[str, Any],
+    fpath: Path,
+    overrides: Dict[str, str],
+    allow_ocr: bool,
+    password: Optional[str],
+    totals: Dict[str, int],
+    summary_files: List[Dict[str, Any]],
+) -> None:
+    fname = item["file_name"]
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+    ftype = item["file_type"]
+    rtype = item["record_type"]
+
+    # Password-protected or unsupported files
+    if item["status"] in {"unsupported", "password_required"} or (
+        rtype == "OTHER" and ftype not in {"NATIVE_PDF", "SCANNED_PDF", "DOCX", "PPTX", "DOC", "PPT", "TEXT"}
+    ):
+        status_out = "password_required" if item["status"] == "password_required" else "skipped"
+        con.execute(
+            """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,warnings_json,ingested_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, status_out, json.dumps([item.get("note") or "Unsupported or unclassified file"]), now_iso),
+        )
+        totals["files_skipped"] += 1
+        summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": status_out, "reason": item.get("note") or "Unsupported or unclassified"})
+        return
+
+    cur = con.execute(
+        """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, "processing", now_iso),
+    )
+    file_id = cur.lastrowid
+    forced = overrides.get(fname) or overrides.get(fpath.name)
+
+    try:
+        r_read = r_load = r_rej = 0
+        hdr_row: Optional[int] = None
+        warns: List[str] = []
+        meta: List[str] = []
+        pdf_extract_info: Optional[Dict[str, Any]] = None
+
+        if ftype in {"CSV", "TSV", "XLSX", "XLS", "HTML_XLS", "ODS"}:
+            r_read, r_load, r_rej, hdr_row, warns, meta = _ingest_tabular_file(
+                con, file_id, fname, fpath, rtype, forced_type=forced, password=password,
+            )
+        elif ftype in {"NATIVE_PDF", "SCANNED_PDF"} and rtype == "CAF":
+            # Try table-based CAF first on native PDFs, then regex text/OCR CAF
+            table_loaded = 0
+            if ftype == "NATIVE_PDF":
+                sheets = _extract_pdf_tables_as_sheets(fpath)
+                if sheets:
+                    tr, tl, tj, hdr_row, tw, tm = _ingest_sheet_stream(con, file_id, fname, sheets, "CAF", "CAF")
+                    r_read += tr
+                    r_load += tl
+                    r_rej += tj
+                    table_loaded = tl
+                    warns.extend(tw)
+                    meta.extend(tm)
+            if table_loaded == 0:
+                if ftype == "SCANNED_PDF" and not allow_ocr:
+                    warns.append("Scanned CAF PDF requires OCR confirmation; skipped")
+                else:
+                    recs, rejs = parse_caf_text_pdf(fpath, allow_ocr=allow_ocr)
+                    r_read += len(recs) + len(rejs)
+                    r_load += len(recs)
+                    r_rej += len(rejs)
+                    for rec in recs:
+                        act_imei = norm_digits(rec.get("imei_at_activation"))
+                        con.execute(
+                            """INSERT INTO caf_records
+                               (file_id,source_file,sheet_name,source_row_or_page,mobile_raw,mobile_norm,subscriber_name,
+                                father_spouse_name,dob,address,id_type,id_number,sim_iccid,imei_at_activation,imei_tac14,
+                                activation_date,operator,circle,extra_json)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            (
+                                file_id, fname, "PDF", rec["source_page"], rec.get("mobile"), norm_phone(rec.get("mobile")),
+                                rec.get("subscriber_name"), rec.get("father_spouse_name"),
+                                parse_datetime_ist(rec.get("dob")) or rec.get("dob"),
+                                rec.get("address"), rec.get("id_type"), rec.get("id_number"),
+                                norm_digits(rec.get("sim_iccid")), act_imei, norm_imei_tac14(act_imei),
+                                parse_datetime_ist(rec.get("activation_date")) or rec.get("activation_date"),
+                                rec.get("operator"), rec.get("circle"), None,
+                            ),
+                        )
+                    for rj in rejs:
+                        con.execute(
+                            "INSERT INTO rejected_rows (file_id,source_file,sheet_name,source_row,reason,raw_preview) VALUES (?,?,?,?,?,?)",
+                            (file_id, fname, "PDF", rj["row"], rj["reason"], rj["preview"]),
+                        )
+        elif ftype in {"NATIVE_PDF", "SCANNED_PDF"} and rtype == "BANK_STATEMENT":
+            r_read, r_load, r_rej, warns, pdf_extract_info = _ingest_bank_pdf(
+                con, file_id, fname, fpath, allow_ocr=allow_ocr, sha256_hex=item["sha256"],
+            )
+        elif ftype in {"NATIVE_PDF", "SCANNED_PDF"} and rtype in {"CDR", "IPDR", "NCRP_TRAIL", "CELL_TOWER", "OTHER"}:
+            if ftype == "NATIVE_PDF":
+                sheets = _extract_pdf_tables_as_sheets(fpath)
+                if sheets:
+                    r_read, r_load, r_rej, hdr_row, warns, meta = _ingest_sheet_stream(
+                        con, file_id, fname, sheets, rtype, forced_type=forced,
+                    )
+                if r_load == 0:
+                    # Store raw text in evidence_documents as fallback
+                    import pdfplumber
+                    with pdfplumber.open(str(fpath)) as pdf:
+                        full_txt = "\n\n".join((p.extract_text() or "") for p in pdf.pages)
+                    if full_txt.strip():
+                        con.execute(
+                            "INSERT INTO evidence_documents (file_id,source_file,doc_type,section_or_page,text_content,tables_count) VALUES (?,?,?,?,?,?)",
+                            (file_id, fname, "PDF", f"{len(pdf.pages)} pages", full_txt[:200000], 0),
+                        )
+                        r_read, r_load = 1, 1
+            else:
+                if not allow_ocr:
+                    warns.append("Scanned PDF requires explicit IO OCR confirmation (FR-6.2); skipped")
+                else:
+                    # Try extract_pdf.py if present, else page-by-page OCR into evidence_documents
+                    import pymupdf  # type: ignore
+                    doc = pymupdf.open(str(fpath))
+                    n_pages = len(doc)
+                    doc.close()
+                    ocr_pages = [_ocr_pdf_page(fpath, i) for i in range(n_pages)]
+                    joined = "\n\n".join(p for p in ocr_pages if p.strip())
+                    if joined.strip():
+                        con.execute(
+                            "INSERT INTO evidence_documents (file_id,source_file,doc_type,section_or_page,text_content,tables_count) VALUES (?,?,?,?,?,?)",
+                            (file_id, fname, "SCANNED_PDF_OCR", f"{n_pages} pages", joined[:200000], 0),
+                        )
+                        r_read, r_load = n_pages, n_pages
+        elif ftype == "IMAGE":
+            r_read, r_load, r_rej, warns = _ingest_image_file(con, file_id, fname, fpath, allow_ocr=allow_ocr)
+        elif ftype in {"DOCX", "PPTX", "DOC", "PPT"}:
+            r_read, r_load, r_rej, warns = _ingest_office_doc(con, file_id, fname, fpath, forced_type=forced)
+        elif ftype == "EML":
+            r_read, r_load, r_rej, warns = _ingest_eml_file(con, file_id, fname, fpath)
+        elif ftype == "TEXT" and rtype in {"WHATSAPP_CHAT", "TELEGRAM_CHAT"}:
+            r_read, r_load, r_rej, warns = _ingest_chat_file(con, file_id, fname, fpath, rtype)
+        elif ftype == "TEXT":
+            r_read, r_load, r_rej, warns = _ingest_text_document(con, file_id, fname, fpath)
+        else:
+            warns = [f"No parser registered for {ftype}/{rtype}"]
+
+        status = "ingested" if r_load > 0 else "warning_empty"
+        con.execute(
+            """UPDATE source_files
+               SET status=?, header_row=?, rows_read=?, rows_loaded=?, rows_rejected=?, warnings_json=?, metadata_json=?
+               WHERE file_id=?""",
+            (status, hdr_row, r_read, r_load, r_rej, json.dumps(warns), json.dumps(meta[:30]), file_id),
+        )
+        totals["files_processed"] += 1
+        totals["rows_read"] += r_read
+        totals["rows_loaded"] += r_load
+        totals["rows_rejected"] += r_rej
+
+        rej_sample = [
+            {"row": r[0], "reason": r[1]}
+            for r in con.execute("SELECT source_row, reason FROM rejected_rows WHERE file_id=? LIMIT 5", (file_id,)).fetchall()
+        ]
+        file_summary_entry: Dict[str, Any] = {
+            "file_name": fname,
+            "sha256": item["sha256"],
+            "file_type": ftype,
+            "record_type": rtype,
+            "status": status,
+            "header_row": hdr_row,
+            "rows_read": r_read,
+            "rows_loaded": r_load,
+            "rows_rejected": r_rej,
+            "rejected_sample": rej_sample,
+            "warnings": warns,
+        }
+        if pdf_extract_info:
+            file_summary_entry["pdf_extract"] = pdf_extract_info
+        summary_files.append(file_summary_entry)
+    except PasswordProtectedError as pe:
+        con.execute(
+            "UPDATE source_files SET status='password_required', warnings_json=? WHERE file_id=?",
+            (json.dumps([str(pe)]), file_id),
+        )
+        totals["files_skipped"] += 1
+        summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "password_required", "reason": str(pe)})
+    except Exception as e:
+        con.execute(
+            "UPDATE source_files SET status='error', warnings_json=? WHERE file_id=?",
+            (json.dumps([f"Parser error: {e}"]), file_id),
+        )
+        totals["files_skipped"] += 1
+        summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "error", "reason": str(e)})
+
+
+def ingest_records(
+    target: Path,
+    db_path: Path,
+    selected_files: Optional[List[str]] = None,
+    overrides: Optional[Dict[str, str]] = None,
+    allow_ocr: bool = True,
+    password: Optional[str] = None,
+) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    overrides = overrides or {}
+    sel_set = set(selected_files) if selected_files else None
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    con = _open_db(db_path)
+    con.executescript(SCHEMA_SQL)
+    _ensure_fts(con)
+
+    summary_files: List[Dict[str, Any]] = []
+    totals = {"files_processed": 0, "files_skipped": 0, "rows_read": 0, "rows_loaded": 0, "rows_rejected": 0}
+
+    files = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file() and not p.name.startswith("."))
+
+    for p in files:
+        if p.suffix.lower() in ARCHIVE_EXTS:
+            try:
+                with tempfile.TemporaryDirectory(prefix="zip_ingest_") as ztmp:
+                    inner_files, _ = _safe_extract_zip(p, Path(ztmp))
+                    for disp, inner_p in inner_files:
+                        if sel_set is not None and disp not in sel_set and p.name not in sel_set and inner_p.name not in sel_set:
+                            continue
+                        item = _scan_single_file(inner_p, disp, overrides, password=password)
+                        _ingest_single_item(con, item, inner_p, overrides, allow_ocr, password, totals, summary_files)
+            except Exception as e:
+                totals["files_skipped"] += 1
+                summary_files.append({"file_name": p.name, "sha256": sha256_file(p), "record_type": "OTHER", "status": "error", "reason": f"ZIP error: {e}"})
+        else:
+            if sel_set is not None and p.name not in sel_set and str(p) not in sel_set:
+                continue
+            item = _scan_single_file(p, p.name, overrides, password=password)
+            _ingest_single_item(con, item, p, overrides, allow_ocr, password, totals, summary_files)
+
+    con.executescript(INDEX_SQL)
+    con.commit()
+    con.close()
+
+    elapsed = round(time.perf_counter() - t0, 3)
+    return {
+        "db_path": str(db_path.resolve()),
+        "elapsed_sec": elapsed,
+        "totals": totals,
+        "files": summary_files,
+    }
+
+
+def _parse_overrides(raw: Optional[str]) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    if not raw:
+        return out
+    for part in raw.split(","):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out[k.strip()] = v.strip().upper()
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Universal Offline Cybercrime Record Scanner & Parser")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_scan = sub.add_parser("scan", help="Read-only folder scan, SHA-256 hash & record-type inventory (no parsing)")
+    p_scan.add_argument("target", help="Folder or file path to scan")
+    p_scan.add_argument("--type-override", help="Comma-separated overrides e.g. file.csv=CDR,log.csv=IPDR")
+    p_scan.add_argument("--password", default=None, help="Optional password for encrypted Excel files")
+
+    p_ing = sub.add_parser("ingest", help="Parse confirmed files into local case SQLite DB (PostgreSQL-compatible schema)")
+    p_ing.add_argument("target", help="Folder or file path to ingest")
+    p_ing.add_argument("--db", default="case.db", help="Output SQLite DB path (default: case.db)")
+    p_ing.add_argument("--files", help="Comma-separated subset of file names to parse (FR-3.3)")
+    p_ing.add_argument("--type-override", help="Comma-separated overrides e.g. file.csv=CDR,log.csv=IPDR")
+    p_ing.add_argument("--no-pdf-ocr", action="store_true", help="Skip scanned PDFs unless OCR explicitly allowed")
+    p_ing.add_argument("--ocr", action="store_true", help="Explicitly enable OCR for scanned PDFs and images")
+    p_ing.add_argument("--ocr-lang", default="auto", help="Tesseract OCR language(s), e.g. tam+eng, eng, or auto (default: auto)")
+    p_ing.add_argument("--password", default=None, help="Optional password for encrypted Excel files")
+
+    args = ap.parse_args()
+    target = Path(args.target)
+    if not target.exists():
+        print(json.dumps({"error": f"Path not found: {target}"}))
+        sys.exit(1)
+
+    overrides = _parse_overrides(getattr(args, "type_override", None))
+    if args.cmd == "scan":
+        res = scan_path(target, overrides=overrides, password=args.password)
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "ingest":
+        global _CACHED_OCR_LANG
+        if getattr(args, "ocr_lang", "auto") != "auto":
+            _CACHED_OCR_LANG = args.ocr_lang
+        sel = [x.strip() for x in args.files.split(",") if x.strip()] if args.files else None
+        allow_ocr = True if args.ocr else (not args.no_pdf_ocr)
+        res = ingest_records(
+            target, Path(args.db), selected_files=sel, overrides=overrides,
+            allow_ocr=allow_ocr, password=args.password,
+        )
+        print(json.dumps(res, indent=2))
+
+
+if __name__ == "__main__":
+    main()

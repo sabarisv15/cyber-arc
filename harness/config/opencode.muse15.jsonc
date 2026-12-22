@@ -1,5 +1,5 @@
 {
-  // ArcNave General Harness Configuration (Meta Muse Glimmer 1.5 30B via local llama-server)
+  // ArcNave Cybercrime Investigation Harness Configuration (Meta Muse Glimmer 1.5 30B via local llama-server)
   // ArcNave runtime configuration (Muse Glimmer 1.5)
   // Model parameters: high reasoning, temp=1.0, top_p=0.95, top_k=64
   "$schema": "https://opencode.ai/config.json",
@@ -49,13 +49,16 @@
     { "action": "browser", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "external_directory", "resource": "~/.config/opencode/skills/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/workspace/evidence/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/workspace/input/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/tmp/opencode-sessions/*", "effect": "allow" },
     { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
     { "action": "read", "resource": "~/.config/opencode/skills/*", "effect": "allow" },
+    { "action": "read", "resource": "/workspace/evidence/*", "effect": "allow" },
     { "action": "read", "resource": "/workspace/input/*", "effect": "allow" },
     { "action": "read", "resource": "/tmp/opencode-sessions/*", "effect": "allow" },
     { "action": "edit", "resource": "~/.config/opencode/skills/*", "effect": "deny" },
+    { "action": "edit", "resource": "/workspace/evidence/*", "effect": "deny" },
     { "action": "edit", "resource": "/workspace/input/*", "effect": "deny" }
   ],
 
