@@ -14,7 +14,7 @@ cyber-arc/
 
 ## Key Capabilities
 
-- **Shared ArcNave UI + Cyber Desk Right-Sidebar Plugin:** Keeps the ArcNave Desktop/Web shell and left case/session sidebar untouched, adding the built-in animated `Cyber Desk` right-sidebar plugin (`ui/packages/desktop/plugins/cyber-case/`) for read-only evidence intake, CDR/Bank lead actions, on-demand `/legal` lookup, English/Tamil switching, document generation, and append-only audit export.
+- **Shared ArcNave UI, Sandbox & Deployment Base:** Identical ArcNave Desktop/Web UI, per-session Bubblewrap OverlayFS isolation, and deployment scripts as ArcNave.
 - **19 Specialized Skills (14 General + 5 Cybercrime & Indian Law):** Covers PDF visual+text auto-attach & Tamil/English OCR, spreadsheets, financial reconciliation, deterministic CDR/IPDR/CAF/bank forensic ingestion & correlation, and offline Indian statutory lookup.
 - **Offline Indian Legal Corpus (`legal.db`):** Bundled 31 MB SQLite + FTS5 database across 106 Indian Acts/Rules (BNS, BNSS, BSA, IPC, CrPC, IEA, IT Act, PMLA, DPDP Act, RBI/SEBI/Telecom rules) with a `/legal` command and Tamil legal keyword support.
 - **Tamper-Evident Audit Trail:** Per-case SHA-256 prompt and context audit logging (`plugins/cybercrime-guardrails`) alongside strict cross-session isolation so separate cases never share files, `/tmp/case.db`, or chat history.
