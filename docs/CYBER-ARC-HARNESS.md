@@ -2,7 +2,7 @@
 
 This document records everything added and modified in **Cyber-Arc** relative to the upstream OpenCode V2 harness and the shared **ArcNave** General Harness base.
 
-The ArcNave UI (`ui/`), per-session Bubblewrap sandbox plugin (`harness/plugins/session-sandbox/`), Windows bootstrap scripts (`harness/windows/`), dependency specs (`harness/specs/`), and deployment stack (`deploy/`) are shared directly from ArcNave without divergence.
+The base ArcNave UI shell (`ui/`), per-session Bubblewrap sandbox plugin (`harness/plugins/session-sandbox/`), Windows bootstrap scripts (`harness/windows/`), dependency specs (`harness/specs/`), and deployment stack (`deploy/`) are shared directly from ArcNave. Cyber-Arc adds one self-contained built-in UI plugin (`ui/packages/desktop/plugins/cyber-case/`) for the right sidebar while keeping the left case/session sidebar and all core Rust files untouched.
 
 ---
 
@@ -55,6 +55,19 @@ Built directly on the shared ArcNave `sandbox/` scripts with four targeted addit
 
 ---
 
-## 5. Attribution
+## 5. Built-In UI Right-Sidebar Plugin (`ui/packages/desktop/plugins/cyber-case/`)
+
+Implemented as an official Tier 1 built-in plugin (Contract `1.22`), automatically embedded into both Windows Desktop and Web WASM builds by `apps/desktop/embed_plugins.rs` with zero changes to the left sidebar or core Rust code.
+
+| Area | Addition in `cyber-case` |
+| --- | --- |
+| Case Pulse Header (`views/header.js`, `views/dialogs.js`) | Compact top strip with animated SVG shield (`icons/cyber-shield.svg`), clickable Crime No. / Station / District / Incident Date / Officer metadata editor, pulsing green read-only/offline indicator, instant `EN / தமிழ்` bilingual toggle (`i18n.js`), inactivity auto-lock & manual PIN screen lock, and animated indeterminate progress bar + shimmer status during scans or analysis. |
+| Tab 1 — Evidence (`views/evidence.js`, `classify.js`) | Read-only folder scan excluding `output/` and `templates/`, animated readiness progress ring & odometer count, per-file subset checkboxes, 1-tap record-type reclassification chips (`CDR`, `IPDR`, `CAF`, `Bank`, `Chat/Email`, `Other`), scanned-document OCR flagging, click-to-preview, and bottom action rail (`Scan & SHA-256`, `Parse Selected`, `Local OCR`). |
+| Tab 2 — Leads & Legal (`views/leads.js`) | Single-line entity profile lookup (phone, IMEI, account, UPI, IP), inline `±15m / ±30m / ±60m` `CDR × Bank` window switcher, four spring-animated investigation tiles (`CDR × Bank Correlation`, `Pattern & Financial Alerts`, `Cross-Case Link Check`, `What Next? & Case Brief`), and strictly on-demand `/legal` offline statutory lookup with Legal Cell verification notice. |
+| Tab 3 — Outputs & Audit (`views/outputs.js`, `state.js`) | Four one-tap document generators (`Case Report PDF`, `Telecom Notice DOCX`, `Bank Freeze Letter DOCX`, `Email Draft TXT`), collapsible `Saved Templates` selector, separated `Generated Outputs` list (`output/`), and an append-only per-case audit trail (no edit or delete controls) with one-click JSONL export. |
+
+---
+
+## 6. Attribution
 
 Cyber-Arc builds on MIT-licensed open-source software from **OpenCode** (Copyright © 2026 Anomaly). All upstream copyright and license notices are preserved in [`LICENSE`](../LICENSE) and [`ui/packages/desktop/THIRD_PARTY_NOTICES.md`](../ui/packages/desktop/THIRD_PARTY_NOTICES.md).

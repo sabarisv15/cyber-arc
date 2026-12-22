@@ -1,0 +1,28 @@
+#:schema ../plugin.schema.json
+id = "cyber-case"
+name = "Cyber Desk"
+version = "1.0.0"
+contract = "1.22"
+description = "Right-sidebar Cybercrime Investigation Desk: read-only evidence intake, SHA-256 scan and selective parsing, entity/CDR-bank/cross-case leads, on-demand legal lookup, reports/notices, append-only audit export, and session lock."
+entry = "init.js"
+capabilities = ["workspace-write"]
+
+[[stores]]
+name = "caseMeta"
+scope = "global"
+
+[[stores]]
+name = "caseAudit"
+scope = "global"
+
+[[stores]]
+name = "uiPrefs"
+scope = "global"
+
+[[stores]]
+name = "fileSelection"
+scope = "session"
+
+[[stores]]
+name = "typeOverrides"
+scope = "session"
