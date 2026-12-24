@@ -37,7 +37,7 @@ NEED_SKILLS_SYNC=0
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   case "$f" in
-    harness/config/*|harness/plugins/*|harness/sandbox/*)
+    harness/config/*|harness/plugins/*|harness/sandbox/*|harness/db/*)
       NEED_SERVER_RESTART=1
       NEED_SKILLS_SYNC=1
       ;;

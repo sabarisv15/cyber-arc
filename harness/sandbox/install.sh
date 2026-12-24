@@ -41,7 +41,7 @@ if [[ "$SKIP_OPENCODE" -eq 0 ]]; then
   fi
 fi
 
-mkdir -p "$TARGET_DIR/commands" "$TARGET_DIR/plugins" "$TARGET_DIR/skills"
+mkdir -p "$TARGET_DIR/commands" "$TARGET_DIR/db" "$TARGET_DIR/plugins" "$TARGET_DIR/skills"
 
 if [[ -f "$TARGET_DIR/opencode.jsonc" ]]; then
   BACKUP="$TARGET_DIR/opencode.jsonc.bak.$(date +%Y%m%d_%H%M%S)"
@@ -52,6 +52,9 @@ fi
 cp "$ROOT_DIR/config/AGENTS.md" "$TARGET_DIR/AGENTS.md"
 if [[ -d "$ROOT_DIR/config/commands" ]]; then
   cp -a "$ROOT_DIR/config/commands/." "$TARGET_DIR/commands/"
+fi
+if [[ -d "$ROOT_DIR/db" ]]; then
+  cp -a "$ROOT_DIR/db/." "$TARGET_DIR/db/"
 fi
 case "$PROVIDER_MODE" in
   muse15)   cp "$ROOT_DIR/config/opencode.muse15.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
@@ -72,6 +75,7 @@ for skill_dir in "$ROOT_DIR"/skills/*; do
 done
 
 chmod +x \
+  "$ROOT_DIR/sandbox/init-postgres.sh" \
   "$ROOT_DIR/sandbox/run-chat.sh" \
   "$ROOT_DIR/sandbox/run-server.sh" \
   "$ROOT_DIR/sandbox/install.sh" \
@@ -82,6 +86,13 @@ if [[ -f "$ROOT_DIR/windows/wsl-bootstrap.sh" ]]; then
 fi
 
 find "$TARGET_DIR/skills" -type f -name "*.py" -exec chmod +x {} +
+
+if command -v psql >/dev/null 2>&1; then
+  echo "[arcnave-install] Initializing local Cyber-Arc PostgreSQL database (127.0.0.1)..."
+  bash "$ROOT_DIR/sandbox/init-postgres.sh" || echo "[arcnave-install] WARN: PostgreSQL init skipped; run sandbox/init-postgres.sh manually."
+else
+  echo "[arcnave-install] NOTE: Install 'postgresql' package and run 'bash sandbox/init-postgres.sh' to enable local PostgreSQL."
+fi
 
 echo "[arcnave-install] Installed Cyber-Arc Cybercrime Investigation Harness to $TARGET_DIR (provider=$PROVIDER_MODE)"
 echo "[arcnave-install] Skills installed  : $(ls -1 "$TARGET_DIR/skills" | wc -l)"

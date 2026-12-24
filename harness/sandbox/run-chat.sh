@@ -37,16 +37,33 @@ MODEL=""
 FORMAT="text"
 KEEP_WORK=""
 FORCE_UNSHARE_NET="false"
+CASE_ID="${CYBERARC_CASE_ID:-}"
+CYBER_USER="${CYBERARC_USER:-io_default}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --model) MODEL="$2"; shift 2 ;;
     --format) FORMAT="$2"; shift 2 ;;
     --keep-work) KEEP_WORK="$2"; shift 2 ;;
+    --case-id) CASE_ID="$2"; shift 2 ;;
+    --user) CYBER_USER="$2"; shift 2 ;;
     --unshare-net) FORCE_UNSHARE_NET="true"; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
+
+# Ensure local Cyber-Arc PostgreSQL (127.0.0.1 / Unix socket) is initialized & loaded
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CYBERARC_ENV_FILE="${CYBERARC_ENV_FILE:-$HOME/.config/opencode/cyberarc-pg.env}"
+if [[ ! -f "$CYBERARC_ENV_FILE" ]] && [[ -x "$SCRIPT_DIR/init-postgres.sh" ]]; then
+  bash "$SCRIPT_DIR/init-postgres.sh"
+fi
+if [[ -f "$CYBERARC_ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$CYBERARC_ENV_FILE"
+fi
+CYBERARC_OUTPUT_ROOT="${CYBERARC_OUTPUT_ROOT:-$HOME/.local/share/cyberarc/outputs}"
+mkdir -p "$CYBERARC_OUTPUT_ROOT"
 
 OPENCODE_DIR="${OPENCODE_DIR:-$HOME/.opencode}"
 CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/opencode}"
@@ -103,6 +120,10 @@ EXTRA_BINDS=()
 [[ -d /lib64 ]] && EXTRA_BINDS+=(--ro-bind /lib64 /lib64)
 [[ -d "$LOCAL_LIB" ]] && EXTRA_BINDS+=(--ro-bind "$LOCAL_LIB" /sandbox/home/.local/lib)
 [[ -d "$MODEL_CACHE" ]] && EXTRA_BINDS+=(--ro-bind "$MODEL_CACHE" /sandbox/home/.cache/rapid_doc)
+PG_SOCK_DIR="${CYBERARC_PG_SOCKET_DIR:-/var/run/postgresql}"
+[[ -d "$PG_SOCK_DIR" ]] && EXTRA_BINDS+=(--bind "$PG_SOCK_DIR" "$PG_SOCK_DIR")
+[[ -f "$CYBERARC_ENV_FILE" ]] && EXTRA_BINDS+=(--ro-bind "$CYBERARC_ENV_FILE" /sandbox/home/.config/opencode/cyberarc-pg.env)
+[[ -d "$CYBERARC_OUTPUT_ROOT" ]] && EXTRA_BINDS+=(--bind "$CYBERARC_OUTPUT_ROOT" "$CYBERARC_OUTPUT_ROOT")
 for v in "${SSL_CERT_FILE:-}" "${NODE_EXTRA_CA_CERTS:-}" "${REQUESTS_CA_BUNDLE:-}" "${CURL_CA_BUNDLE:-}"; do
   [[ -n "$v" && -f "$v" ]] && EXTRA_BINDS+=(--ro-bind "$v" "$v")
 done
@@ -151,7 +172,14 @@ exec bwrap \
   --setenv OPENBLAS_NUM_THREADS 4 \
   --setenv OPENCODE_LOG_LEVEL ERROR \
   --setenv OPENCODE_SESSION_BWRAP 0 \
-  --setenv OPENCODE_AUDIT_LOG "${OPENCODE_AUDIT_LOG:-/tmp/opencode_audit.jsonl}" \
+  --setenv CYBERARC_DATABASE_URL "${CYBERARC_DATABASE_URL:-}" \
+  --setenv CYBERARC_PG_SOCKET_DIR "${PG_SOCK_DIR}" \
+  --setenv CYBERARC_ENV_FILE "/sandbox/home/.config/opencode/cyberarc-pg.env" \
+  --setenv CYBERARC_OUTPUT_ROOT "${CYBERARC_OUTPUT_ROOT}" \
+  --setenv CYBERARC_CASE_ID "${CASE_ID}" \
+  --setenv CYBERARC_USER "${CYBER_USER}" \
+  --setenv CYBERARC_ROLE "${CYBERARC_ROLE:-IO}" \
+  --setenv CYBERARC_MODEL_VERSION "${CYBERARC_MODEL_VERSION:-}" \
   --setenv MUSE_BASE_URL "${MUSE_BASE_URL:-http://127.0.0.1:8080/v1}" \
   --setenv MUSE_API_KEY "${MUSE_API_KEY:-}" \
   --setenv VLLM_BASE_URL "${VLLM_BASE_URL:-http://127.0.0.1:8000/v1}" \

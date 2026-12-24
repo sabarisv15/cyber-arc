@@ -1,5 +1,6 @@
-# Cross-Python compatible document, OCR, and data libraries (Ubuntu 22.04/24.04/26.04, Python 3.10-3.13+)
+# Cross-Python compatible document, OCR, PostgreSQL, and data libraries (Ubuntu 22.04/24.04/26.04, Python 3.10-3.13+)
 # rapid-doc-rust is pinned to 0.1.2 to match the verified 12-model ONNX SHA256 manifest.
+bcrypt>=4.1.0
 chardet>=5.2.0
 charset-normalizer>=3.3.0
 cryptography>=42.0.0
@@ -17,6 +18,7 @@ pandas>=2.2.0
 pdf2docx>=0.5.8
 pdfplumber>=0.11.0
 pillow>=10.3.0
+psycopg[binary]>=3.2.0
 pymupdf>=1.24.0
 pypdf>=4.2.0
 pypdfium2>=4.30.0

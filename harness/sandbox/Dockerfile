@@ -9,11 +9,18 @@ ENV DEBIAN_FRONTEND=noninteractive \
     OPENCODE_LOG_LEVEL=ERROR \
     OPENCODE_SESSION_ROOT=/tmp/opencode-sessions \
     OPENCODE_SESSION_BWRAP=auto \
-    OPENCODE_AUDIT_LOG=/tmp/opencode_audit.jsonl \
+    CYBERARC_PG_HOST=127.0.0.1 \
+    CYBERARC_PG_PORT=5432 \
+    CYBERARC_PG_DB=cyberarc \
+    CYBERARC_PG_LOCAL_CLUSTER=1 \
+    CYBERARC_PG_DATA_DIR=/home/user/.local/share/cyberarc/pgdata \
+    CYBERARC_PG_SOCKET_DIR=/home/user/.local/share/cyberarc/pgrun \
+    CYBERARC_OUTPUT_ROOT=/home/user/.local/share/cyberarc/outputs \
+    CYBERARC_ENV_FILE=/home/user/.config/opencode/cyberarc-pg.env \
     HOME=/home/user \
     PATH="/home/user/.opencode/bin:/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
-# 1. System packages (document extraction, Tamil/English OCR, PDF rendering, office tools, Bubblewrap)
+# 1. Exact verified sandbox packages + Local PostgreSQL (FR-14.1, Sec 16 loopback-only)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bubblewrap \
     ca-certificates \
@@ -33,6 +40,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     npm \
     pandoc \
     poppler-utils \
+    postgresql \
+    postgresql-client \
     python3 \
     python3-pip \
     qpdf \
@@ -43,42 +52,60 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Non-root user matching sandbox path layout
+# 2. Non-root user matching verified sandbox path layout + Cyber-Arc PostgreSQL directories
 RUN useradd -m -s /bin/bash user \
-    && mkdir -p /home/user/.config/opencode/commands /home/user/.config/opencode/plugins /home/user/.config/opencode/skills /home/user/.opencode/bin /home/user/.cache/rapid_doc/models /home/user/workspace
+    && mkdir -p \
+      /home/user/.config/opencode/commands \
+      /home/user/.config/opencode/db \
+      /home/user/.config/opencode/plugins \
+      /home/user/.config/opencode/skills \
+      /home/user/.local/share/cyberarc/pgdata \
+      /home/user/.local/share/cyberarc/pgrun \
+      /home/user/.local/share/cyberarc/outputs \
+      /home/user/.opencode/bin \
+      /home/user/.cache/rapid_doc/models \
+      /home/user/workspace
 
-# 3. Install pinned Python packages
+# 3. Install pinned Python packages (including psycopg[binary] + bcrypt)
 COPY specs/requirements-core.txt /tmp/requirements-core.txt
 RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements-core.txt \
     && rm -f /tmp/requirements-core.txt
 
-# 4. Copy OpenCode General Harness config, plugins, skills, and sandbox launchers
+# 4. Copy Cyber-Arc Harness config, PostgreSQL schema, plugins, skills, and sandbox launchers
 COPY config/AGENTS.md /home/user/.config/opencode/AGENTS.md
 COPY config/commands/ /home/user/.config/opencode/commands/
 COPY config/opencode.jsonc /home/user/.config/opencode/opencode.jsonc
 COPY config/opencode.muse15.jsonc /home/user/.config/opencode/opencode.muse15.jsonc
 COPY config/opencode.adaption.example.jsonc /home/user/.config/opencode/opencode.adaption.example.jsonc
+COPY db/ /home/user/.config/opencode/db/
 COPY plugins/ /home/user/.config/opencode/plugins/
 COPY skills/ /home/user/.config/opencode/skills/
-COPY sandbox/run-chat.sh /usr/local/bin/opencode-chat
-COPY sandbox/run-server.sh /usr/local/bin/opencode-server
+COPY sandbox/init-postgres.sh /usr/local/bin/cyberarc-init-postgres
+COPY sandbox/run-chat.sh /usr/local/bin/cyberarc-chat
+COPY sandbox/run-server.sh /usr/local/bin/cyberarc-server
 COPY specs/vllm-gemma4-serving.sh /usr/local/bin/vllm-gemma4-serving.sh
 
 RUN chmod +x \
-      /usr/local/bin/opencode-chat \
-      /usr/local/bin/opencode-server \
+      /usr/local/bin/cyberarc-init-postgres \
+      /usr/local/bin/cyberarc-chat \
+      /usr/local/bin/cyberarc-server \
       /usr/local/bin/vllm-gemma4-serving.sh \
+    && ln -sf /usr/local/bin/cyberarc-chat /usr/local/bin/opencode-chat \
+    && ln -sf /usr/local/bin/cyberarc-server /usr/local/bin/opencode-server \
     && find /home/user/.config/opencode/skills -type f -name "*.py" -exec chmod +x {} + \
     && chown -R user:user /home/user
 
 USER user
 WORKDIR /home/user/workspace
 
-# 5. Install ArcNave CLI (pass --build-arg OPENCODE_INSTALL_MODE=offline with pre-copied binary for air-gapped builds)
+# 5. Install ArcNave runtime CLI (pass --build-arg OPENCODE_INSTALL_MODE=offline for air-gapped builds)
 RUN if [ "$OPENCODE_INSTALL_MODE" = "online" ]; then \
       curl -fsSL https://opencode.ai/v2/install | bash; \
     else \
       test -x /home/user/.opencode/bin/opencode || (echo "ERROR: Place offline opencode binary at /home/user/.opencode/bin/opencode" >&2 && exit 1); \
     fi
+
+# 6. Pre-initialize dedicated local loopback PostgreSQL cluster & apply schema.sql inside the image
+RUN /usr/local/bin/cyberarc-init-postgres --local-cluster
 
 CMD ["/bin/bash"]

@@ -9,11 +9,13 @@ Use this skill for all telecom (CDR, IPDR, CAF), financial (Bank Statements, 193
 
 ## Bundled Offline Scripts
 
-Both scripts run 100% offline with zero network calls and never modify source case files (read-only access + SHA-256 hashing):
+All scripts run 100% offline against the local loopback PostgreSQL database (`CYBERARC_DATABASE_URL` on `127.0.0.1:5432`) with zero external network calls and never modify source case files (read-only access + SHA-256 hashing + append-only PostgreSQL audit logging):
 
-1. **Scanner & Universal Parser:**
+1. **PostgreSQL Case, Auth, Evidence Integrity & Audit Manager:**
+   `~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py`
+2. **Scanner & Universal Parser (PostgreSQL `COPY` bulk ingest):**
    `~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py`
-2. **Deterministic Case Analyzer:**
+3. **Deterministic Case & Cross-Case Analyzer (case-isolated PostgreSQL queries):**
    `~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py`
 
 ## Mandatory Execution Order
@@ -21,13 +23,14 @@ Both scripts run 100% offline with zero network calls and never modify source ca
 ### Step 1: Officer Confirmation Gate (Scan First vs Direct Ingest)
 - **Scan first (read-only, DO NOT parse yet):** Whenever the user says they uploaded/shared a new case folder or asks to check/inspect/scan the folder WITHOUT explicitly asking to parse or analyze the records right now:
   ```bash
-  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py scan "<folder_or_file>"
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py scan "<folder_or_file>" --case-id "$CYBERARC_CASE_ID"
   ```
   Present a clear inventory table (`File Name`, `File Type`, `Detected Record Type`, `SHA-256`, `Status / OCR Flag`) and ask the officer to confirm which files to parse (and separately confirm OCR for any file flagged `needs_ocr`) before running `ingest`. Always include the `SHA-256` column in the scan table (mandatory for court chain-of-custody — never omit it).
 - **Direct ingest (when the user explicitly asks to parse, analyze, profile, or investigate the files):**
   ```bash
-  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py ingest "<folder_or_file>" --db /tmp/case.db
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py ingest "<folder_or_file>" --case-id "$CYBERARC_CASE_ID"
   ```
+  (If `CYBERARC_DATABASE_URL` is configured, omit `--db` to load straight into PostgreSQL via `COPY`; pass `--db /tmp/case.db` only for standalone legacy SQLite testing.)
   Optional flags:
   - `--files "file1.csv,file2.xlsx"` to parse only a user-selected subset.
   - `--type-override "log.csv=IPDR,cust.csv=CAF"` when a non-standard file needs manual record-type override.
@@ -38,23 +41,31 @@ Always report the import counts cleanly: files loaded, files skipped with reason
 ### Step 2: Run Deterministic Case Analysis
 - **Full structured case analysis (CDR rankings, daily first/last call patterns, anomalies, IPDR/CGNAT pivots, CAF gaps, bank sweeps/hops, CDR<->Bank time-window correlation, missing links):**
   ```bash
-  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py summary --db /tmp/case.db --top 10 --window-mins 30 --night-start 0 --night-end 5
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py summary --case-id "$CYBERARC_CASE_ID" --top 10 --window-mins 30 --night-start 0 --night-end 5
   ```
   Optional flags:
   - `--night-start <0-23>` and `--night-end <0-23>` to customize the night-time call window (defaults: `0` to `5`, i.e., `00:00–05:00`; also supports wrap-around windows such as `--night-start 22 --night-end 5`).
   - Automatically outputs FR-8.2 **daily first/last call** timestamps and contacts per day alongside top contacts, busiest days/hours, and night-time activity.
-- **360-degree profile for a specific mobile number, IMEI, IP address, bank account, or subscriber name:**
+- **360-degree profile for a specific mobile number, IMEI, IP address, bank account, or subscriber name (includes FR-2.4 cross-case match across the IO's cases):**
   ```bash
-  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py entity --db /tmp/case.db --query "<identifier>"
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py entity --case-id "$CYBERARC_CASE_ID" --query "<identifier>"
   ```
-  - **Mandatory DB Lookup Before Saying "Not Found":** Whenever the officer asks about ANY specific mobile number, bank account, IMEI, IP, or name, ALWAYS execute `analyze_case.py entity` on `/tmp/case.db` for EVERY requested identifier before answering — never conclude an identifier is absent from memory or from a top-N summary alone.
+  - **Mandatory DB Lookup Before Saying "Not Found":** Whenever the officer asks about ANY specific mobile number, bank account, IMEI, IP, or name, ALWAYS execute `analyze_case.py entity` for EVERY requested identifier before answering — never conclude an identifier is absent from memory or from a top-N summary alone.
+- **Cross-case common entity search across the IO's cases (FR-2.4):**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py cross-case --case-id "$CYBERARC_CASE_ID"
+  ```
 - **Focused CDR <-> Bank timestamp overlap check:**
   ```bash
-  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py correlate --db /tmp/case.db --window-mins 30 --limit 100 --per-txn 5
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py correlate --case-id "$CYBERARC_CASE_ID" --window-mins 30 --limit 100 --per-txn 5
   ```
-- **Full-text search across memos, scanned FIR OCR, PDFs & DOCX documents (SQLite FTS5):**
+- **Full-text search across memos, scanned FIR OCR, PDFs & DOCX documents (PostgreSQL GIN `tsvector`):**
   ```bash
-  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py search-docs --db /tmp/case.db --query "<VEHICLE_REG_OR_NAME_OR_IMEI>"
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/analyze_case.py search-docs --case-id "$CYBERARC_CASE_ID" --query "<VEHICLE_REG_OR_NAME_OR_IMEI>"
+  ```
+- **Register & version generated Reports / Letters / Email Drafts (FR-4.3, FR-4.4, FR-12.6):**
+  ```bash
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py register-doc --case-id "$CYBERARC_CASE_ID" --doc-type REPORT --title "SP_Investigation_Report" --file "/tmp/report.pdf"
   ```
   Plain text investigative memos (`.txt`), scanned PDF OCR text, and Office documents are automatically indexed in `evidence_documents` + `evidence_documents_fts`, and unmapped extra telecom/bank CSV columns (such as `Device_Notes` or `Remarks`) are preserved in `extra_json` and surfaced in `summary` and `entity` queries.
 - **Scanned Bilingual (Tamil + English) OCR Cross-Check:** `parse_records.py` runs Tesseract at 300 DPI with automatic `tam+eng` detection when Tamil traineddata is installed. Because Tesseract's multi-language mode can still introduce minor script noise on dense mixed-language scans, render and visually inspect the page image (using the `pdf` skill's `render_pages.py`) before quoting garbled Tamil narrative lines.

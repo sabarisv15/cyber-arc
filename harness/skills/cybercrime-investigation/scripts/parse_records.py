@@ -349,8 +349,10 @@ END;
 """
 
 
-def _ensure_fts(con: sqlite3.Connection) -> None:
+def _ensure_fts(con: Any) -> None:
     """Create SQLite FTS5 full-text search index on evidence_documents if supported."""
+    if getattr(con, "backend", "sqlite") == "postgresql":
+        return
     try:
         con.executescript(FTS_SQL)
     except sqlite3.OperationalError:
@@ -3064,22 +3066,65 @@ def _ingest_single_item(
         summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "error", "reason": str(e)})
 
 
+def _load_cyber_db_module():
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import cyber_db
+    return cyber_db
+
+
+def _should_use_postgres(db_arg: Optional[str], case_id: Optional[int], pg_dsn: Optional[str]) -> bool:
+    if pg_dsn or case_id is not None:
+        return True
+    if db_arg and db_arg.strip() and db_arg.strip().lower().startswith(("postgresql://", "postgres://")):
+        return True
+    if db_arg and db_arg.strip() and db_arg.strip() != "__AUTO__":
+        return False
+    return bool(os.environ.get("CYBERARC_DATABASE_URL", "").strip() or os.environ.get("CYBERARC_CASE_ID", "").strip())
+
+
 def ingest_records(
     target: Path,
-    db_path: Path,
+    db_path: Optional[Path] = None,
     selected_files: Optional[List[str]] = None,
     overrides: Optional[Dict[str, str]] = None,
     allow_ocr: bool = True,
     password: Optional[str] = None,
+    *,
+    case_id: Optional[int] = None,
+    pg_dsn: Optional[str] = None,
+    crime_number: Optional[str] = None,
+    username: Optional[str] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     overrides = overrides or {}
     sel_set = set(selected_files) if selected_files else None
 
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    con = _open_db(db_path)
-    con.executescript(SCHEMA_SQL)
-    _ensure_fts(con)
+    use_pg = pg_dsn is not None or case_id is not None or db_path is None
+    resolved_case_id: Optional[int] = case_id
+
+    if use_pg:
+        cdb = _load_cyber_db_module()
+        if resolved_case_id is None:
+            env_cid = os.environ.get("CYBERARC_CASE_ID", "").strip()
+            if env_cid.isdigit():
+                resolved_case_id = int(env_cid)
+            else:
+                with cdb.connect_pg(pg_dsn) as raw_con:
+                    resolved_case_id = cdb.ensure_default_case(
+                        raw_con,
+                        crime_number=crime_number or f"CASE-{target.name}",
+                        evidence_folder=str(target if target.is_dir() else target.parent),
+                        username=username or os.environ.get("CYBERARC_USER", "io_default"),
+                    )
+        con: Any = cdb.open_case_pg(resolved_case_id, pg_dsn, readonly_views=False)
+    else:
+        assert db_path is not None
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        con = _open_db(db_path)
+        con.executescript(SCHEMA_SQL)
+        _ensure_fts(con)
 
     summary_files: List[Dict[str, Any]] = []
     totals = {"files_processed": 0, "files_skipped": 0, "rows_read": 0, "rows_loaded": 0, "rows_rejected": 0}
@@ -3105,17 +3150,38 @@ def ingest_records(
             item = _scan_single_file(p, p.name, overrides, password=password)
             _ingest_single_item(con, item, p, overrides, allow_ocr, password, totals, summary_files)
 
-    con.executescript(INDEX_SQL)
+    if not use_pg:
+        con.executescript(INDEX_SQL)
+    else:
+        con.append_audit(
+            "parse",
+            username=username or os.environ.get("CYBERARC_USER", "io_default"),
+            source_file_ref=str(target.resolve()),
+            details={
+                "files_processed": totals["files_processed"],
+                "files_skipped": totals["files_skipped"],
+                "rows_read": totals["rows_read"],
+                "rows_loaded": totals["rows_loaded"],
+                "rows_rejected": totals["rows_rejected"],
+                "allow_ocr": allow_ocr,
+            },
+        )
     con.commit()
     con.close()
 
     elapsed = round(time.perf_counter() - t0, 3)
-    return {
-        "db_path": str(db_path.resolve()),
+    out: Dict[str, Any] = {
+        "backend": "postgresql" if use_pg else "sqlite",
         "elapsed_sec": elapsed,
         "totals": totals,
         "files": summary_files,
     }
+    if use_pg:
+        out["case_id"] = resolved_case_id
+    else:
+        assert db_path is not None
+        out["db_path"] = str(db_path.resolve())
+    return out
 
 
 def _parse_overrides(raw: Optional[str]) -> Dict[str, str]:
@@ -3130,17 +3196,24 @@ def _parse_overrides(raw: Optional[str]) -> Dict[str, str]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Universal Offline Cybercrime Record Scanner & Parser")
+    ap = argparse.ArgumentParser(description="Universal Offline Cybercrime Record Scanner & Parser (PostgreSQL primary)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_scan = sub.add_parser("scan", help="Read-only folder scan, SHA-256 hash & record-type inventory (no parsing)")
     p_scan.add_argument("target", help="Folder or file path to scan")
     p_scan.add_argument("--type-override", help="Comma-separated overrides e.g. file.csv=CDR,log.csv=IPDR")
     p_scan.add_argument("--password", default=None, help="Optional password for encrypted Excel files")
+    p_scan.add_argument("--case-id", type=int, default=None, help="Optional PostgreSQL case_id for FR-13 audit logging")
+    p_scan.add_argument("--pg-dsn", default=None, help="PostgreSQL DSN (defaults to CYBERARC_DATABASE_URL)")
+    p_scan.add_argument("--user", default=None, help="IO username for audit log")
 
-    p_ing = sub.add_parser("ingest", help="Parse confirmed files into local case SQLite DB (PostgreSQL-compatible schema)")
+    p_ing = sub.add_parser("ingest", help="Parse confirmed files into local PostgreSQL case DB (or legacy SQLite via --db)")
     p_ing.add_argument("target", help="Folder or file path to ingest")
-    p_ing.add_argument("--db", default="case.db", help="Output SQLite DB path (default: case.db)")
+    p_ing.add_argument("--db", default="__AUTO__", help="Legacy SQLite DB path (omit to use PostgreSQL CYBERARC_DATABASE_URL)")
+    p_ing.add_argument("--case-id", type=int, default=None, help="PostgreSQL case_id (defaults to CYBERARC_CASE_ID)")
+    p_ing.add_argument("--crime-number", default=None, help="Crime number if auto-creating a case record")
+    p_ing.add_argument("--pg-dsn", default=None, help="PostgreSQL DSN (defaults to CYBERARC_DATABASE_URL)")
+    p_ing.add_argument("--user", default=None, help="IO username for ownership & audit log")
     p_ing.add_argument("--files", help="Comma-separated subset of file names to parse (FR-3.3)")
     p_ing.add_argument("--type-override", help="Comma-separated overrides e.g. file.csv=CDR,log.csv=IPDR")
     p_ing.add_argument("--no-pdf-ocr", action="store_true", help="Skip scanned PDFs unless OCR explicitly allowed")
@@ -3157,6 +3230,26 @@ def main() -> None:
     overrides = _parse_overrides(getattr(args, "type_override", None))
     if args.cmd == "scan":
         res = scan_path(target, overrides=overrides, password=args.password)
+        # Log FR-13.1 file_scan audit event to PostgreSQL whenever configured
+        if args.pg_dsn or args.case_id is not None or os.environ.get("CYBERARC_DATABASE_URL", "").strip():
+            try:
+                cdb = _load_cyber_db_module()
+                cid = args.case_id
+                if cid is None and os.environ.get("CYBERARC_CASE_ID", "").strip().isdigit():
+                    cid = int(os.environ["CYBERARC_CASE_ID"].strip())
+                with cdb.connect_pg(args.pg_dsn) as raw_con:
+                    cdb.append_audit(
+                        raw_con,
+                        "file_scan",
+                        username=args.user or os.environ.get("CYBERARC_USER", "io_default"),
+                        role=os.environ.get("CYBERARC_ROLE", "IO"),
+                        case_id=cid,
+                        source_file_ref=str(target.resolve()),
+                        details={"file_count": res.get("total_files", 0)},
+                    )
+                    raw_con.commit()
+            except Exception:
+                pass
         print(json.dumps(res, indent=2))
     elif args.cmd == "ingest":
         global _CACHED_OCR_LANG
@@ -3164,9 +3257,21 @@ def main() -> None:
             _CACHED_OCR_LANG = args.ocr_lang
         sel = [x.strip() for x in args.files.split(",") if x.strip()] if args.files else None
         allow_ocr = True if args.ocr else (not args.no_pdf_ocr)
+        use_pg = _should_use_postgres(args.db, args.case_id, args.pg_dsn)
+        pg_dsn_val = args.pg_dsn
+        if args.db and args.db.lower().startswith(("postgresql://", "postgres://")):
+            pg_dsn_val = args.db
         res = ingest_records(
-            target, Path(args.db), selected_files=sel, overrides=overrides,
-            allow_ocr=allow_ocr, password=args.password,
+            target,
+            None if use_pg else Path(args.db if args.db != "__AUTO__" else "case.db"),
+            selected_files=sel,
+            overrides=overrides,
+            allow_ocr=allow_ocr,
+            password=args.password,
+            case_id=args.case_id,
+            pg_dsn=pg_dsn_val if use_pg else None,
+            crime_number=args.crime_number,
+            username=args.user,
         )
         print(json.dumps(res, indent=2))
 

@@ -23,14 +23,14 @@ echo "================================================================="
 echo "  ArcNave General Server Setup (Ubuntu 22.04 / 24.04 / 26.04)"
 echo "================================================================="
 
-echo "[1/7] Installing system packages (Bubblewrap, OCR, PDF, LibreOffice, SQLite)..."
+echo "[1/7] Installing system packages (Bubblewrap, PostgreSQL, OCR, PDF, LibreOffice, SQLite)..."
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends \
   bubblewrap ca-certificates curl debian-keyring debian-archive-keyring apt-transport-https \
   fonts-noto-core fonts-noto-extra ghostscript git gnupg \
   libcairo2 libgl1 libglib2.0-0 libpango-1.0-0 libpangocairo-1.0-0 \
   libreoffice-calc libreoffice-core libreoffice-writer \
-  pandoc poppler-utils python3 python3-pip python3-venv \
+  pandoc poppler-utils postgresql postgresql-client python3 python3-pip python3-venv \
   qpdf ripgrep rsync sqlite3 tesseract-ocr tesseract-ocr-tam unzip xz-utils
 
 # Ensure Bubblewrap >= 0.9.0 for Copy-on-Write OverlayFS (--overlay-src / --overlay)
@@ -97,7 +97,7 @@ if [[ -n "${RAPID_DOC_OFFLINE_DIR:-}" && -d "$RAPID_DOC_OFFLINE_DIR" ]]; then
   echo "  -> Copied offline RapidDoc ONNX models from $RAPID_DOC_OFFLINE_DIR"
 fi
 
-echo "[5/7] Installing ArcNave runtime engine (verified v${OPENCODE_PIN_VERSION}) + General Harness (Muse 1.5)..."
+echo "[5/7] Installing Cyber-Arc runtime engine (verified v${OPENCODE_PIN_VERSION}) + Cyber-Arc Harness + Local PostgreSQL..."
 if [[ -n "${OPENCODE_OFFLINE_BIN:-}" && -x "$OPENCODE_OFFLINE_BIN" ]]; then
   mkdir -p "$ARCNAAVE_HOME/.opencode/bin"
   cp "$OPENCODE_OFFLINE_BIN" "$ARCNAAVE_HOME/.opencode/bin/opencode"
@@ -106,6 +106,7 @@ if [[ -n "${OPENCODE_OFFLINE_BIN:-}" && -x "$OPENCODE_OFFLINE_BIN" ]]; then
 else
   bash "$REPO_DIR/harness/sandbox/install.sh" --muse15
 fi
+bash "$REPO_DIR/harness/sandbox/init-postgres.sh"
 
 INSTALLED_OC="$(PATH="$ARCNAAVE_HOME/.opencode/bin:$HOME/.opencode/bin:$PATH" opencode --version 2>/dev/null || echo 'unknown')"
 if [[ "$INSTALLED_OC" != *"$OPENCODE_PIN_VERSION"* ]]; then

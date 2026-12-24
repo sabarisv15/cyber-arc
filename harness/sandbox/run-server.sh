@@ -35,9 +35,28 @@ SESSION_ROOT="${OPENCODE_SESSION_ROOT:-/tmp/opencode-sessions}"
 mkdir -p "$SESSION_ROOT"
 chmod 700 "$SESSION_ROOT"
 
+# Ensure local Cyber-Arc PostgreSQL (127.0.0.1) is running & load credentials
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CYBERARC_ENV_FILE="${CYBERARC_ENV_FILE:-$HOME/.config/opencode/cyberarc-pg.env}"
+if [[ ! -f "$CYBERARC_ENV_FILE" ]] && [[ -x "$SCRIPT_DIR/init-postgres.sh" ]]; then
+  bash "$SCRIPT_DIR/init-postgres.sh"
+fi
+if [[ -f "$CYBERARC_ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$CYBERARC_ENV_FILE"
+fi
+if [[ "${CYBERARC_PG_LOCAL_CLUSTER:-0}" == "1" && -n "${CYBERARC_PG_DATA_DIR:-}" ]]; then
+  PG_BIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -n 1 || true)"
+  if [[ -n "$PG_BIN" ]] && ! "$PG_BIN/pg_ctl" -D "$CYBERARC_PG_DATA_DIR" status >/dev/null 2>&1; then
+    "$PG_BIN/pg_ctl" -D "$CYBERARC_PG_DATA_DIR" -l "$CYBERARC_PG_DATA_DIR/postgres.log" \
+      -o "-k ${CYBERARC_PG_SOCKET_DIR} -p ${CYBERARC_PG_PORT:-5432} -h 127.0.0.1" start >/dev/null
+  fi
+fi
+
 export OPENCODE_SESSION_ROOT="$SESSION_ROOT"
 export OPENCODE_SESSION_BWRAP="${OPENCODE_SESSION_BWRAP:-auto}"
-export OPENCODE_AUDIT_LOG="${OPENCODE_AUDIT_LOG:-/tmp/opencode_audit.jsonl}"
+export CYBERARC_OUTPUT_ROOT="${CYBERARC_OUTPUT_ROOT:-$HOME/.local/share/cyberarc/outputs}"
+mkdir -p "$CYBERARC_OUTPUT_ROOT"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}"
 export OPENCODE_LOG_LEVEL="${OPENCODE_LOG_LEVEL:-ERROR}"

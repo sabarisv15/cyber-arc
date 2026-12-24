@@ -14,6 +14,7 @@ import argparse
 import datetime as dt
 import ipaddress
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -64,19 +65,47 @@ IFSC_BANK_MAP: Dict[str, str] = {
 }
 
 
-def _open_db(db_path: Path) -> sqlite3.Connection:
+def _load_cyber_db_module():
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import cyber_db
+    return cyber_db
+
+
+def _open_db(
+    db_path: Optional[Path] = None,
+    *,
+    case_id: Optional[int] = None,
+    pg_dsn: Optional[str] = None,
+) -> Any:
+    use_pg = pg_dsn is not None or case_id is not None or db_path is None
+    if use_pg:
+        cdb = _load_cyber_db_module()
+        cid = case_id
+        if cid is None:
+            env_cid = os.environ.get("CYBERARC_CASE_ID", "").strip()
+            if env_cid.isdigit():
+                cid = int(env_cid)
+            else:
+                raise ValueError("PostgreSQL analysis requires --case-id <N> or CYBERARC_CASE_ID env var.")
+        return cdb.open_case_pg(cid, pg_dsn, readonly_views=True)
     con = sqlite3.connect(str(db_path))
     con.execute("PRAGMA busy_timeout = 10000;")
     con.row_factory = sqlite3.Row
     return con
 
 
-def _table_exists(con: sqlite3.Connection, table: str) -> bool:
+def _table_exists(con: Any, table: str) -> bool:
+    if getattr(con, "backend", "sqlite") == "postgresql":
+        return con.table_exists(table)
     row = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
     return row is not None
 
 
-def _col_exists(con: sqlite3.Connection, table: str, col: str) -> bool:
+def _col_exists(con: Any, table: str, col: str) -> bool:
+    if getattr(con, "backend", "sqlite") == "postgresql":
+        return con.col_exists(table, col)
     if not _table_exists(con, table):
         return False
     cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()}
@@ -259,14 +288,17 @@ def _daily_first_last_for_number(con: sqlite3.Connection, num: str, limit_days: 
 # FR-8.2, FR-8.3, FR-8.4, FR-8.5, FR-9.1..9.3 Full Case Summary
 # ---------------------------------------------------------------------------
 def build_case_summary(
-    db_path: Path,
+    db_path: Optional[Path] = None,
     top_n: int = 10,
     window_mins: int = 30,
     night_start: int = 0,
     night_end: int = 4,
+    *,
+    case_id: Optional[int] = None,
+    pg_dsn: Optional[str] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    con = _open_db(db_path)
+    con = _open_db(db_path, case_id=case_id, pg_dsn=pg_dsn)
 
     has_cdr_tac14 = _col_exists(con, "cdr_records", "imei_tac14")
     has_ipdr_tac14 = _col_exists(con, "ipdr_records", "imei_tac14")
@@ -353,7 +385,7 @@ def build_case_summary(
                     SELECT calling_norm AS num, 'calling' AS role, duration_sec AS dur, source_file AS sfile, source_row AS srow FROM cdr_records WHERE calling_norm IS NOT NULL
                     UNION ALL
                     SELECT called_norm AS num, 'called' AS role, duration_sec AS dur, source_file AS sfile, source_row AS srow FROM cdr_records WHERE called_norm IS NOT NULL
-                )
+                ) AS active_sub
                 GROUP BY num
                 ORDER BY total_events DESC
                 LIMIT ?""",
@@ -378,7 +410,7 @@ def build_case_summary(
                  FROM cdr_records
                  WHERE calling_norm IS NOT NULL AND called_norm IS NOT NULL
                  GROUP BY calling_norm, called_norm
-               )"""
+               ) AS repeat_sub"""
         ).fetchone()
         cdr_summary["unique_vs_repeat_pairs"] = dict(repeat_stats)
 
@@ -588,7 +620,7 @@ def build_case_summary(
                 JOIN cdr_records r ON {caf_imei_expr} = {cdr_r_imei_expr}
                 WHERE {caf_imei_expr} IS NOT NULL AND {caf_imei_expr} != ''
                   AND c.mobile_norm != r.calling_norm
-                GROUP BY {caf_imei_expr}, c.mobile_norm
+                GROUP BY {caf_imei_expr}, c.mobile_norm, c.subscriber_name, c.source_file, c.source_row_or_page
                 LIMIT 25"""
         ).fetchall()
         caf_summary["caf_imei_used_by_other_cdr_sim"] = [
@@ -598,13 +630,13 @@ def build_case_summary(
 
         if _col_exists(con, "caf_records", "extra_json"):
             extra_caf_cnt = con.execute(
-                "SELECT COUNT(*) FROM caf_records WHERE extra_json IS NOT NULL AND extra_json != ''"
+                "SELECT COUNT(*) FROM caf_records WHERE extra_json IS NOT NULL AND CAST(extra_json AS TEXT) NOT IN ('', '{}')"
             ).fetchone()[0]
             if extra_caf_cnt > 0:
                 extra_caf_rows = con.execute(
                     """SELECT source_file, source_row_or_page, mobile_norm, subscriber_name, imei_at_activation, extra_json
                        FROM caf_records
-                       WHERE extra_json IS NOT NULL AND extra_json != ''
+                       WHERE extra_json IS NOT NULL AND CAST(extra_json AS TEXT) NOT IN ('', '{}')
                        LIMIT 25"""
                 ).fetchall()
                 parsed_extra_rows: List[Dict[str, Any]] = []
@@ -1016,7 +1048,9 @@ def build_case_summary(
 
     con.close()
     result: Dict[str, Any] = {
-        "db_path": str(db_path.resolve()),
+        "backend": "postgresql" if case_id is not None else "sqlite",
+        "case_id": case_id,
+        "db_path": str(db_path.resolve()) if db_path is not None else f"postgresql://cyberarc/case/{case_id}",
         "elapsed_sec": round(time.perf_counter() - t0, 3),
         "note": "Indicator-only analytical summary derived strictly from ingested files (FR-8.6). Every finding requires IO corroboration.",
         "counts": counts,
@@ -1172,13 +1206,33 @@ def _correlate_cdr_and_bank(
     return (out, stats) if return_stats else out
 
 
-def _search_evidence_documents(con: sqlite3.Connection, query: str, limit: int = 20) -> List[Dict[str, Any]]:
-    """Full-text search across evidence_documents using SQLite FTS5 with safe LIKE fallback."""
+def _search_evidence_documents(con: Any, query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    """Full-text search across evidence_documents (PostgreSQL GIN tsvector or SQLite FTS5)."""
     if not _table_exists(con, "evidence_documents"):
         return []
     q_clean = (query or "").strip()
     if not q_clean:
         return []
+    if getattr(con, "backend", "sqlite") == "postgresql":
+        rows = con.search_evidence_documents(q_clean, limit=limit)
+        hits_pg: List[Dict[str, Any]] = []
+        for r in rows:
+            txt = r.get("text_content") or ""
+            pos = txt.lower().find(q_clean.lower())
+            if pos >= 0:
+                lo = max(0, pos - 90)
+                hi = min(len(txt), pos + len(q_clean) + 120)
+                snip = ("... " if lo > 0 else "") + txt[lo:hi].replace("\n", " ") + (" ..." if hi < len(txt) else "")
+            else:
+                snip = txt[:200].replace("\n", " ")
+            hits_pg.append({
+                "source_file": r.get("source_file"),
+                "doc_type": r.get("doc_type"),
+                "section_or_page": r.get("section_or_page"),
+                "snippet": snip,
+                "citation": _fmt_citation(r.get("source_file"), r.get("section_or_page")),
+            })
+        return hits_pg
     has_fts = _table_exists(con, "evidence_documents_fts")
     hits: List[Dict[str, Any]] = []
     if has_fts:
@@ -1234,16 +1288,19 @@ def _search_evidence_documents(con: sqlite3.Connection, query: str, limit: int =
 # FR-8.1 Single-Entity 360-Degree Profile
 # ---------------------------------------------------------------------------
 def build_entity_profile(
-    db_path: Path,
-    query: str,
+    db_path: Optional[Path] = None,
+    query: str = "",
     limit: int = 25,
     night_start: int = 0,
     night_end: int = 4,
+    *,
+    case_id: Optional[int] = None,
+    pg_dsn: Optional[str] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     q_norm = _norm_query(query)
     q_tac14 = _query_imei_tac14(q_norm)
-    con = _open_db(db_path)
+    con = _open_db(db_path, case_id=case_id, pg_dsn=pg_dsn)
 
     has_cdr_tac14 = _col_exists(con, "cdr_records", "imei_tac14")
     has_ipdr_tac14 = _col_exists(con, "ipdr_records", "imei_tac14")
@@ -1259,7 +1316,7 @@ def build_entity_profile(
 
     if has_caf_tac14 and q_tac14:
         caf_extra_sel = ", extra_json" if has_caf_extra else ""
-        caf_extra_where = " OR LOWER(COALESCE(extra_json,'')) LIKE ? OR LOWER(COALESCE(extra_json,'')) LIKE ?" if has_caf_extra else ""
+        caf_extra_where = " OR LOWER(COALESCE(CAST(extra_json AS TEXT),'')) LIKE ? OR LOWER(COALESCE(CAST(extra_json AS TEXT),'')) LIKE ?" if has_caf_extra else ""
         caf_params: Tuple[Any, ...] = (q_norm, q_norm, q_tac14, q_like) + ((q_norm_like, q_tac14_like) if has_caf_extra else ())
         caf = [dict(r) for r in con.execute(
             f"SELECT source_file, source_row_or_page, mobile_norm, subscriber_name, father_spouse_name, dob, address, id_type, id_number, sim_iccid, imei_at_activation, imei_tac14, activation_date, operator, circle{caf_extra_sel} FROM caf_records WHERE mobile_norm=? OR imei_at_activation=? OR imei_tac14=? OR LOWER(subscriber_name) LIKE ?{caf_extra_where}",
@@ -1267,7 +1324,7 @@ def build_entity_profile(
         ).fetchall()]
     else:
         caf_extra_sel = ", extra_json" if has_caf_extra else ""
-        caf_extra_where = " OR LOWER(COALESCE(extra_json,'')) LIKE ? OR LOWER(COALESCE(extra_json,'')) LIKE ?" if has_caf_extra else ""
+        caf_extra_where = " OR LOWER(COALESCE(CAST(extra_json AS TEXT),'')) LIKE ? OR LOWER(COALESCE(CAST(extra_json AS TEXT),'')) LIKE ?" if has_caf_extra else ""
         caf_params = (q_norm, q_norm, q_like) + ((q_like, q_norm_like) if has_caf_extra else ())
         caf = [dict(r) for r in con.execute(
             f"SELECT source_file, source_row_or_page, mobile_norm, subscriber_name, father_spouse_name, dob, address, id_type, id_number, sim_iccid, imei_at_activation, activation_date, operator, circle{caf_extra_sel} FROM caf_records WHERE mobile_norm=? OR imei_at_activation=? OR LOWER(subscriber_name) LIKE ?{caf_extra_where}",
@@ -1420,70 +1477,139 @@ def build_entity_profile(
     return res
 
 
+def _add_db_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--db", default=None, help="Legacy SQLite DB path (omit to use PostgreSQL via --case-id / CYBERARC_DATABASE_URL)")
+    p.add_argument("--case-id", type=int, default=None, help="PostgreSQL case_id (defaults to CYBERARC_CASE_ID)")
+    p.add_argument("--pg-dsn", default=None, help="PostgreSQL DSN (defaults to CYBERARC_DATABASE_URL)")
+    p.add_argument("--user", default=None, help="IO username for FR-13 audit logging")
+
+
+def _resolve_target(args: argparse.Namespace) -> Tuple[Optional[Path], Optional[int], Optional[str]]:
+    db_str = getattr(args, "db", None)
+    case_id = getattr(args, "case_id", None)
+    pg_dsn = getattr(args, "pg_dsn", None)
+    if db_str and db_str.lower().startswith(("postgresql://", "postgres://")):
+        pg_dsn = db_str
+        db_str = None
+    if db_str and case_id is None and pg_dsn is None:
+        db_path = Path(db_str)
+        if not db_path.exists():
+            print(json.dumps({"error": f"Database not found: {db_path}"}))
+            sys.exit(1)
+        return db_path, None, None
+    if case_id is None:
+        env_cid = os.environ.get("CYBERARC_CASE_ID", "").strip()
+        if env_cid.isdigit():
+            case_id = int(env_cid)
+    return None, case_id, pg_dsn
+
+
+def _audit_pg_query(action: str, case_id: Optional[int], pg_dsn: Optional[str], user: Optional[str], details: Dict[str, Any]) -> None:
+    try:
+        cdb = _load_cyber_db_module()
+        with cdb.connect_pg(pg_dsn) as raw_con:
+            cdb.append_audit(
+                raw_con,
+                action,
+                username=user or os.environ.get("CYBERARC_USER", "io_default"),
+                role=os.environ.get("CYBERARC_ROLE", "IO"),
+                case_id=case_id,
+                details=details,
+            )
+            raw_con.commit()
+    except Exception:
+        pass
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Deterministic Offline Cybercrime Case Analyzer")
+    ap = argparse.ArgumentParser(description="Deterministic Offline Cybercrime Case Analyzer (PostgreSQL primary)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_sum = sub.add_parser("summary", help="Full structured case analysis with provenance (FR-8.2..8.6, FR-9.1..9.3)")
-    p_sum.add_argument("--db", required=True, help="Path to case SQLite DB")
+    _add_db_args(p_sum)
     p_sum.add_argument("--top", type=int, default=10, help="Top-N rows per ranking (default 10)")
     p_sum.add_argument("--window-mins", type=int, default=30, help="Time-window in minutes for sweeps & correlations (default 30)")
     p_sum.add_argument("--night-start", type=int, default=0, help="Night window start hour 0-23 (default 0)")
     p_sum.add_argument("--night-end", type=int, default=4, help="Night window end hour 0-23 inclusive (default 4)")
 
     p_ent = sub.add_parser("entity", help="Single-entity 360-degree profile across CDR/IPDR/CAF/Bank (FR-8.1)")
-    p_ent.add_argument("--db", required=True, help="Path to case SQLite DB")
+    _add_db_args(p_ent)
     p_ent.add_argument("--query", required=True, help="Mobile number, IMEI, IP, Account No, or Subscriber Name")
     p_ent.add_argument("--limit", type=int, default=25, help="Max sample rows per category")
     p_ent.add_argument("--night-start", type=int, default=0, help="Night window start hour 0-23 (default 0)")
     p_ent.add_argument("--night-end", type=int, default=4, help="Night window end hour 0-23 inclusive (default 4)")
 
     p_cor = sub.add_parser("correlate", help="Cross-record CDR <-> Bank timestamp correlations (FR-8.3)")
-    p_cor.add_argument("--db", required=True, help="Path to case SQLite DB")
+    _add_db_args(p_cor)
     p_cor.add_argument("--window-mins", type=int, default=30, help="Time window in minutes (default 30)")
     p_cor.add_argument("--limit", type=int, default=100, help="Max correlation rows (default 100)")
     p_cor.add_argument("--per-txn", type=int, default=5, help="Max calls per bank transaction for balanced coverage (default 5; 0 = unlimited)")
 
-    p_doc = sub.add_parser("search-docs", help="Full-text SQLite FTS5 search across ingested text memos, PDFs, and Office docs")
-    p_doc.add_argument("--db", required=True, help="Path to case SQLite DB")
+    p_doc = sub.add_parser("search-docs", help="Full-text search across ingested text memos, PDFs, and Office docs (PG GIN / SQLite FTS5)")
+    _add_db_args(p_doc)
     p_doc.add_argument("--query", required=True, help="Keyword, vehicle reg, mobile, IMEI, or phrase to search")
     p_doc.add_argument("--limit", type=int, default=20, help="Max matching document sections (default 20)")
 
+    p_xc = sub.add_parser("cross-case", help="Find common phone/IMEI/account/name/IP across cases owned by the IO (FR-2.4)")
+    _add_db_args(p_xc)
+    p_xc.add_argument("--query", default=None, help="Optional entity substring filter")
+    p_xc.add_argument("--limit", type=int, default=100, help="Max cross-case entity groups")
+
     args = ap.parse_args()
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(json.dumps({"error": f"Database not found: {db_path}"}))
-        sys.exit(1)
+    db_path, case_id, pg_dsn = _resolve_target(args)
+    use_pg = db_path is None
 
     if args.cmd == "summary":
-        print(json.dumps(
-            build_case_summary(
-                db_path, top_n=args.top, window_mins=args.window_mins,
-                night_start=args.night_start, night_end=args.night_end,
-            ),
-            indent=2,
-        ))
+        res = build_case_summary(
+            db_path, top_n=args.top, window_mins=args.window_mins,
+            night_start=args.night_start, night_end=args.night_end,
+            case_id=case_id, pg_dsn=pg_dsn,
+        )
+        if use_pg:
+            res["backend"] = "postgresql"
+            res["case_id"] = case_id
+            _audit_pg_query("analysis_query", case_id, pg_dsn, args.user, {"cmd": "summary", "top": args.top})
+        print(json.dumps(res, indent=2))
     elif args.cmd == "entity":
-        print(json.dumps(
-            build_entity_profile(
-                db_path, args.query, limit=args.limit,
-                night_start=args.night_start, night_end=args.night_end,
-            ),
-            indent=2,
-        ))
+        res = build_entity_profile(
+            db_path, args.query, limit=args.limit,
+            night_start=args.night_start, night_end=args.night_end,
+            case_id=case_id, pg_dsn=pg_dsn,
+        )
+        if use_pg:
+            res["backend"] = "postgresql"
+            res["case_id"] = case_id
+            cdb = _load_cyber_db_module()
+            with cdb.connect_pg(pg_dsn) as raw_con:
+                res["cross_case_links"] = cdb.cross_case_match(
+                    raw_con, owner_username=args.user, case_id=case_id, query=args.query, limit=25
+                )
+            _audit_pg_query("analysis_query", case_id, pg_dsn, args.user, {"cmd": "entity", "query": args.query})
+        print(json.dumps(res, indent=2))
     elif args.cmd == "correlate":
-        con = _open_db(db_path)
+        con = _open_db(db_path, case_id=case_id, pg_dsn=pg_dsn)
         res, corr_stats = _correlate_cdr_and_bank(
             con, window_mins=args.window_mins, limit=args.limit,
             max_per_txn=args.per_txn, return_stats=True,
         )
         con.close()
+        if use_pg:
+            _audit_pg_query("analysis_query", case_id, pg_dsn, args.user, {"cmd": "correlate", "window_mins": args.window_mins})
         print(json.dumps({"window_mins": args.window_mins, "stats": corr_stats, "matches": res}, indent=2))
     elif args.cmd == "search-docs":
-        con = _open_db(db_path)
+        con = _open_db(db_path, case_id=case_id, pg_dsn=pg_dsn)
         doc_res = _search_evidence_documents(con, args.query, limit=args.limit)
         con.close()
+        if use_pg:
+            _audit_pg_query("analysis_query", case_id, pg_dsn, args.user, {"cmd": "search-docs", "query": args.query})
         print(json.dumps({"query": args.query, "total_matches": len(doc_res), "matches": doc_res}, indent=2))
+    elif args.cmd == "cross-case":
+        cdb = _load_cyber_db_module()
+        with cdb.connect_pg(pg_dsn) as raw_con:
+            xc_res = cdb.cross_case_match(
+                raw_con, owner_username=args.user, case_id=case_id, query=args.query, limit=args.limit
+            )
+        print(json.dumps(xc_res, indent=2))
 
 
 if __name__ == "__main__":

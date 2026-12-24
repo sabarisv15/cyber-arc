@@ -682,6 +682,20 @@ function wrapCommandInBwrap(
     }
   }
 
+  // Cyber-Arc PostgreSQL local Unix socket + env file (read-only) + dedicated output root
+  const pgSocketDir = process.env.CYBERARC_PG_SOCKET_DIR || "/var/run/postgresql"
+  if (pgSocketDir && existsSync(pgSocketDir)) {
+    args.push("--bind", pgSocketDir, pgSocketDir)
+  }
+  const pgEnvFile = process.env.CYBERARC_ENV_FILE || path.join(CONFIG_DIR, "cyberarc-pg.env")
+  if (existsSync(pgEnvFile)) {
+    args.push("--ro-bind", pgEnvFile, pgEnvFile)
+  }
+  const outputRoot = process.env.CYBERARC_OUTPUT_ROOT || path.join(homedir(), ".local", "share", "cyberarc", "outputs")
+  if (existsSync(outputRoot)) {
+    args.push("--bind", outputRoot, outputRoot)
+  }
+
   // Default CWD: with overlay, start right in resolvedProject so `ls`, relative paths,
   // and writes all work seamlessly while staying 100% isolated inside `dirs.work`.
   let chdirTarget = dirs.work
@@ -695,6 +709,23 @@ function wrapCommandInBwrap(
     }
   } else if (isInsideDir(requestedCwd, dirs.work)) {
     chdirTarget = requestedCwd
+  }
+
+  const cyberEnvArgs: string[] = []
+  for (const k of [
+    "CYBERARC_DATABASE_URL",
+    "CYBERARC_PG_SOCKET_DIR",
+    "CYBERARC_ENV_FILE",
+    "CYBERARC_CASE_ID",
+    "CYBERARC_USER",
+    "CYBERARC_ROLE",
+    "CYBERARC_MODEL_VERSION",
+    "CYBERARC_MODEL_SHA256",
+    "CYBERARC_OUTPUT_ROOT",
+  ]) {
+    if (process.env[k]) {
+      cyberEnvArgs.push("--setenv", k, process.env[k]!)
+    }
   }
 
   args.push(
@@ -721,6 +752,7 @@ function wrapCommandInBwrap(
     "--setenv",
     "OPENBLAS_NUM_THREADS",
     process.env.OPENBLAS_NUM_THREADS || "4",
+    ...cyberEnvArgs,
     "/bin/bash",
     "-lc",
     command,
