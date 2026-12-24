@@ -73,8 +73,9 @@ export default Plugin.define({
       const user = process.env.CYBERARC_USER || "io_default"
       const role = process.env.CYBERARC_ROLE || "IO"
       const modelVersion = process.env.CYBERARC_MODEL_VERSION || ""
+      const modelSha256 = process.env.CYBERARC_MODEL_SHA256 || ""
 
-      // FR-13.1: Append-only audit entry in PostgreSQL (zero plaintext case-data log files)
+      // FR-13.1 + FR-15.9: Append-only audit entry in PostgreSQL with model version + SHA-256
       const auditArgs = [
         "audit-append",
         "--action",
@@ -85,6 +86,8 @@ export default Plugin.define({
         role,
         "--model-version",
         modelVersion,
+        "--model-sha256",
+        modelSha256,
         "--details-json",
         JSON.stringify({
           session_id: sessionID,
@@ -96,7 +99,7 @@ export default Plugin.define({
       if (caseId) auditArgs.push("--case-id", caseId)
       runCyberDb(auditArgs)
 
-      // FR-11.1..11.3: Persist user message scoped strictly to active case_id
+      // FR-11.1..11.3 + FR-15.9: Persist user message scoped strictly to active case_id
       if (caseId && text.length > 0) {
         runCyberDb([
           "chat-save",
@@ -112,6 +115,8 @@ export default Plugin.define({
           user,
           "--model-version",
           modelVersion,
+          "--model-sha256",
+          modelSha256,
         ])
       }
     })
@@ -125,6 +130,7 @@ export default Plugin.define({
       const user = process.env.CYBERARC_USER || "io_default"
       const role = process.env.CYBERARC_ROLE || "IO"
       const modelVersion = process.env.CYBERARC_MODEL_VERSION || ""
+      const modelSha256 = process.env.CYBERARC_MODEL_SHA256 || ""
 
       const auditArgs = [
         "audit-append",
@@ -136,6 +142,8 @@ export default Plugin.define({
         role,
         "--model-version",
         modelVersion,
+        "--model-sha256",
+        modelSha256,
         "--details-json",
         JSON.stringify({
           session_id: sessionID,

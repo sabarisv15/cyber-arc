@@ -433,12 +433,17 @@ CREATE TABLE IF NOT EXISTS document_templates (
     file_format            TEXT NOT NULL DEFAULT 'md',
     content_text           TEXT NOT NULL DEFAULT '',
     file_path              TEXT NOT NULL DEFAULT '',
+    stored_path            TEXT NOT NULL DEFAULT '',
+    placeholders_json      JSONB NOT NULL DEFAULT '[]'::jsonb,
     sha256                 CHAR(64) NOT NULL,
     uploaded_by            BIGINT REFERENCES users(user_id),
     is_active              BOOLEAN NOT NULL DEFAULT TRUE,
     created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (name, doc_type, language)
 );
+
+ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS stored_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS placeholders_json JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS generated_documents (
     doc_id                 BIGSERIAL PRIMARY KEY,
@@ -454,9 +459,12 @@ CREATE TABLE IF NOT EXISTS generated_documents (
     generated_by           BIGINT REFERENCES users(user_id),
     generated_by_username  TEXT NOT NULL DEFAULT '',
     model_version          TEXT NOT NULL DEFAULT '',
+    model_sha256           TEXT NOT NULL DEFAULT '',
     created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (case_id, doc_type, title, version)
 );
+
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS model_sha256 TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_gendocs_case ON generated_documents(case_id, doc_type, title);
 
@@ -483,9 +491,14 @@ CREATE TABLE IF NOT EXISTS case_chat_sessions (
     case_id                BIGINT NOT NULL REFERENCES cases(case_id) ON DELETE RESTRICT,
     user_id                BIGINT REFERENCES users(user_id),
     title                  TEXT NOT NULL DEFAULT '',
+    model_version          TEXT NOT NULL DEFAULT '',
+    model_sha256           TEXT NOT NULL DEFAULT '',
     created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE case_chat_sessions ADD COLUMN IF NOT EXISTS model_version TEXT NOT NULL DEFAULT '';
+ALTER TABLE case_chat_sessions ADD COLUMN IF NOT EXISTS model_sha256 TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_case_chat_sessions_case ON case_chat_sessions(case_id);
 
@@ -551,3 +564,53 @@ CREATE TRIGGER trg_audit_log_append_only
     BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log
     FOR EACH STATEMENT
     EXECUTE FUNCTION cyberarc_prevent_audit_mutation();
+
+-- -----------------------------------------------------------------------------
+-- Section 16 Reliability: Resumable Batch Ingestion & Page-Level OCR Checkpoints
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ingestion_jobs (
+    job_id                 BIGSERIAL PRIMARY KEY,
+    case_id                BIGINT NOT NULL REFERENCES cases(case_id) ON DELETE RESTRICT,
+    target_path            TEXT NOT NULL,
+    job_type               TEXT NOT NULL DEFAULT 'INGEST',
+    status                 TEXT NOT NULL DEFAULT 'PENDING'
+                           CHECK (status IN ('PENDING', 'RUNNING', 'PAUSED', 'COMPLETED', 'COMPLETED_WITH_ERRORS', 'FAILED')),
+    total_files            INTEGER NOT NULL DEFAULT 0,
+    completed_files        INTEGER NOT NULL DEFAULT 0,
+    failed_files           INTEGER NOT NULL DEFAULT 0,
+    skipped_files          INTEGER NOT NULL DEFAULT 0,
+    total_rows_loaded      BIGINT NOT NULL DEFAULT 0,
+    options_json           JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by             TEXT NOT NULL DEFAULT 'io_default',
+    started_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at           TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_ingest_jobs_case_status ON ingestion_jobs(case_id, status, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS ingestion_job_items (
+    item_id                BIGSERIAL PRIMARY KEY,
+    job_id                 BIGINT NOT NULL REFERENCES ingestion_jobs(job_id) ON DELETE CASCADE,
+    case_id                BIGINT NOT NULL REFERENCES cases(case_id) ON DELETE RESTRICT,
+    file_name              TEXT NOT NULL,
+    file_path              TEXT NOT NULL,
+    sha256                 CHAR(64) NOT NULL,
+    file_type              TEXT NOT NULL DEFAULT '',
+    record_type            TEXT NOT NULL DEFAULT '',
+    status                 TEXT NOT NULL DEFAULT 'PENDING'
+                           CHECK (status IN ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'SKIPPED')),
+    last_completed_page    INTEGER NOT NULL DEFAULT 0,
+    total_pages            INTEGER NOT NULL DEFAULT 0,
+    rows_read              INTEGER NOT NULL DEFAULT 0,
+    rows_loaded            INTEGER NOT NULL DEFAULT 0,
+    rows_rejected          INTEGER NOT NULL DEFAULT 0,
+    source_file_id         BIGINT REFERENCES source_files(file_id),
+    error_message          TEXT NOT NULL DEFAULT '',
+    attempts               INTEGER NOT NULL DEFAULT 0,
+    updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (job_id, file_path, file_name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ingest_items_job_status ON ingestion_job_items(job_id, status);
+CREATE INDEX IF NOT EXISTS idx_ingest_items_case_sha   ON ingestion_job_items(case_id, sha256);

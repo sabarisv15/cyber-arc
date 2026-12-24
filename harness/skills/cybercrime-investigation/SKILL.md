@@ -67,6 +67,31 @@ Always report the import counts cleanly: files loaded, files skipped with reason
   ```bash
   python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py register-doc --case-id "$CYBERARC_CASE_ID" --doc-type REPORT --title "SP_Investigation_Report" --file "/tmp/report.pdf"
   ```
+- **Reusable Officer Templates & Zero-Placeholder Auto-Fill (FR-12.2, FR-12.3, FR-12.4):**
+  ```bash
+  # Save an officer-supplied DOCX/TXT/MD template permanently for reuse
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py template-save --name "Airtel_Notice" --doc-type LETTER --file "/path/to/template.docx" --language en
+  # List saved templates
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py template-list
+  # Inspect auto-filled case values vs missing mandatory placeholders BEFORE generating
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py template-inspect --template-id 1 --case-id "$CYBERARC_CASE_ID" --target "<phone_or_account>"
+  # Render filled DOCX+PDF (or plain TXT for EMAIL_DRAFT) and auto-register v1/v2 in the case output folder
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py template-render --template-id 1 --case-id "$CYBERARC_CASE_ID" --title "Airtel_Notice" --fields-json '{"nodal_officer":"Nodal Officer, Bharti Airtel"}'
+  ```
+- **Resumable Batch Ingestion Checkpoints (Section 16 Reliability):**
+  ```bash
+  # Resume an interrupted or partial batch job from its last checkpointed file / OCR page
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/parse_records.py ingest "<folder>" --case-id "$CYBERARC_CASE_ID" --resume-job <job_id>
+  # Inspect batch job progress
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py job-status --job-id <job_id>
+  ```
+- **Administrator-Only PII Anonymised Export & Model SHA-256 Registry (FR-15.6, FR-15.9):**
+  ```bash
+  # Admin-only zero-leak verified PII anonymised export for model improvement
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py anonymize-export --admin "<admin_user>" --case-id "$CYBERARC_CASE_ID" --out "/tmp/case_anon.json"
+  # Register active local model release (computes SHA-256 automatically from weight file or folder)
+  python3 ~/.config/opencode/skills/cybercrime-investigation/scripts/cyber_db.py model-register --name "muse-glimmer-1.5" --version "30b-q8_0" --model-path "/path/to/model"
+  ```
   Plain text investigative memos (`.txt`), scanned PDF OCR text, and Office documents are automatically indexed in `evidence_documents` + `evidence_documents_fts`, and unmapped extra telecom/bank CSV columns (such as `Device_Notes` or `Remarks`) are preserved in `extra_json` and surfaced in `summary` and `entity` queries.
 - **Scanned Bilingual (Tamil + English) OCR Cross-Check:** `parse_records.py` runs Tesseract at 300 DPI with automatic `tam+eng` detection when Tamil traineddata is installed. Because Tesseract's multi-language mode can still introduce minor script noise on dense mixed-language scans, render and visually inspect the page image (using the `pdf` skill's `render_pages.py`) before quoting garbled Tamil narrative lines.
 - **PDF Report SHA-256 Hash Table Wrapping:** When generating PDF investigative reports with ReportLab, always wrap 64-character SHA-256 hashes (and other long unbroken strings) in `Paragraph` objects using `fontName="Courier", fontSize=6.5, leading=8.5, wordWrap="CJK", splitLongWords=1` inside fixed `colWidths` columns (give the SHA-256 column at least `270pt` width on A4 so all 64 hex chars fit cleanly on a single line without orphan 2-char wraps, while `wordWrap="CJK"` prevents overflow on narrower tables).

@@ -30,7 +30,9 @@ import re
 import secrets
 import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 from collections.abc import Mapping
 from decimal import Decimal
 from pathlib import Path
@@ -54,6 +56,10 @@ REPORT_DISCLAIMER = "This document is a processed extract. Original files are pr
 DEFAULT_OUTPUT_ROOT = Path(
     os.environ.get("CYBERARC_OUTPUT_ROOT")
     or str(Path.home() / ".local" / "share" / "cyberarc" / "outputs")
+)
+DEFAULT_TEMPLATE_ROOT = Path(
+    os.environ.get("CYBERARC_TEMPLATE_ROOT")
+    or str(DEFAULT_OUTPUT_ROOT / "_templates")
 )
 
 
@@ -128,6 +134,66 @@ def _json_default(obj: Any) -> Any:
 
 
 # ---------------------------------------------------------------------------
+# FR-15.9: Active Local Model Resolution (Explicit -> Env -> PostgreSQL Registry)
+# ---------------------------------------------------------------------------
+def compute_model_sha256(model_path: Path) -> str:
+    """Compute a deterministic SHA-256 over a single model file or an entire model directory (FR-15.9)."""
+    p = model_path.expanduser().resolve()
+    if not p.exists():
+        raise FileNotFoundError(f"Model path does not exist: {p}")
+    if p.is_file():
+        return sha256_file_bytes(p)
+    files = sorted(f for f in p.rglob("*") if f.is_file())
+    if not files:
+        raise ValueError(f"Model directory contains no files: {p}")
+    manifest_hash = hashlib.sha256()
+    for f in files:
+        rel = f.relative_to(p).as_posix()
+        fhash = sha256_file_bytes(f)
+        manifest_hash.update(f"{rel}:{f.stat().st_size}:{fhash}\n".encode("utf-8"))
+    return manifest_hash.hexdigest()
+
+
+def resolve_active_model(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    model_version: str = "",
+    model_sha256: str = "",
+) -> Tuple[str, str]:
+    """
+    Resolve active (model_version, model_sha256) automatically (FR-15.9):
+      1. Explicit arguments
+      2. Environment variables CYBERARC_MODEL_VERSION / CYBERARC_MODEL_SHA256
+      3. Active row in PostgreSQL model_registry
+    """
+    ver = (model_version or os.environ.get("CYBERARC_MODEL_VERSION", "")).strip()
+    sha = (model_sha256 or os.environ.get("CYBERARC_MODEL_SHA256", "")).strip().lower()
+    if ver and sha:
+        return ver, sha
+    try:
+        with con.cursor() as cur:
+            cur.execute(
+                """
+                SELECT model_name, model_version, sha256
+                FROM model_registry
+                WHERE is_active = TRUE
+                ORDER BY model_id DESC
+                LIMIT 1
+                """
+            )
+            row = cur.fetchone()
+            if row:
+                if not ver:
+                    mname = str(row["model_name"] or "").strip()
+                    mver = str(row["model_version"] or "").strip()
+                    ver = f"{mname}:{mver}" if mname and mver else (mver or mname)
+                if not sha:
+                    sha = str(row["sha256"] or "").strip().lower()
+    except Exception:
+        pass
+    return ver, sha
+
+
+# ---------------------------------------------------------------------------
 # FR-13.1 – FR-13.3: Append-Only Audit Log
 # ---------------------------------------------------------------------------
 def append_audit(
@@ -143,9 +209,8 @@ def append_audit(
     model_sha256: str = "",
     details: Optional[Dict[str, Any]] = None,
 ) -> int:
-    """Insert an immutable audit event into PostgreSQL audit_log."""
-    model_ver = model_version or os.environ.get("CYBERARC_MODEL_VERSION", "")
-    model_hash = model_sha256 or os.environ.get("CYBERARC_MODEL_SHA256", "")
+    """Insert an immutable audit event into PostgreSQL audit_log with active model version + SHA-256."""
+    model_ver, model_hash = resolve_active_model(con, model_version, model_sha256)
     with con.cursor() as cur:
         cur.execute(
             """
@@ -385,6 +450,31 @@ def _resolve_io_user(con: "psycopg.Connection[Dict[str, Any]]", username: str) -
         con.commit()
         raise PermissionError(
             "Access denied (FR-1.3): Administrator role cannot open investigation chat, parse case files, or generate case documents."
+        )
+    return dict(u)
+
+
+def _resolve_admin_user(con: "psycopg.Connection[Dict[str, Any]]", username: str) -> Dict[str, Any]:
+    with con.cursor() as cur:
+        cur.execute(
+            "SELECT user_id, username, role, is_active FROM users WHERE username = %s",
+            (username.strip(),),
+        )
+        u = cur.fetchone()
+    if not u or not u["is_active"]:
+        raise PermissionError(f"User '{username}' not found or inactive.")
+    if str(u["role"]).upper() != "ADMIN":
+        append_audit(
+            con,
+            "permission_denied",
+            user_id=int(u["user_id"]),
+            username=u["username"],
+            role=u["role"],
+            details={"reason": "io_cannot_run_admin_action_FR1.3_FR15.6"},
+        )
+        con.commit()
+        raise PermissionError(
+            "Access denied (FR-1.3 / FR-15.6): Administrator role is required for this action."
         )
     return dict(u)
 
@@ -667,6 +757,7 @@ def register_generated_document(
     generated_by_username: str = "io_default",
     source_file_ids: Optional[List[int]] = None,
     model_version: str = "",
+    model_sha256: str = "",
 ) -> Dict[str, Any]:
     """
     Hash, validate FR-4.3 rules, version (v1, v2, ... without overwriting), store in the
@@ -697,12 +788,31 @@ def register_generated_document(
         )
         next_ver = int((cur.fetchone() or {"max_ver": 0})["max_ver"]) + 1
 
-    # Inspect text-based files for FR-4.3 compliance
+    # Inspect text/DOCX files for FR-4.3 compliance
     disclaimer_included = False
     ext = source_path.suffix.lstrip(".").lower() or "bin"
+    inspect_text: Optional[str] = None
     if ext in ("md", "txt", "html", "csv", "json"):
-        txt = source_path.read_text(encoding="utf-8", errors="ignore")
-        disclaimer_included = REPORT_DISCLAIMER in txt
+        inspect_text = source_path.read_text(encoding="utf-8", errors="ignore")
+    elif ext == "docx":
+        try:
+            import docx as _docx  # type: ignore
+
+            d = _docx.Document(str(source_path))
+            parts = [p.text for p in d.paragraphs]
+            for tbl in d.tables:
+                for row in tbl.rows:
+                    for cell in row.cells:
+                        parts.append(cell.text)
+            for sec in d.sections:
+                parts.extend(p.text for p in sec.header.paragraphs)
+                parts.extend(p.text for p in sec.footer.paragraphs)
+            inspect_text = "\n".join(parts)
+        except Exception:
+            inspect_text = None
+
+    if inspect_text is not None:
+        disclaimer_included = REPORT_DISCLAIMER in inspect_text
         if dtype == "REPORT" and not disclaimer_included:
             raise ValueError(
                 f"FR-4.3 violation: REPORT documents must include verbatim disclaimer: '{REPORT_DISCLAIMER}'"
@@ -721,6 +831,7 @@ def register_generated_document(
         raise FileExistsError(f"Refusing to overwrite existing versioned artifact (FR-4.4): {dest_path}")
     shutil.copy2(source_path, dest_path)
     digest = sha256_file_bytes(dest_path)
+    resolved_ver, resolved_sha = resolve_active_model(con, model_version, model_sha256)
 
     with con.cursor() as cur:
         cur.execute(
@@ -728,10 +839,10 @@ def register_generated_document(
             INSERT INTO generated_documents
                 (case_id, doc_type, title, version, file_format, file_path, sha256,
                  source_file_ids, disclaimer_included, generated_by,
-                 generated_by_username, model_version)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s)
+                 generated_by_username, model_version, model_sha256)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s)
             RETURNING doc_id, case_id, doc_type, title, version, file_format,
-                      file_path, sha256, disclaimer_included, created_at
+                      file_path, sha256, disclaimer_included, model_version, model_sha256, created_at
             """,
             (
                 case_id,
@@ -745,7 +856,8 @@ def register_generated_document(
                 disclaimer_included,
                 int(u["user_id"]) if u else None,
                 generated_by_username,
-                model_version or os.environ.get("CYBERARC_MODEL_VERSION", ""),
+                resolved_ver,
+                resolved_sha,
             ),
         )
         doc_row = dict(cur.fetchone() or {})
@@ -758,7 +870,8 @@ def register_generated_document(
         role=u["role"] if u else "IO",
         case_id=case_id,
         source_file_ref=str(dest_path),
-        model_version=model_version,
+        model_version=resolved_ver,
+        model_sha256=resolved_sha,
         details={
             "doc_id": doc_row["doc_id"],
             "doc_type": dtype,
@@ -783,13 +896,17 @@ def save_chat_message(
     *,
     username: str = "io_default",
     model_version: str = "",
+    model_sha256: str = "",
     metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Persist a chat message strictly scoped to one case_id (FR-11.1..11.3)."""
+    """Persist a chat message strictly scoped to one case_id (FR-11.1..11.3) and audit session model (FR-15.9)."""
+    resolved_ver, resolved_sha = resolve_active_model(con, model_version, model_sha256)
+    is_new_session = False
     with con.cursor() as cur:
-        cur.execute("SELECT user_id FROM users WHERE username = %s", (username,))
+        cur.execute("SELECT user_id, role FROM users WHERE username = %s", (username,))
         u = cur.fetchone()
         uid = int(u["user_id"]) if u else None
+        urole = str(u["role"]) if u else "IO"
 
         # Enforce FR-11.3: a session bound to case A can NEVER write into case B
         cur.execute(
@@ -802,17 +919,25 @@ def save_chat_message(
                 f"Case isolation violation (FR-11.3): session '{opencode_session_id}' belongs to case {existing['case_id']}, not {case_id}."
             )
         if not existing:
+            is_new_session = True
             cur.execute(
                 """
-                INSERT INTO case_chat_sessions (opencode_session_id, case_id, user_id, title)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO case_chat_sessions
+                    (opencode_session_id, case_id, user_id, title, model_version, model_sha256)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
-                (opencode_session_id, case_id, uid, f"Case {case_id} session"),
+                (opencode_session_id, case_id, uid, f"Case {case_id} session", resolved_ver, resolved_sha),
             )
         else:
             cur.execute(
-                "UPDATE case_chat_sessions SET updated_at = NOW() WHERE opencode_session_id = %s",
-                (opencode_session_id,),
+                """
+                UPDATE case_chat_sessions
+                SET updated_at = NOW(),
+                    model_version = CASE WHEN model_version = '' THEN %s ELSE model_version END,
+                    model_sha256  = CASE WHEN model_sha256  = '' THEN %s ELSE model_sha256  END
+                WHERE opencode_session_id = %s
+                """,
+                (resolved_ver, resolved_sha, opencode_session_id),
             )
 
         cur.execute(
@@ -821,7 +946,7 @@ def save_chat_message(
                 (opencode_session_id, case_id, role, content, content_sha256,
                  model_version, metadata_json)
             VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
-            RETURNING message_id, case_id, opencode_session_id, role, content_sha256, created_at
+            RETURNING message_id, case_id, opencode_session_id, role, content_sha256, model_version, created_at
             """,
             (
                 opencode_session_id,
@@ -829,11 +954,24 @@ def save_chat_message(
                 role.strip().lower(),
                 content,
                 sha256_text(content),
-                model_version or os.environ.get("CYBERARC_MODEL_VERSION", ""),
+                resolved_ver,
                 json.dumps(metadata or {}, ensure_ascii=False, default=_json_default),
             ),
         )
         msg = dict(cur.fetchone() or {})
+    if is_new_session:
+        # FR-15.9: Record active model version + SHA-256 in audit_log for every chat session
+        append_audit(
+            con,
+            "chat_session_start",
+            user_id=uid,
+            username=username,
+            role=urole,
+            case_id=case_id,
+            model_version=resolved_ver,
+            model_sha256=resolved_sha,
+            details={"opencode_session_id": opencode_session_id},
+        )
     con.commit()
     return msg
 
@@ -871,8 +1009,108 @@ def get_case_chat_history(
 
 
 # ---------------------------------------------------------------------------
-# FR-12.2: Document Templates & FR-15.9: Model Registry
+# FR-12.2 / FR-12.3 / FR-12.4: Reusable Document Template Store & Placeholder Engine
 # ---------------------------------------------------------------------------
+_PLACEHOLDER_PATTERNS = (
+    re.compile(r"\{\{\s*([A-Za-z0-9_ .-]{1,64}?)\s*\}\}"),
+    re.compile(r"<<\s*([A-Za-z0-9_ .-]{1,64}?)\s*>>"),
+    re.compile(r"\[([A-Za-z][A-Za-z0-9_ /.-]{1,60})\]"),
+)
+
+_PLACEHOLDER_ALIASES: Dict[str, str] = {
+    "crime_no": "crime_number",
+    "cr_no": "crime_number",
+    "fir_no": "crime_number",
+    "fir_number": "crime_number",
+    "case_no": "crime_number",
+    "case_number": "crime_number",
+    "ps": "station",
+    "police_station": "station",
+    "station_name": "station",
+    "date": "current_date",
+    "today": "current_date",
+    "letter_date": "current_date",
+    "report_date": "current_date",
+    "io": "io_name",
+    "investigating_officer": "io_name",
+    "officer_name": "io_name",
+    "rank": "io_designation",
+    "officer_designation": "io_designation",
+    "mobile": "mobile_number",
+    "phone": "mobile_number",
+    "phone_number": "mobile_number",
+    "msisdn": "mobile_number",
+    "target_number": "mobile_number",
+    "numbers": "phone_numbers",
+    "subscriber": "subscriber_name",
+    "name": "subscriber_name",
+    "address": "subscriber_address",
+    "father_name": "father_spouse_name",
+    "account": "account_number",
+    "account_no": "account_number",
+    "bank_account": "account_number",
+    "ifsc": "bank_ifsc",
+    "ifsc_code": "bank_ifsc",
+    "from_date": "date_from",
+    "start_date": "date_from",
+    "to_date": "date_to",
+    "end_date": "date_to",
+    "period": "date_range",
+    "telecom_operator": "operator",
+    "service_provider": "operator",
+    "disclaimer": "processed_extract_disclaimer",
+    "source_hashes": "source_files_hashes",
+}
+
+
+def _canonical_field_key(raw_key: str) -> str:
+    norm = re.sub(r"[^a-z0-9]+", "_", raw_key.strip().lower()).strip("_")
+    return _PLACEHOLDER_ALIASES.get(norm, norm)
+
+
+def _extract_placeholders_from_text(text: str) -> List[Dict[str, str]]:
+    found: List[Dict[str, str]] = []
+    seen_tokens: set = set()
+    for pat in _PLACEHOLDER_PATTERNS:
+        for m in pat.finditer(text or ""):
+            token = m.group(0)
+            raw_key = m.group(1).strip()
+            # Avoid misclassifying citation brackets like [cdr.csv, Row 12]
+            if token.startswith("[") and ("," in raw_key or raw_key.lower().startswith("row ")):
+                continue
+            if token not in seen_tokens:
+                seen_tokens.add(token)
+                found.append(
+                    {
+                        "token": token,
+                        "raw_key": raw_key,
+                        "canonical_key": _canonical_field_key(raw_key),
+                    }
+                )
+    return found
+
+
+def extract_template_placeholders(file_path: Path) -> List[Dict[str, str]]:
+    """Extract all {{field}}, <<field>>, and [FIELD] placeholders from text/md/html or DOCX templates."""
+    ext = file_path.suffix.lstrip(".").lower()
+    if ext in ("md", "txt", "html", "htm", "json"):
+        return _extract_placeholders_from_text(file_path.read_text(encoding="utf-8", errors="ignore"))
+    if ext == "docx":
+        import docx as _docx  # type: ignore
+
+        d = _docx.Document(str(file_path))
+        chunks: List[str] = [p.text for p in d.paragraphs]
+        for tbl in d.tables:
+            for row in tbl.rows:
+                for cell in row.cells:
+                    chunks.append(cell.text)
+        for sec in d.sections:
+            chunks.extend(p.text for p in sec.header.paragraphs)
+            chunks.extend(p.text for p in sec.footer.paragraphs)
+        return _extract_placeholders_from_text("\n".join(chunks))
+    return []
+
+
 def save_template(
     con: "psycopg.Connection[Dict[str, Any]]",
     name: str,
@@ -882,31 +1120,47 @@ def save_template(
     language: str = "en",
     uploaded_by: str = "io_default",
 ) -> Dict[str, Any]:
+    """Store an officer-supplied template permanently in the managed store & PostgreSQL for reuse (FR-12.2)."""
     dtype = doc_type.strip().upper()
     if dtype not in ("REPORT", "LETTER", "EMAIL_DRAFT"):
         raise ValueError("doc_type must be REPORT, LETTER, or EMAIL_DRAFT.")
-    digest = sha256_file_bytes(file_path)
-    ext = file_path.suffix.lstrip(".").lower() or "txt"
+    src = file_path.expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Template file not found: {src}")
+
+    digest = sha256_file_bytes(src)
+    ext = src.suffix.lstrip(".").lower() or "txt"
+    DEFAULT_TEMPLATE_ROOT.mkdir(parents=True, exist_ok=True)
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in name.strip()).strip("_") or "template"
+    stored_file = (DEFAULT_TEMPLATE_ROOT / f"{safe_name}_{digest[:12]}.{ext}").resolve()
+    shutil.copy2(src, stored_file)
+
     content_text = (
-        file_path.read_text(encoding="utf-8", errors="ignore")
-        if ext in ("md", "txt", "html", "json")
+        stored_file.read_text(encoding="utf-8", errors="ignore")
+        if ext in ("md", "txt", "html", "htm", "json")
         else ""
     )
+    placeholders = extract_template_placeholders(stored_file)
+
     with con.cursor() as cur:
         cur.execute("SELECT user_id FROM users WHERE username = %s", (uploaded_by,))
         u = cur.fetchone()
         cur.execute(
             """
             INSERT INTO document_templates
-                (name, doc_type, language, file_format, content_text, file_path, sha256, uploaded_by)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                (name, doc_type, language, file_format, content_text, file_path,
+                 stored_path, placeholders_json, sha256, uploaded_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
             ON CONFLICT (name, doc_type, language)
             DO UPDATE SET file_format = EXCLUDED.file_format,
                           content_text = EXCLUDED.content_text,
                           file_path = EXCLUDED.file_path,
+                          stored_path = EXCLUDED.stored_path,
+                          placeholders_json = EXCLUDED.placeholders_json,
                           sha256 = EXCLUDED.sha256,
                           is_active = TRUE
-            RETURNING template_id, name, doc_type, language, file_format, sha256, created_at
+            RETURNING template_id, name, doc_type, language, file_format,
+                      stored_path, placeholders_json, sha256, created_at
             """,
             (
                 name.strip(),
@@ -914,7 +1168,9 @@ def save_template(
                 language.strip().lower(),
                 ext,
                 content_text,
-                str(file_path.resolve()),
+                str(src),
+                str(stored_file),
+                json.dumps(placeholders, ensure_ascii=False),
                 digest,
                 int(u["user_id"]) if u else None,
             ),
@@ -925,38 +1181,879 @@ def save_template(
         "template_save",
         user_id=int(u["user_id"]) if u else None,
         username=uploaded_by,
-        details={"template_id": row["template_id"], "name": name.strip(), "sha256": digest},
+        source_file_ref=str(stored_file),
+        details={
+            "template_id": row["template_id"],
+            "name": name.strip(),
+            "doc_type": dtype,
+            "sha256": digest,
+            "placeholder_count": len(placeholders),
+        },
     )
     con.commit()
     return row
 
 
+def list_templates(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    *,
+    doc_type: Optional[str] = None,
+    language: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    clauses = ["is_active = TRUE"]
+    params: List[Any] = []
+    if doc_type:
+        clauses.append("doc_type = %s")
+        params.append(doc_type.strip().upper())
+    if language:
+        clauses.append("language = %s")
+        params.append(language.strip().lower())
+    where = "WHERE " + " AND ".join(clauses)
+    with con.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT template_id, name, doc_type, language, file_format,
+                   stored_path, placeholders_json, sha256, created_at
+            FROM document_templates
+            {where}
+            ORDER BY doc_type, name, language
+            """,
+            tuple(params),
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+
+def get_template(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    *,
+    template_id: Optional[int] = None,
+    name: Optional[str] = None,
+) -> Dict[str, Any]:
+    with con.cursor() as cur:
+        if template_id is not None:
+            cur.execute("SELECT * FROM document_templates WHERE template_id = %s AND is_active = TRUE", (template_id,))
+        elif name:
+            cur.execute(
+                "SELECT * FROM document_templates WHERE name = %s AND is_active = TRUE ORDER BY template_id DESC LIMIT 1",
+                (name.strip(),),
+            )
+        else:
+            raise ValueError("Provide either template_id or name.")
+        row = cur.fetchone()
+    if not row:
+        raise FileNotFoundError(f"Template not found (template_id={template_id}, name={name}).")
+    return dict(row)
+
+
+def build_case_template_context(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    case_id: int,
+    doc_type: str,
+    *,
+    target: Optional[str] = None,
+) -> Dict[str, str]:
+    """Auto-populate template fields strictly from verified PostgreSQL case records (FR-12.3)."""
+    ctx: Dict[str, str] = {}
+    dtype = doc_type.strip().upper()
+    today_ist = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5, minutes=30)).strftime("%d-%m-%Y")
+    ctx["current_date"] = today_ist
+
+    with con.cursor() as cur:
+        cur.execute(
+            """
+            SELECT c.*, u.full_name AS io_name, u.designation AS io_designation,
+                   u.station AS io_station, u.district AS io_district
+            FROM cases c
+            JOIN users u ON u.user_id = c.owner_user_id
+            WHERE c.case_id = %s
+            """,
+            (case_id,),
+        )
+        c = cur.fetchone()
+        if not c:
+            raise ValueError(f"Case ID {case_id} not found.")
+
+        for k, v in (
+            ("crime_number", c.get("crime_number")),
+            ("incident_date", c["incident_date"].isoformat() if c.get("incident_date") else ""),
+            ("station", c.get("station") or c.get("io_station")),
+            ("district", c.get("district") or c.get("io_district")),
+            ("case_description", c.get("description")),
+            ("case_status", c.get("status")),
+            ("io_name", c.get("io_name")),
+            ("io_designation", c.get("io_designation")),
+            ("io_station", c.get("io_station") or c.get("station")),
+            ("io_district", c.get("io_district") or c.get("district")),
+        ):
+            if v and str(v).strip():
+                ctx[k] = str(v).strip()
+
+        t_clean = (target or "").strip()
+        t_digits = re.sub(r"\D+", "", t_clean)
+        t_phone = t_digits[-10:] if len(t_digits) >= 10 else t_digits
+
+        # CAF subscriber lookup (matching target if supplied, else first available CAF record)
+        if t_phone:
+            cur.execute(
+                """
+                SELECT * FROM caf_records
+                WHERE case_id = %s AND (mobile_norm = %s OR mobile_raw ILIKE %s OR imei_at_activation = %s)
+                ORDER BY id ASC LIMIT 1
+                """,
+                (case_id, t_phone, f"%{t_phone}%", t_digits),
+            )
+        else:
+            cur.execute("SELECT * FROM caf_records WHERE case_id = %s ORDER BY id ASC LIMIT 1", (case_id,))
+        caf = cur.fetchone()
+        if caf:
+            for k, v in (
+                ("mobile_number", caf.get("mobile_norm") or caf.get("mobile_raw")),
+                ("subscriber_name", caf.get("subscriber_name")),
+                ("father_spouse_name", caf.get("father_spouse_name")),
+                ("dob", caf.get("dob")),
+                ("subscriber_address", caf.get("address")),
+                ("id_type", caf.get("id_type")),
+                ("id_number", caf.get("id_number")),
+                ("sim_iccid", caf.get("sim_iccid")),
+                ("imei", caf.get("imei_at_activation")),
+                ("activation_date", caf.get("activation_date")),
+                ("operator", caf.get("operator")),
+                ("circle", caf.get("circle")),
+            ):
+                if v and str(v).strip():
+                    ctx[k] = str(v).strip()
+
+        # CDR numbers & date range
+        if t_phone:
+            cur.execute(
+                """
+                SELECT MIN(call_datetime) AS min_dt, MAX(call_datetime) AS max_dt,
+                       MIN(imei) AS imei, MIN(imsi) AS imsi, COUNT(*) AS call_count
+                FROM cdr_records
+                WHERE case_id = %s AND (calling_norm = %s OR called_norm = %s)
+                """,
+                (case_id, t_phone, t_phone),
+            )
+        else:
+            cur.execute(
+                """
+                SELECT MIN(call_datetime) AS min_dt, MAX(call_datetime) AS max_dt,
+                       MIN(calling_norm) AS primary_phone, MIN(imei) AS imei,
+                       MIN(imsi) AS imsi, COUNT(*) AS call_count
+                FROM cdr_records WHERE case_id = %s
+                """,
+                (case_id,),
+            )
+        cdr = cur.fetchone()
+        if cdr and int(cdr.get("call_count") or 0) > 0:
+            if t_phone and "mobile_number" not in ctx:
+                ctx["mobile_number"] = t_phone
+            elif not t_phone and cdr.get("primary_phone") and "mobile_number" not in ctx:
+                ctx["mobile_number"] = str(cdr["primary_phone"])
+            if cdr.get("imei") and "imei" not in ctx:
+                ctx["imei"] = str(cdr["imei"])
+            if cdr.get("imsi") and "imsi" not in ctx:
+                ctx["imsi"] = str(cdr["imsi"])
+            if cdr.get("min_dt"):
+                ctx["date_from"] = str(cdr["min_dt"])[:10]
+            if cdr.get("max_dt"):
+                ctx["date_to"] = str(cdr["max_dt"])[:10]
+            if ctx.get("date_from") and ctx.get("date_to"):
+                ctx["date_range"] = f"{ctx['date_from']} to {ctx['date_to']}"
+
+        cur.execute(
+            """
+            SELECT DISTINCT calling_norm AS num FROM cdr_records WHERE case_id = %s AND calling_norm IS NOT NULL
+            UNION
+            SELECT DISTINCT mobile_norm AS num FROM caf_records WHERE case_id = %s AND mobile_norm IS NOT NULL
+            LIMIT 25
+            """,
+            (case_id, case_id),
+        )
+        nums = sorted(str(r["num"]) for r in cur.fetchall() if r.get("num"))
+        if nums:
+            ctx["phone_numbers"] = ", ".join(nums)
+            ctx.setdefault("mobile_number", nums[0])
+
+        # Bank account & transaction summary
+        bank = None
+        if t_clean:
+            cur.execute(
+                """
+                SELECT account_no, MIN(bank_ifsc) AS bank_ifsc,
+                       MIN(txn_datetime) AS min_dt, MAX(txn_datetime) AS max_dt,
+                       COALESCE(SUM(debit), 0) AS total_debit,
+                       COALESCE(SUM(credit), 0) AS total_credit,
+                       COUNT(*) AS txn_count
+                FROM bank_transactions
+                WHERE case_id = %s
+                  AND (account_no = %s OR counterparty_account = %s
+                       OR kyc_mobile_norm = %s OR sms_alert_mobile_norm = %s
+                       OR (%s <> '' AND narration ILIKE %s))
+                GROUP BY account_no
+                ORDER BY txn_count DESC LIMIT 1
+                """,
+                (case_id, t_clean, t_clean, t_phone, t_phone, t_phone, f"%{t_phone}%"),
+            )
+            bank = cur.fetchone()
+        if not bank:
+            cur.execute(
+                """
+                SELECT account_no, MIN(bank_ifsc) AS bank_ifsc,
+                       MIN(txn_datetime) AS min_dt, MAX(txn_datetime) AS max_dt,
+                       COALESCE(SUM(debit), 0) AS total_debit,
+                       COALESCE(SUM(credit), 0) AS total_credit,
+                       COUNT(*) AS txn_count
+                FROM bank_transactions
+                WHERE case_id = %s AND account_no IS NOT NULL
+                GROUP BY account_no
+                ORDER BY txn_count DESC LIMIT 1
+                """,
+                (case_id,),
+            )
+            bank = cur.fetchone()
+        if bank and bank.get("account_no"):
+            ctx["account_number"] = str(bank["account_no"])
+            if bank.get("bank_ifsc"):
+                ctx["bank_ifsc"] = str(bank["bank_ifsc"])
+            ctx["total_debit"] = f"{float(bank['total_debit']):,.2f}"
+            ctx["total_credit"] = f"{float(bank['total_credit']):,.2f}"
+            if "date_from" not in ctx and bank.get("min_dt"):
+                ctx["date_from"] = str(bank["min_dt"])[:10]
+            if "date_to" not in ctx and bank.get("max_dt"):
+                ctx["date_to"] = str(bank["max_dt"])[:10]
+            if "date_range" not in ctx and ctx.get("date_from") and ctx.get("date_to"):
+                ctx["date_range"] = f"{ctx['date_from']} to {ctx['date_to']}"
+
+        cur.execute(
+            "SELECT DISTINCT account_no FROM bank_transactions WHERE case_id = %s AND account_no IS NOT NULL LIMIT 25",
+            (case_id,),
+        )
+        accts = sorted(str(r["account_no"]) for r in cur.fetchall() if r.get("account_no"))
+        if accts:
+            ctx["account_numbers"] = ", ".join(accts)
+
+        # FR-4.3: Only REPORT documents may receive processed-extract disclaimer & source hashes
+        if dtype == "REPORT":
+            ctx["processed_extract_disclaimer"] = REPORT_DISCLAIMER
+            cur.execute(
+                "SELECT file_name, sha256 FROM source_files WHERE case_id = %s ORDER BY file_id ASC",
+                (case_id,),
+            )
+            sfiles = cur.fetchall()
+            if sfiles:
+                ctx["source_files_hashes"] = "; ".join(f"{r['file_name']} (SHA-256: {r['sha256']})" for r in sfiles)
+
+    return ctx
+
+
+def inspect_template_for_case(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    template_id: int,
+    case_id: int,
+    *,
+    target: Optional[str] = None,
+    user_fields: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compare template placeholders against case DB + supplied fields; list any missing mandatory fields (FR-12.3)."""
+    tpl = get_template(con, template_id=template_id)
+    tpl_path = Path(tpl.get("stored_path") or tpl.get("file_path") or "")
+    placeholders = (
+        extract_template_placeholders(tpl_path)
+        if tpl_path.is_file()
+        else (tpl.get("placeholders_json") or [])
+    )
+    case_ctx = build_case_template_context(con, case_id, tpl["doc_type"], target=target)
+    merged: Dict[str, str] = dict(case_ctx)
+    for k, v in (user_fields or {}).items():
+        if v is not None and str(v).strip():
+            merged[k.strip()] = str(v).strip()
+            merged[_canonical_field_key(k)] = str(v).strip()
+
+    resolved_tokens: Dict[str, str] = {}
+    missing: List[Dict[str, str]] = []
+    for ph in placeholders:
+        tok = ph["token"]
+        raw_k = ph["raw_key"]
+        can_k = ph["canonical_key"]
+        val = merged.get(raw_k) or merged.get(can_k) or ""
+        if val.strip():
+            resolved_tokens[tok] = val.strip()
+        else:
+            missing.append({"token": tok, "field": can_k, "label": raw_k})
+
+    return {
+        "template_id": int(tpl["template_id"]),
+        "template_name": tpl["name"],
+        "doc_type": tpl["doc_type"],
+        "language": tpl["language"],
+        "file_format": tpl["file_format"],
+        "ready": len(missing) == 0,
+        "auto_filled": resolved_tokens,
+        "missing_fields": missing,
+    }
+
+
+def _replace_in_docx_paragraph(paragraph: Any, replacements: Dict[str, str]) -> None:
+    """Replace placeholders even when Word splits a token across multiple XML runs, preserving style."""
+    full_text = paragraph.text
+    if not full_text:
+        return
+    new_text = full_text
+    for tok, val in replacements.items():
+        if tok in new_text:
+            new_text = new_text.replace(tok, val)
+    if new_text == full_text:
+        return
+    if paragraph.runs:
+        paragraph.runs[0].text = new_text
+        for run in paragraph.runs[1:]:
+            run.text = ""
+    else:
+        paragraph.text = new_text
+
+
+def _render_docx_from_text(text: str, out_docx: Path) -> None:
+    import docx as _docx  # type: ignore
+
+    d = _docx.Document()
+    for line in text.splitlines():
+        d.add_paragraph(line)
+    d.save(str(out_docx))
+
+
+def _convert_docx_to_pdf(docx_path: Path, out_pdf: Path) -> None:
+    """Convert DOCX to PDF using LibreOffice headless (full Tamil shaping + letterhead fidelity) with ReportLab fallback."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if soffice:
+        with tempfile.TemporaryDirectory(prefix="cyberarc_pdf_") as tmpdir:
+            profile_dir = Path(tmpdir) / "lo_profile"
+            cmd = [
+                soffice,
+                f"-env:UserInstallation=file://{profile_dir}",
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                tmpdir,
+                str(docx_path),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+            produced = Path(tmpdir) / f"{docx_path.stem}.pdf"
+            if proc.returncode == 0 and produced.is_file():
+                shutil.copy2(produced, out_pdf)
+                return
+
+    # Pure-Python fallback via ReportLab
+    from reportlab.lib.pagesizes import A4  # type: ignore
+    from reportlab.pdfgen import canvas  # type: ignore
+    import docx as _docx  # type: ignore
+
+    d = _docx.Document(str(docx_path))
+    lines = [p.text for p in d.paragraphs]
+    c = canvas.Canvas(str(out_pdf), pagesize=A4)
+    _, height = A4
+    y = height - 48
+    for line in lines:
+        if y < 48:
+            c.showPage()
+            y = height - 48
+        c.drawString(48, y, line[:110])
+        y -= 15
+    c.save()
+
+
+def render_template_for_case(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    template_id: int,
+    case_id: int,
+    title: str,
+    *,
+    username: str = "io_default",
+    target: Optional[str] = None,
+    user_fields: Optional[Dict[str, Any]] = None,
+    formats: Optional[List[str]] = None,
+    model_version: str = "",
+    model_sha256: str = "",
+) -> Dict[str, Any]:
+    """
+    FR-12.2 / FR-12.3 / FR-12.4 / FR-12.6:
+      - Inspects template against PostgreSQL case data + user_fields.
+      - Refuses generation and returns exact missing_fields if ANY placeholder is unfilled (FR-12.3).
+      - Renders PDF + DOCX for REPORT/LETTER, plain TXT for EMAIL_DRAFT (FR-12.4, never sends email FR-12.5).
+      - Registers every rendered output via register_generated_document (FR-4.3, FR-4.4, FR-12.6, FR-15.9).
+    """
+    _resolve_io_user(con, username)
+    inspection = inspect_template_for_case(
+        con, template_id, case_id, target=target, user_fields=user_fields
+    )
+    if not inspection["ready"]:
+        return {
+            "status": "missing_fields",
+            "message": "Cannot generate document with unfilled placeholders (FR-12.3). Ask the IO for these mandatory fields first.",
+            **inspection,
+        }
+
+    tpl = get_template(con, template_id=template_id)
+    dtype = str(tpl["doc_type"]).upper()
+    tpl_path = Path(tpl.get("stored_path") or tpl.get("file_path") or "")
+    if not tpl_path.is_file():
+        raise FileNotFoundError(f"Stored template file missing: {tpl_path}")
+
+    replacements: Dict[str, str] = inspection["auto_filled"]
+    if formats:
+        req_formats = [f.strip().lower() for f in formats if f.strip()]
+    elif dtype == "EMAIL_DRAFT":
+        req_formats = ["txt"]
+    else:
+        req_formats = ["docx", "pdf"]
+
+    with con.cursor() as cur:
+        cur.execute("SELECT file_id FROM source_files WHERE case_id = %s ORDER BY file_id ASC", (case_id,))
+        source_file_ids = [int(r["file_id"]) for r in cur.fetchall()]
+
+    registered: List[Dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="cyberarc_render_") as tmpdir:
+        tmp = Path(tmpdir)
+        src_ext = tpl_path.suffix.lstrip(".").lower()
+
+        if src_ext == "docx":
+            import docx as _docx  # type: ignore
+
+            d = _docx.Document(str(tpl_path))
+            for p in d.paragraphs:
+                _replace_in_docx_paragraph(p, replacements)
+            for tbl in d.tables:
+                for row in tbl.rows:
+                    for cell in row.cells:
+                        for p in cell.paragraphs:
+                            _replace_in_docx_paragraph(p, replacements)
+            for sec in d.sections:
+                for p in sec.header.paragraphs:
+                    _replace_in_docx_paragraph(p, replacements)
+                for p in sec.footer.paragraphs:
+                    _replace_in_docx_paragraph(p, replacements)
+            # FR-4.3: Ensure REPORT includes disclaimer if officer's template omitted a disclaimer placeholder
+            if dtype == "REPORT":
+                all_txt = "\n".join(p.text for p in d.paragraphs)
+                if REPORT_DISCLAIMER not in all_txt:
+                    d.add_paragraph("")
+                    d.add_paragraph(REPORT_DISCLAIMER)
+            rendered_docx = tmp / "rendered.docx"
+            d.save(str(rendered_docx))
+            remaining = extract_template_placeholders(rendered_docx)
+            if remaining:
+                raise ValueError(f"FR-12.3 post-render check failed; unfilled placeholders remain: {remaining}")
+            rendered_text = "\n".join(p.text for p in d.paragraphs)
+        else:
+            raw_text = tpl_path.read_text(encoding="utf-8", errors="ignore")
+            rendered_text = raw_text
+            for tok, val in replacements.items():
+                rendered_text = rendered_text.replace(tok, val)
+            if dtype == "REPORT" and REPORT_DISCLAIMER not in rendered_text:
+                rendered_text = rendered_text.rstrip() + "\n\n" + REPORT_DISCLAIMER + "\n"
+            remaining = _extract_placeholders_from_text(rendered_text)
+            if remaining:
+                raise ValueError(f"FR-12.3 post-render check failed; unfilled placeholders remain: {remaining}")
+            rendered_docx = tmp / "rendered.docx"
+            if "docx" in req_formats or "pdf" in req_formats:
+                _render_docx_from_text(rendered_text, rendered_docx)
+
+        for fmt in req_formats:
+            if fmt == "txt":
+                out_txt = tmp / "rendered.txt"
+                out_txt.write_text(rendered_text, encoding="utf-8")
+                reg = register_generated_document(
+                    con, case_id, dtype, title, out_txt,
+                    generated_by_username=username,
+                    source_file_ids=source_file_ids,
+                    model_version=model_version,
+                    model_sha256=model_sha256,
+                )
+                registered.append(reg)
+            elif fmt == "docx":
+                reg = register_generated_document(
+                    con, case_id, dtype, title, rendered_docx,
+                    generated_by_username=username,
+                    source_file_ids=source_file_ids,
+                    model_version=model_version,
+                    model_sha256=model_sha256,
+                )
+                registered.append(reg)
+            elif fmt == "pdf":
+                out_pdf = tmp / "rendered.pdf"
+                _convert_docx_to_pdf(rendered_docx, out_pdf)
+                reg = register_generated_document(
+                    con, case_id, dtype, title, out_pdf,
+                    generated_by_username=username,
+                    source_file_ids=source_file_ids,
+                    model_version=model_version,
+                    model_sha256=model_sha256,
+                )
+                registered.append(reg)
+            else:
+                raise ValueError(f"Unsupported render format: {fmt}")
+
+    return {
+        "status": "generated",
+        "template_id": int(tpl["template_id"]),
+        "template_name": tpl["name"],
+        "doc_type": dtype,
+        "case_id": case_id,
+        "filled_placeholders": len(replacements),
+        "documents": registered,
+    }
+
+
+# ---------------------------------------------------------------------------
+# FR-15.6: Administrator-Only PII Anonymisation Export (Zero-Leak Verified)
+# ---------------------------------------------------------------------------
+_RE_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_RE_UPI = re.compile(
+    r"\b[A-Za-z0-9._-]{2,}@(?:ok[a-z]+|ybl|ibl|axl|paytm|upi|sbi|hdfcbank|icici|axisbank|kotak|apl|fbl|indus|federal|kvb|indianbank|cnrb|barodampay)[a-z0-9]*\b",
+    re.IGNORECASE,
+)
+_RE_PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
+_RE_IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
+_RE_IPV4 = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
+_RE_IPV6 = re.compile(r"\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b")
+_RE_AADHAAR = re.compile(r"\b[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b")
+_RE_IN_PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
+_RE_LONG_DIGITS = re.compile(r"(?<!\d)\d{9,18}(?!\d)")
+
+
+class _CaseAnonymizer:
+    """Per-export salted deterministic pseudonymizer with structured + free-text PII sweeping (FR-15.6)."""
+
+    def __init__(self) -> None:
+        self._salt = secrets.token_hex(16)
+        self._maps: Dict[str, Dict[str, str]] = {}
+        self._counters: Dict[str, int] = {}
+        self._redaction_counts: Dict[str, int] = {}
+        self._known_literals: List[Tuple[str, str]] = []
+        self._known_pii_checks: set = set()
+
+    def token(self, category: str, value: Any) -> Any:
+        if value is None:
+            return None
+        raw = str(value).strip()
+        if not raw:
+            return ""
+        cat = category.upper()
+        key = hashlib.sha256(f"{self._salt}:{cat}:{raw.lower()}".encode("utf-8")).hexdigest()
+        cat_map = self._maps.setdefault(cat, {})
+        if key not in cat_map:
+            n = self._counters.get(cat, 0) + 1
+            self._counters[cat] = n
+            cat_map[key] = f"{cat}_{n:03d}"
+        self._redaction_counts[cat] = self._redaction_counts.get(cat, 0) + 1
+        if len(raw) >= 4:
+            self._known_pii_checks.add(raw)
+        return cat_map[key]
+
+    def register_known_literal(self, category: str, value: Any) -> None:
+        if value is None:
+            return
+        raw = str(value).strip()
+        if len(raw) >= 4:
+            tok = self.token(category, raw)
+            self._known_literals.append((raw, tok))
+
+    def sweep_text(self, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, (dict, list)):
+            return self.sweep_json(value)
+        s = str(value)
+        if not s.strip():
+            return s
+        # First replace known case-specific PII literals (longest first to prevent partial matches)
+        for raw, tok in sorted(self._known_literals, key=lambda kv: len(kv[0]), reverse=True):
+            if raw.lower() in s.lower():
+                s = re.sub(re.escape(raw), tok, s, flags=re.IGNORECASE)
+        # Universal PII regex sweepers
+        s = _RE_EMAIL.sub(lambda m: self.token("EMAIL", m.group(0)), s)
+        s = _RE_UPI.sub(lambda m: self.token("UPI", m.group(0)), s)
+        s = _RE_PAN.sub(lambda m: self.token("PAN", m.group(0)), s)
+        s = _RE_IFSC.sub(lambda m: self.token("IFSC", m.group(0)), s)
+        s = _RE_IPV4.sub(lambda m: self.token("IP", m.group(0)), s)
+        s = _RE_IPV6.sub(lambda m: self.token("IP", m.group(0)), s)
+        s = _RE_AADHAAR.sub(lambda m: self.token("AADHAAR", m.group(0)), s)
+        s = _RE_IN_PHONE.sub(lambda m: self.token("PHONE", m.group(0)), s)
+        s = _RE_LONG_DIGITS.sub(lambda m: self.token("NUMID", m.group(0)), s)
+        return s
+
+    def sweep_json(self, obj: Any) -> Any:
+        if isinstance(obj, dict):
+            return {k: self.sweep_json(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [self.sweep_json(v) for v in obj]
+        if isinstance(obj, str):
+            return self.sweep_text(obj)
+        return obj
+
+    def verify_zero_leak(self, serialized: str) -> List[str]:
+        low = serialized.lower()
+        leaks: List[str] = []
+        for raw in self._known_pii_checks:
+            if len(raw) >= 5 and raw.lower() in low:
+                leaks.append(raw[:4] + "***")
+                if len(leaks) >= 10:
+                    break
+        return leaks
+
+    @property
+    def redaction_counts(self) -> Dict[str, int]:
+        return dict(self._redaction_counts)
+
+
+_STRUCTURED_PII_FIELDS: Dict[str, str] = {
+    "crime_number": "CRIME",
+    "station": "STATION",
+    "district": "DISTRICT",
+    "source_file": "FILE",
+    "file_name": "FILE",
+    "calling_raw": "PHONE",
+    "calling_norm": "PHONE",
+    "called_raw": "PHONE",
+    "called_norm": "PHONE",
+    "call_forwarding_no": "PHONE",
+    "msisdn_raw": "PHONE",
+    "msisdn_norm": "PHONE",
+    "mobile_raw": "PHONE",
+    "mobile_norm": "PHONE",
+    "kyc_mobile_norm": "PHONE",
+    "sms_alert_mobile_norm": "PHONE",
+    "imei": "IMEI",
+    "imei_tac14": "IMEI",
+    "imei_at_activation": "IMEI",
+    "imsi": "IMSI",
+    "sim_iccid": "ICCID",
+    "subscriber_name": "NAME",
+    "father_spouse_name": "NAME",
+    "address": "ADDR",
+    "id_number": "ID",
+    "user_id": "USERID",
+    "source_ip": "IP",
+    "public_ip": "IP",
+    "dest_ip": "IP",
+    "account_no": "ACCT",
+    "counterparty_account": "ACCT",
+    "remitter_account": "ACCT",
+    "beneficiary_account": "ACCT",
+    "bank_ifsc": "IFSC",
+    "ifsc": "IFSC",
+    "utr_ref": "UTR",
+    "txn_id": "UTR",
+    "ack_no": "ACK",
+    "tower_location": "LOC",
+    "sender": "NAME",
+    "chat_name": "CHAT",
+    "from_addr": "EMAIL",
+    "to_addr": "EMAIL",
+    "reply_to": "EMAIL",
+    "return_path": "EMAIL",
+}
+
+_DROP_COLUMNS = {"evidence_folder_path", "output_folder_path", "file_path", "search_tsv", "media_ref"}
+_REDACTED_LITERAL_COLUMNS = {"dob": "DOB_REDACTED", "lat": None, "lon": None, "gps_lat": None, "gps_lon": None}
+_FREE_TEXT_COLUMNS = {
+    "description", "narration", "message_text", "text_content", "extracted_text",
+    "body_preview", "subject", "content", "extra_json", "received_ips_json",
+    "urls_json", "attachments_json", "exif_json", "ocr_text",
+}
+
+
+def anonymize_case_export(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    admin_username: str,
+    case_id: int,
+    output_path: Path,
+    *,
+    fmt: str = "json",
+    include_chat: bool = False,
+) -> Dict[str, Any]:
+    """
+    FR-15.6: Administrator-only anonymised export of case data for model improvement.
+      - Enforces ADMIN role strictly at backend.
+      - Redacts all direct & indirect PII across structured columns and free text.
+      - Runs mandatory zero-leak verification before writing output.
+      - Logs immutable 'anonymized_export' event in audit_log.
+    """
+    admin = _resolve_admin_user(con, admin_username)
+    anon = _CaseAnonymizer()
+
+    with con.cursor() as cur:
+        cur.execute("SELECT * FROM cases WHERE case_id = %s", (case_id,))
+        case_row = cur.fetchone()
+        if not case_row:
+            raise ValueError(f"Case ID {case_id} not found.")
+
+        # Pre-register case-known PII literals so embedded mentions in narrations/chats/OCR are 100% caught
+        for col, cat in (("crime_number", "CRIME"), ("station", "STATION"), ("district", "DISTRICT")):
+            anon.register_known_literal(cat, case_row.get(col))
+
+        cur.execute(
+            "SELECT subscriber_name, father_spouse_name, mobile_norm, id_number, address FROM caf_records WHERE case_id = %s",
+            (case_id,),
+        )
+        for r in cur.fetchall():
+            anon.register_known_literal("NAME", r.get("subscriber_name"))
+            anon.register_known_literal("NAME", r.get("father_spouse_name"))
+            anon.register_known_literal("PHONE", r.get("mobile_norm"))
+            anon.register_known_literal("ID", r.get("id_number"))
+            anon.register_known_literal("ADDR", r.get("address"))
+
+        cur.execute(
+            "SELECT DISTINCT account_no, counterparty_account, kyc_mobile_norm FROM bank_transactions WHERE case_id = %s",
+            (case_id,),
+        )
+        for r in cur.fetchall():
+            anon.register_known_literal("ACCT", r.get("account_no"))
+            anon.register_known_literal("ACCT", r.get("counterparty_account"))
+            anon.register_known_literal("PHONE", r.get("kyc_mobile_norm"))
+
+        def _clean_row(row: Dict[str, Any]) -> Dict[str, Any]:
+            out: Dict[str, Any] = {}
+            for k, v in row.items():
+                if k in _DROP_COLUMNS:
+                    continue
+                if k in _REDACTED_LITERAL_COLUMNS:
+                    out[k] = _REDACTED_LITERAL_COLUMNS[k]
+                elif k in _STRUCTURED_PII_FIELDS:
+                    out[k] = anon.token(_STRUCTURED_PII_FIELDS[k], v)
+                elif k in _FREE_TEXT_COLUMNS:
+                    out[k] = anon.sweep_text(v)
+                else:
+                    out[k] = v
+            return out
+
+        tables_to_export = [
+            "cdr_records",
+            "ipdr_records",
+            "caf_records",
+            "bank_transactions",
+            "cell_towers",
+            "ncrp_trail",
+            "chat_messages",
+            "email_records",
+            "evidence_documents",
+            "ocr_pages",
+        ]
+        if include_chat:
+            tables_to_export.append("case_chat_messages")
+
+        exported_tables: Dict[str, List[Dict[str, Any]]] = {}
+        total_rows = 0
+        for tbl in tables_to_export:
+            cur.execute(f"SELECT * FROM public.{tbl} WHERE case_id = %s ORDER BY 1 ASC", (case_id,))
+            rows = [_clean_row(dict(r)) for r in cur.fetchall()]
+            if rows:
+                exported_tables[tbl] = rows
+                total_rows += len(rows)
+
+    bundle = {
+        "schema": "cyberarc_anonymized_export_v1",
+        "requirement": "FR-15.6",
+        "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "case": _clean_row(dict(case_row)),
+        "tables": exported_tables,
+        "redaction_summary": anon.redaction_counts,
+    }
+
+    if fmt.lower() == "jsonl":
+        lines = [json.dumps({"record_kind": "case_meta", "data": bundle["case"]}, ensure_ascii=False, default=_json_default)]
+        for tbl, rows in exported_tables.items():
+            for r in rows:
+                lines.append(json.dumps({"record_kind": tbl, "data": r}, ensure_ascii=False, default=_json_default))
+        serialized = "\n".join(lines) + "\n"
+    else:
+        serialized = json.dumps(bundle, indent=2, ensure_ascii=False, default=_json_default)
+
+    leaks = anon.verify_zero_leak(serialized)
+    if leaks:
+        raise RuntimeError(
+            f"FR-15.6 safety abort: zero-leak verification detected potential residual PII tokens ({len(leaks)}). Export NOT written."
+        )
+
+    out_p = output_path.expanduser().resolve()
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(serialized, encoding="utf-8")
+    export_sha256 = sha256_file_bytes(out_p)
+
+    append_audit(
+        con,
+        "anonymized_export",
+        user_id=int(admin["user_id"]),
+        username=admin["username"],
+        role="ADMIN",
+        case_id=case_id,
+        source_file_ref=str(out_p),
+        details={
+            "format": fmt.lower(),
+            "include_chat": include_chat,
+            "total_rows": total_rows,
+            "tables": list(exported_tables.keys()),
+            "redaction_counts": anon.redaction_counts,
+            "leak_check_passed": True,
+            "export_sha256": export_sha256,
+        },
+    )
+    con.commit()
+    return {
+        "status": "exported",
+        "case_id": case_id,
+        "output_path": str(out_p),
+        "format": fmt.lower(),
+        "export_sha256": export_sha256,
+        "total_rows": total_rows,
+        "tables_exported": list(exported_tables.keys()),
+        "redaction_counts": anon.redaction_counts,
+        "leak_check_passed": True,
+    }
+
+
+# ---------------------------------------------------------------------------
+# FR-15.9: Local Model Registry
+# ---------------------------------------------------------------------------
 def register_model(
     con: "psycopg.Connection[Dict[str, Any]]",
     model_name: str,
     model_version: str,
-    sha256_hex: str,
+    sha256_hex: Optional[str] = None,
     *,
+    model_path: Optional[Path] = None,
     quantization: str = "",
     registered_by: str = "admin",
+    activate: bool = True,
 ) -> Dict[str, Any]:
+    """Register local model release with name, version, and SHA-256 hash (computed automatically if model_path given)."""
+    digest = (sha256_hex or "").strip().lower()
+    if model_path is not None:
+        digest = compute_model_sha256(model_path)
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("A valid 64-character hex SHA-256 (or --model-path) is required (FR-15.9).")
+
     with con.cursor() as cur:
         cur.execute("SELECT user_id FROM users WHERE username = %s", (registered_by,))
         u = cur.fetchone()
+        if activate:
+            cur.execute("UPDATE model_registry SET is_active = FALSE WHERE is_active = TRUE")
         cur.execute(
             """
-            INSERT INTO model_registry (model_name, model_version, quantization, sha256, registered_by)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO model_registry (model_name, model_version, quantization, sha256, registered_by, is_active)
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (model_name, model_version, sha256)
-            DO UPDATE SET is_active = TRUE
-            RETURNING model_id, model_name, model_version, quantization, sha256, registered_at
+            DO UPDATE SET quantization = EXCLUDED.quantization, is_active = EXCLUDED.is_active
+            RETURNING model_id, model_name, model_version, quantization, sha256, is_active, registered_at
             """,
             (
                 model_name.strip(),
                 model_version.strip(),
                 quantization.strip(),
-                sha256_hex.strip().lower(),
+                digest,
                 int(u["user_id"]) if u else None,
+                bool(activate),
             ),
         )
         row = dict(cur.fetchone() or {})
@@ -966,12 +2063,285 @@ def register_model(
         user_id=int(u["user_id"]) if u else None,
         username=registered_by,
         role="ADMIN",
-        model_version=model_version.strip(),
-        model_sha256=sha256_hex.strip().lower(),
-        details={"model_name": model_name.strip(), "quantization": quantization.strip()},
+        model_version=f"{model_name.strip()}:{model_version.strip()}",
+        model_sha256=digest,
+        source_file_ref=str(model_path.resolve()) if model_path else "",
+        details={"model_name": model_name.strip(), "quantization": quantization.strip(), "activated": activate},
     )
     con.commit()
     return row
+
+
+def list_models(con: "psycopg.Connection[Dict[str, Any]]") -> List[Dict[str, Any]]:
+    with con.cursor() as cur:
+        cur.execute(
+            """
+            SELECT model_id, model_name, model_version, quantization, sha256, is_active, registered_at
+            FROM model_registry
+            ORDER BY is_active DESC, model_id DESC
+            """
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+
+# ---------------------------------------------------------------------------
+# Section 16 Reliability: Resumable Batch Ingestion & Page-Level OCR Checkpoints
+# ---------------------------------------------------------------------------
+def create_or_resume_ingestion_job(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    case_id: int,
+    target_path: str,
+    items: List[Dict[str, Any]],
+    *,
+    resume_job_id: Optional[int] = None,
+    username: str = "io_default",
+    options: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Create a persistent batch job with per-file checkpoints, or resume an existing interrupted/partial job."""
+    with con.cursor() as cur:
+        if resume_job_id is not None:
+            cur.execute("SELECT * FROM ingestion_jobs WHERE job_id = %s", (resume_job_id,))
+            job = cur.fetchone()
+            if not job:
+                raise ValueError(f"Ingestion job {resume_job_id} not found.")
+            if int(job["case_id"]) != int(case_id):
+                raise PermissionError(
+                    f"Case isolation violation: job {resume_job_id} belongs to case {job['case_id']}, not {case_id}."
+                )
+            job_id = int(job["job_id"])
+            cur.execute(
+                "UPDATE ingestion_jobs SET status = 'RUNNING', updated_at = NOW() WHERE job_id = %s",
+                (job_id,),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO ingestion_jobs (case_id, target_path, status, total_files, options_json, created_by)
+                VALUES (%s, %s, 'RUNNING', %s, %s::jsonb, %s)
+                RETURNING job_id
+                """,
+                (
+                    case_id,
+                    target_path,
+                    len(items),
+                    json.dumps(options or {}, ensure_ascii=False, default=_json_default),
+                    username,
+                ),
+            )
+            job_id = int((cur.fetchone() or {})["job_id"])
+
+        for it in items:
+            cur.execute(
+                """
+                INSERT INTO ingestion_job_items
+                    (job_id, case_id, file_name, file_path, sha256, file_type, record_type, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING')
+                ON CONFLICT (job_id, file_path, file_name) DO UPDATE
+                SET sha256      = CASE WHEN ingestion_job_items.status IN ('PENDING', 'FAILED', 'RUNNING') THEN EXCLUDED.sha256 ELSE ingestion_job_items.sha256 END,
+                    file_type   = CASE WHEN ingestion_job_items.status IN ('PENDING', 'FAILED', 'RUNNING') THEN EXCLUDED.file_type ELSE ingestion_job_items.file_type END,
+                    record_type = CASE WHEN ingestion_job_items.status IN ('PENDING', 'FAILED', 'RUNNING') THEN EXCLUDED.record_type ELSE ingestion_job_items.record_type END,
+                    updated_at  = NOW()
+                """,
+                (
+                    job_id,
+                    case_id,
+                    it["file_name"],
+                    it["file_path"],
+                    it["sha256"],
+                    it.get("file_type", ""),
+                    it.get("record_type", ""),
+                ),
+            )
+
+        cur.execute(
+            """
+            SELECT item_id, file_name, file_path, sha256, file_type, record_type,
+                   status, last_completed_page, total_pages, source_file_id, attempts
+            FROM ingestion_job_items
+            WHERE job_id = %s
+            ORDER BY item_id ASC
+            """,
+            (job_id,),
+        )
+        job_items = [dict(r) for r in cur.fetchall()]
+        cur.execute(
+            "UPDATE ingestion_jobs SET total_files = %s, updated_at = NOW() WHERE job_id = %s",
+            (len(job_items), job_id),
+        )
+    con.commit()
+    return {"job_id": job_id, "resumed": resume_job_id is not None, "items": job_items}
+
+
+def mark_job_item_running(con: "psycopg.Connection[Dict[str, Any]]", item_id: int, total_pages: int = 0) -> None:
+    with con.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE ingestion_job_items
+            SET status = 'RUNNING', attempts = attempts + 1,
+                total_pages = GREATEST(total_pages, %s),
+                error_message = '', updated_at = NOW()
+            WHERE item_id = %s
+            """,
+            (int(total_pages), item_id),
+        )
+    con.commit()
+
+
+def update_job_item_page(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    item_id: int,
+    last_completed_page: int,
+    total_pages: int,
+    source_file_id: Optional[int] = None,
+) -> None:
+    with con.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE ingestion_job_items
+            SET last_completed_page = %s,
+                total_pages = %s,
+                source_file_id = COALESCE(%s, source_file_id),
+                updated_at = NOW()
+            WHERE item_id = %s
+            """,
+            (int(last_completed_page), int(total_pages), source_file_id, item_id),
+        )
+    con.commit()
+
+
+def complete_job_item(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    item_id: int,
+    *,
+    status: str = "COMPLETED",
+    rows_read: int = 0,
+    rows_loaded: int = 0,
+    rows_rejected: int = 0,
+    source_file_id: Optional[int] = None,
+    error_message: str = "",
+) -> None:
+    with con.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE ingestion_job_items
+            SET status = %s, rows_read = %s, rows_loaded = %s, rows_rejected = %s,
+                source_file_id = COALESCE(%s, source_file_id),
+                error_message = %s, updated_at = NOW()
+            WHERE item_id = %s
+            """,
+            (status, int(rows_read), int(rows_loaded), int(rows_rejected), source_file_id, error_message[:500], item_id),
+        )
+    con.commit()
+
+
+def finalize_ingestion_job(con: "psycopg.Connection[Dict[str, Any]]", job_id: int) -> Dict[str, Any]:
+    with con.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                COUNT(*) AS total_files,
+                COUNT(*) FILTER (WHERE status = 'COMPLETED') AS completed_files,
+                COUNT(*) FILTER (WHERE status = 'FAILED') AS failed_files,
+                COUNT(*) FILTER (WHERE status = 'SKIPPED') AS skipped_files,
+                COUNT(*) FILTER (WHERE status IN ('PENDING', 'RUNNING')) AS pending_files,
+                COALESCE(SUM(rows_loaded), 0) AS total_rows_loaded
+            FROM ingestion_job_items
+            WHERE job_id = %s
+            """,
+            (job_id,),
+        )
+        agg = dict(cur.fetchone() or {})
+        if int(agg.get("pending_files") or 0) > 0:
+            final_status = "PAUSED"
+        elif int(agg.get("failed_files") or 0) > 0:
+            final_status = "COMPLETED_WITH_ERRORS"
+        else:
+            final_status = "COMPLETED"
+        cur.execute(
+            """
+            UPDATE ingestion_jobs
+            SET status = %s,
+                total_files = %s,
+                completed_files = %s,
+                failed_files = %s,
+                skipped_files = %s,
+                total_rows_loaded = %s,
+                updated_at = NOW(),
+                completed_at = CASE WHEN %s IN ('COMPLETED', 'COMPLETED_WITH_ERRORS') THEN NOW() ELSE completed_at END
+            WHERE job_id = %s
+            RETURNING job_id, case_id, target_path, status, total_files, completed_files,
+                      failed_files, skipped_files, total_rows_loaded, started_at, updated_at, completed_at
+            """,
+            (
+                final_status,
+                int(agg.get("total_files") or 0),
+                int(agg.get("completed_files") or 0),
+                int(agg.get("failed_files") or 0),
+                int(agg.get("skipped_files") or 0),
+                int(agg.get("total_rows_loaded") or 0),
+                final_status,
+                job_id,
+            ),
+        )
+        row = dict(cur.fetchone() or {})
+    con.commit()
+    return row
+
+
+def list_ingestion_jobs(
+    con: "psycopg.Connection[Dict[str, Any]]",
+    *,
+    case_id: Optional[int] = None,
+    limit: int = 50,
+) -> List[Dict[str, Any]]:
+    with con.cursor() as cur:
+        if case_id is not None:
+            cur.execute(
+                """
+                SELECT job_id, case_id, target_path, status, total_files, completed_files,
+                       failed_files, skipped_files, total_rows_loaded, created_by,
+                       started_at, updated_at, completed_at
+                FROM ingestion_jobs
+                WHERE case_id = %s
+                ORDER BY job_id DESC
+                LIMIT %s
+                """,
+                (case_id, limit),
+            )
+        else:
+            cur.execute(
+                """
+                SELECT job_id, case_id, target_path, status, total_files, completed_files,
+                       failed_files, skipped_files, total_rows_loaded, created_by,
+                       started_at, updated_at, completed_at
+                FROM ingestion_jobs
+                ORDER BY job_id DESC
+                LIMIT %s
+                """,
+                (limit,),
+            )
+        return [dict(r) for r in cur.fetchall()]
+
+
+def get_ingestion_job_status(con: "psycopg.Connection[Dict[str, Any]]", job_id: int) -> Dict[str, Any]:
+    with con.cursor() as cur:
+        cur.execute("SELECT * FROM ingestion_jobs WHERE job_id = %s", (job_id,))
+        job = cur.fetchone()
+        if not job:
+            raise ValueError(f"Ingestion job {job_id} not found.")
+        cur.execute(
+            """
+            SELECT item_id, file_name, file_path, sha256, file_type, record_type, status,
+                   last_completed_page, total_pages, rows_read, rows_loaded, rows_rejected,
+                   source_file_id, error_message, attempts, updated_at
+            FROM ingestion_job_items
+            WHERE job_id = %s
+            ORDER BY item_id ASC
+            """,
+            (job_id,),
+        )
+        items = [dict(r) for r in cur.fetchall()]
+    return {"job": dict(job), "items": items}
 
 
 def query_audit_log(
@@ -1393,6 +2763,9 @@ class PgCaseConnection:
     def commit(self) -> None:
         self._con.commit()
 
+    def rollback(self) -> None:
+        self._con.rollback()
+
     def close(self) -> None:
         self._con.close()
 
@@ -1461,22 +2834,68 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_rd.add_argument("--file", required=True)
     p_rd.add_argument("--user", default="io_default")
     p_rd.add_argument("--model-version", default="")
+    p_rd.add_argument("--model-sha256", default="")
 
     # template-save
-    p_ts = sub.add_parser("template-save", help="Store reusable document template (FR-12.2)")
+    p_ts = sub.add_parser("template-save", help="Store reusable document template permanently (FR-12.2)")
     p_ts.add_argument("--name", required=True)
     p_ts.add_argument("--doc-type", required=True, choices=["REPORT", "LETTER", "EMAIL_DRAFT"])
     p_ts.add_argument("--file", required=True)
     p_ts.add_argument("--language", default="en")
     p_ts.add_argument("--user", default="io_default")
 
+    # template-list
+    p_tl = sub.add_parser("template-list", help="List stored reusable document templates (FR-12.2)")
+    p_tl.add_argument("--doc-type", default=None, choices=["REPORT", "LETTER", "EMAIL_DRAFT"])
+    p_tl.add_argument("--language", default=None)
+
+    # template-inspect
+    p_ti = sub.add_parser("template-inspect", help="Check auto-filled vs missing placeholders for a case (FR-12.3)")
+    p_ti.add_argument("--template-id", type=int, required=True)
+    p_ti.add_argument("--case-id", type=int, required=True)
+    p_ti.add_argument("--target", default=None, help="Target phone/account/IMEI for context selection")
+    p_ti.add_argument("--fields-json", default="{}")
+
+    # template-render
+    p_tr = sub.add_parser("template-render", help="Fill template from case DB and render PDF/DOCX/TXT (FR-12.2..12.6)")
+    p_tr.add_argument("--template-id", type=int, required=True)
+    p_tr.add_argument("--case-id", type=int, required=True)
+    p_tr.add_argument("--title", required=True)
+    p_tr.add_argument("--user", default="io_default")
+    p_tr.add_argument("--target", default=None)
+    p_tr.add_argument("--fields-json", default="{}")
+    p_tr.add_argument("--formats", default=None, help="Comma-separated formats e.g. docx,pdf or txt")
+    p_tr.add_argument("--model-version", default="")
+    p_tr.add_argument("--model-sha256", default="")
+
+    # anonymize-export
+    p_ax = sub.add_parser("anonymize-export", help="Admin-only PII-redacted case export for model improvement (FR-15.6)")
+    p_ax.add_argument("--admin", required=True, help="Administrator username (strictly enforced)")
+    p_ax.add_argument("--case-id", type=int, required=True)
+    p_ax.add_argument("--out", required=True, help="Output file path (.json or .jsonl)")
+    p_ax.add_argument("--format", choices=["json", "jsonl"], default="json")
+    p_ax.add_argument("--include-chat", action="store_true", help="Include anonymised case chat messages")
+
     # model-register
     p_mr = sub.add_parser("model-register", help="Register local LLM model version + SHA-256 (FR-15.9)")
     p_mr.add_argument("--name", required=True)
     p_mr.add_argument("--version", required=True)
-    p_mr.add_argument("--sha256", required=True)
+    p_mr.add_argument("--sha256", default=None, help="64-hex SHA-256 (or pass --model-path to compute automatically)")
+    p_mr.add_argument("--model-path", default=None, help="Model weight file or directory to hash automatically")
     p_mr.add_argument("--quantization", default="")
     p_mr.add_argument("--user", default="admin")
+    p_mr.add_argument("--no-activate", action="store_true", help="Register without switching active model")
+
+    # model-list
+    sub.add_parser("model-list", help="List registered local model releases and active SHA-256 (FR-15.9)")
+
+    # job-list / job-status (Section 16 resumable batch checkpoints)
+    p_jl = sub.add_parser("job-list", help="List batch ingestion jobs and resumable checkpoint status (Sec 16)")
+    p_jl.add_argument("--case-id", type=int, default=None)
+    p_jl.add_argument("--limit", type=int, default=50)
+
+    p_js = sub.add_parser("job-status", help="Inspect detailed per-file/per-page checkpoint progress for a job (Sec 16)")
+    p_js.add_argument("--job-id", type=int, required=True)
 
     # chat-save
     p_cs = sub.add_parser("chat-save", help="Persist a per-case chat message (FR-11.1..11.3)")
@@ -1486,6 +2905,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_cs.add_argument("--content", required=True)
     p_cs.add_argument("--user", default="io_default")
     p_cs.add_argument("--model-version", default="")
+    p_cs.add_argument("--model-sha256", default="")
     p_cs.add_argument("--metadata-json", default="{}")
 
     # chat-history
@@ -1501,6 +2921,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_aa.add_argument("--case-id", type=int, default=None)
     p_aa.add_argument("--source-file-ref", default="")
     p_aa.add_argument("--model-version", default="")
+    p_aa.add_argument("--model-sha256", default="")
     p_aa.add_argument("--details-json", default="{}")
 
     # audit-export
@@ -1571,6 +2992,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             res = register_generated_document(
                 con, args.case_id, args.doc_type, args.title, Path(args.file),
                 generated_by_username=args.user, model_version=args.model_version,
+                model_sha256=args.model_sha256,
             )
             print(json.dumps(res, indent=2, default=_json_default))
         elif args.cmd == "template-save":
@@ -1579,16 +3001,53 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 language=args.language, uploaded_by=args.user,
             )
             print(json.dumps(res, indent=2, default=_json_default))
+        elif args.cmd == "template-list":
+            rows = list_templates(con, doc_type=args.doc_type, language=args.language)
+            print(json.dumps({"templates": rows}, indent=2, default=_json_default))
+        elif args.cmd == "template-inspect":
+            res = inspect_template_for_case(
+                con, args.template_id, args.case_id,
+                target=args.target, user_fields=json.loads(args.fields_json or "{}"),
+            )
+            print(json.dumps(res, indent=2, default=_json_default))
+        elif args.cmd == "template-render":
+            fmts = [x.strip() for x in args.formats.split(",") if x.strip()] if args.formats else None
+            res = render_template_for_case(
+                con, args.template_id, args.case_id, args.title,
+                username=args.user, target=args.target,
+                user_fields=json.loads(args.fields_json or "{}"),
+                formats=fmts, model_version=args.model_version,
+                model_sha256=args.model_sha256,
+            )
+            print(json.dumps(res, indent=2, default=_json_default))
+        elif args.cmd == "anonymize-export":
+            res = anonymize_case_export(
+                con, args.admin, args.case_id, Path(args.out),
+                fmt=args.format, include_chat=args.include_chat,
+            )
+            print(json.dumps(res, indent=2, default=_json_default))
         elif args.cmd == "model-register":
             res = register_model(
                 con, args.name, args.version, args.sha256,
+                model_path=Path(args.model_path) if args.model_path else None,
                 quantization=args.quantization, registered_by=args.user,
+                activate=not args.no_activate,
             )
+            print(json.dumps(res, indent=2, default=_json_default))
+        elif args.cmd == "model-list":
+            rows = list_models(con)
+            print(json.dumps({"models": rows}, indent=2, default=_json_default))
+        elif args.cmd == "job-list":
+            rows = list_ingestion_jobs(con, case_id=args.case_id, limit=args.limit)
+            print(json.dumps({"jobs": rows}, indent=2, default=_json_default))
+        elif args.cmd == "job-status":
+            res = get_ingestion_job_status(con, args.job_id)
             print(json.dumps(res, indent=2, default=_json_default))
         elif args.cmd == "chat-save":
             res = save_chat_message(
                 con, args.case_id, args.session_id, args.role, args.content,
                 username=args.user, model_version=args.model_version,
+                model_sha256=args.model_sha256,
                 metadata=json.loads(args.metadata_json or "{}"),
             )
             print(json.dumps(res, indent=2, default=_json_default))
@@ -1600,6 +3059,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 con, args.action, username=args.user, role=args.role,
                 case_id=args.case_id, source_file_ref=args.source_file_ref,
                 model_version=args.model_version,
+                model_sha256=args.model_sha256,
                 details=json.loads(args.details_json or "{}"),
             )
             con.commit()

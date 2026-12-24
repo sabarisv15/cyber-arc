@@ -1602,20 +1602,42 @@ def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
     return _CACHED_OCR_LANG
 
 
+def _ocr_pdf_page_with_confidence(
+    path: Path, page_idx: int, ocr_lang: Optional[str] = None
+) -> Tuple[str, Optional[float]]:
+    """OCR one scanned PDF page at 300 DPI via pymupdf + pytesseract, returning (text, mean_confidence_0_100)."""
+    import pymupdf  # type: ignore
+    import pytesseract  # type: ignore
+    from PIL import Image
+
+    doc = pymupdf.open(str(path))
+    try:
+        pix = doc[page_idx].get_pixmap(dpi=300)
+        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        lang = _resolve_ocr_lang(ocr_lang)
+        text = pytesseract.image_to_string(img, lang=lang) or ""
+        conf_val: Optional[float] = None
+        try:
+            data = pytesseract.image_to_data(img, lang=lang, output_type=pytesseract.Output.DICT)
+            confs = [
+                float(c)
+                for c in (data.get("conf") or [])
+                if str(c).strip() not in ("", "-1") and float(c) >= 0.0
+            ]
+            if confs:
+                conf_val = round(sum(confs) / len(confs), 2)
+        except Exception:
+            conf_val = None
+        return text, conf_val
+    finally:
+        doc.close()
+
+
 def _ocr_pdf_page(path: Path, page_idx: int, ocr_lang: Optional[str] = None) -> str:
     """Fallback OCR for a single scanned PDF page using pymupdf (300 DPI per Tesseract docs) + pytesseract."""
     try:
-        import pymupdf  # type: ignore
-        import pytesseract  # type: ignore
-        from PIL import Image
-        doc = pymupdf.open(str(path))
-        try:
-            pix = doc[page_idx].get_pixmap(dpi=300)
-            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            lang = _resolve_ocr_lang(ocr_lang)
-            return pytesseract.image_to_string(img, lang=lang) or ""
-        finally:
-            doc.close()
+        text, _ = _ocr_pdf_page_with_confidence(path, page_idx, ocr_lang=ocr_lang)
+        return text
     except Exception:
         return ""
 
@@ -2875,7 +2897,7 @@ def _ingest_bank_pdf(
 
 
 def _ingest_single_item(
-    con: sqlite3.Connection,
+    con: Any,
     item: Dict[str, Any],
     fpath: Path,
     overrides: Dict[str, str],
@@ -2883,7 +2905,11 @@ def _ingest_single_item(
     password: Optional[str],
     totals: Dict[str, int],
     summary_files: List[Dict[str, Any]],
-) -> None:
+    *,
+    resume_from_page: int = 0,
+    existing_file_id: Optional[int] = None,
+    page_checkpoint_cb: Optional[Any] = None,
+) -> Dict[str, Any]:
     fname = item["file_name"]
     now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
     ftype = item["file_type"]
@@ -2894,21 +2920,26 @@ def _ingest_single_item(
         rtype == "OTHER" and ftype not in {"NATIVE_PDF", "SCANNED_PDF", "DOCX", "PPTX", "DOC", "PPT", "TEXT"}
     ):
         status_out = "password_required" if item["status"] == "password_required" else "skipped"
-        con.execute(
+        cur = con.execute(
             """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,warnings_json,ingested_at)
                VALUES (?,?,?,?,?,?,?,?,?)""",
             (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, status_out, json.dumps([item.get("note") or "Unsupported or unclassified file"]), now_iso),
         )
         totals["files_skipped"] += 1
-        summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": status_out, "reason": item.get("note") or "Unsupported or unclassified"})
-        return
+        entry = {"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": status_out, "reason": item.get("note") or "Unsupported or unclassified", "file_id": cur.lastrowid}
+        summary_files.append(entry)
+        return entry
 
-    cur = con.execute(
-        """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
-           VALUES (?,?,?,?,?,?,?,?)""",
-        (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, "processing", now_iso),
-    )
-    file_id = cur.lastrowid
+    if existing_file_id is not None:
+        file_id = existing_file_id
+        con.execute("UPDATE source_files SET status='processing' WHERE file_id=?", (file_id,))
+    else:
+        cur = con.execute(
+            """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, "processing", now_iso),
+        )
+        file_id = cur.lastrowid
     forced = overrides.get(fname) or overrides.get(fpath.name)
 
     try:
@@ -2992,19 +3023,67 @@ def _ingest_single_item(
                 if not allow_ocr:
                     warns.append("Scanned PDF requires explicit IO OCR confirmation (FR-6.2); skipped")
                 else:
-                    # Try extract_pdf.py if present, else page-by-page OCR into evidence_documents
+                    # Page-by-page fault-isolated & resumable OCR (Section 16 Reliability + FR-6)
                     import pymupdf  # type: ignore
                     doc = pymupdf.open(str(fpath))
                     n_pages = len(doc)
                     doc.close()
-                    ocr_pages = [_ocr_pdf_page(fpath, i) for i in range(n_pages)]
-                    joined = "\n\n".join(p for p in ocr_pages if p.strip())
+                    start_idx = max(0, min(int(resume_from_page or 0), n_pages))
+                    ocr_lang_used = _resolve_ocr_lang(None)
+                    page_texts: List[str] = []
+                    is_pg_con = getattr(con, "backend", "") == "postgresql"
+                    for page_idx in range(start_idx, n_pages):
+                        pno = page_idx + 1
+                        try:
+                            p_txt, p_conf = _ocr_pdf_page_with_confidence(fpath, page_idx, ocr_lang=ocr_lang_used)
+                            if is_pg_con:
+                                needs_rev = bool(p_conf is not None and p_conf < 70.0)
+                                with con._con.cursor() as pg_cur:
+                                    pg_cur.execute(
+                                        """
+                                        INSERT INTO public.ocr_pages
+                                            (case_id, file_id, source_file, page_number, ocr_engine,
+                                             languages, confidence_score, needs_review, extracted_text)
+                                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                        ON CONFLICT (file_id, page_number)
+                                        DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
+                                                      needs_review = EXCLUDED.needs_review,
+                                                      extracted_text = EXCLUDED.extracted_text
+                                        """,
+                                        (con.case_id, file_id, fname, pno, "tesseract", ocr_lang_used, p_conf, needs_rev, p_txt),
+                                    )
+                                con.commit()
+                            if p_txt.strip():
+                                page_texts.append(p_txt)
+                            r_read += 1
+                            r_load += 1
+                        except Exception as page_exc:
+                            # Section 16: failure of a single OCR page must NEVER halt the batch
+                            r_read += 1
+                            r_rej += 1
+                            warns.append(f"OCR page {pno} failed: {page_exc}")
+                            con.execute(
+                                "INSERT INTO rejected_rows (file_id,source_file,sheet_name,source_row,reason,raw_preview) VALUES (?,?,?,?,?,?)",
+                                (file_id, fname, "OCR", pno, f"OCR page error: {page_exc}", ""),
+                            )
+                            if is_pg_con:
+                                con.commit()
+                        if page_checkpoint_cb is not None:
+                            page_checkpoint_cb(pno, n_pages, file_id)
+                    if is_pg_con and start_idx > 0:
+                        # Reassemble all previously checkpointed + newly OCR'd pages into evidence_documents
+                        with con._con.cursor() as pg_cur:
+                            pg_cur.execute(
+                                "SELECT extracted_text FROM public.ocr_pages WHERE file_id = %s ORDER BY page_number ASC",
+                                (file_id,),
+                            )
+                            page_texts = [str(r["extracted_text"] or "") for r in pg_cur.fetchall() if str(r["extracted_text"] or "").strip()]
+                    joined = "\n\n".join(p for p in page_texts if p.strip())
                     if joined.strip():
                         con.execute(
                             "INSERT INTO evidence_documents (file_id,source_file,doc_type,section_or_page,text_content,tables_count) VALUES (?,?,?,?,?,?)",
                             (file_id, fname, "SCANNED_PDF_OCR", f"{n_pages} pages", joined[:200000], 0),
                         )
-                        r_read, r_load = n_pages, n_pages
         elif ftype == "IMAGE":
             r_read, r_load, r_rej, warns = _ingest_image_file(con, file_id, fname, fpath, allow_ocr=allow_ocr)
         elif ftype in {"DOCX", "PPTX", "DOC", "PPT"}:
@@ -3035,6 +3114,7 @@ def _ingest_single_item(
             for r in con.execute("SELECT source_row, reason FROM rejected_rows WHERE file_id=? LIMIT 5", (file_id,)).fetchall()
         ]
         file_summary_entry: Dict[str, Any] = {
+            "file_id": file_id,
             "file_name": fname,
             "sha256": item["sha256"],
             "file_type": ftype,
@@ -3050,20 +3130,29 @@ def _ingest_single_item(
         if pdf_extract_info:
             file_summary_entry["pdf_extract"] = pdf_extract_info
         summary_files.append(file_summary_entry)
+        return file_summary_entry
     except PasswordProtectedError as pe:
         con.execute(
             "UPDATE source_files SET status='password_required', warnings_json=? WHERE file_id=?",
             (json.dumps([str(pe)]), file_id),
         )
         totals["files_skipped"] += 1
-        summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "password_required", "reason": str(pe)})
+        entry = {"file_id": file_id, "file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "password_required", "reason": str(pe)}
+        summary_files.append(entry)
+        return entry
     except Exception as e:
-        con.execute(
-            "UPDATE source_files SET status='error', warnings_json=? WHERE file_id=?",
-            (json.dumps([f"Parser error: {e}"]), file_id),
-        )
+        try:
+            con.execute(
+                "UPDATE source_files SET status='error', warnings_json=? WHERE file_id=?",
+                (json.dumps([f"Parser error: {e}"]), file_id),
+            )
+        except Exception:
+            if hasattr(con, "rollback"):
+                con.rollback()
         totals["files_skipped"] += 1
-        summary_files.append({"file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "error", "reason": str(e)})
+        entry = {"file_id": file_id, "file_name": fname, "sha256": item["sha256"], "record_type": rtype, "status": "error", "reason": str(e)}
+        summary_files.append(entry)
+        return entry
 
 
 def _load_cyber_db_module():
@@ -3096,13 +3185,16 @@ def ingest_records(
     pg_dsn: Optional[str] = None,
     crime_number: Optional[str] = None,
     username: Optional[str] = None,
+    resume_job_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     overrides = overrides or {}
     sel_set = set(selected_files) if selected_files else None
+    actor_user = username or os.environ.get("CYBERARC_USER", "io_default")
 
     use_pg = pg_dsn is not None or case_id is not None or db_path is None
     resolved_case_id: Optional[int] = case_id
+    cdb = None
 
     if use_pg:
         cdb = _load_cyber_db_module()
@@ -3116,7 +3208,7 @@ def ingest_records(
                         raw_con,
                         crime_number=crime_number or f"CASE-{target.name}",
                         evidence_folder=str(target if target.is_dir() else target.parent),
-                        username=username or os.environ.get("CYBERARC_USER", "io_default"),
+                        username=actor_user,
                     )
         con: Any = cdb.open_case_pg(resolved_case_id, pg_dsn, readonly_views=False)
     else:
@@ -3128,36 +3220,180 @@ def ingest_records(
 
     summary_files: List[Dict[str, Any]] = []
     totals = {"files_processed": 0, "files_skipped": 0, "rows_read": 0, "rows_loaded": 0, "rows_rejected": 0}
+    job_id: Optional[int] = None
+    job_summary: Optional[Dict[str, Any]] = None
 
     files = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file() and not p.name.startswith("."))
 
-    for p in files:
-        if p.suffix.lower() in ARCHIVE_EXTS:
-            try:
-                with tempfile.TemporaryDirectory(prefix="zip_ingest_") as ztmp:
-                    inner_files, _ = _safe_extract_zip(p, Path(ztmp))
-                    for disp, inner_p in inner_files:
-                        if sel_set is not None and disp not in sel_set and p.name not in sel_set and inner_p.name not in sel_set:
-                            continue
-                        item = _scan_single_file(inner_p, disp, overrides, password=password)
-                        _ingest_single_item(con, item, inner_p, overrides, allow_ocr, password, totals, summary_files)
-            except Exception as e:
-                totals["files_skipped"] += 1
-                summary_files.append({"file_name": p.name, "sha256": sha256_file(p), "record_type": "OTHER", "status": "error", "reason": f"ZIP error: {e}"})
-        else:
-            if sel_set is not None and p.name not in sel_set and str(p) not in sel_set:
-                continue
-            item = _scan_single_file(p, p.name, overrides, password=password)
-            _ingest_single_item(con, item, p, overrides, allow_ocr, password, totals, summary_files)
+    if use_pg and cdb is not None and resolved_case_id is not None:
+        # Section 16 Reliability: build persistent job manifest & checkpoint every file/page independently
+        candidate_manifest: List[Dict[str, Any]] = []
+        zip_temps: List[Any] = []
+        try:
+            for p in files:
+                if p.suffix.lower() in ARCHIVE_EXTS:
+                    try:
+                        ztmp = tempfile.TemporaryDirectory(prefix="zip_ingest_")
+                        zip_temps.append(ztmp)
+                        inner_files, _ = _safe_extract_zip(p, Path(ztmp.name))
+                        for disp, inner_p in inner_files:
+                            if sel_set is not None and disp not in sel_set and p.name not in sel_set and inner_p.name not in sel_set:
+                                continue
+                            it = _scan_single_file(inner_p, disp, overrides, password=password)
+                            candidate_manifest.append({
+                                "file_name": disp,
+                                "file_path": f"{p.resolve()}::{inner_p.name}",
+                                "actual_path": inner_p,
+                                "scan_item": it,
+                                "sha256": it["sha256"],
+                                "file_type": it.get("file_type", ""),
+                                "record_type": it.get("record_type", ""),
+                            })
+                    except Exception as ze:
+                        totals["files_skipped"] += 1
+                        summary_files.append({"file_name": p.name, "sha256": sha256_file(p), "record_type": "OTHER", "status": "error", "reason": f"ZIP error: {ze}"})
+                else:
+                    if sel_set is not None and p.name not in sel_set and str(p) not in sel_set:
+                        continue
+                    it = _scan_single_file(p, p.name, overrides, password=password)
+                    candidate_manifest.append({
+                        "file_name": p.name,
+                        "file_path": str(p.resolve()),
+                        "actual_path": p,
+                        "scan_item": it,
+                        "sha256": it["sha256"],
+                        "file_type": it.get("file_type", ""),
+                        "record_type": it.get("record_type", ""),
+                    })
+
+            job_info = cdb.create_or_resume_ingestion_job(
+                con._con,
+                resolved_case_id,
+                str(target.resolve()),
+                candidate_manifest,
+                resume_job_id=resume_job_id,
+                username=actor_user,
+                options={"allow_ocr": allow_ocr, "overrides": overrides},
+            )
+            job_id = int(job_info["job_id"])
+            item_lookup: Dict[Tuple[str, str], Dict[str, Any]] = {
+                (r["file_path"], r["file_name"]): r for r in job_info["items"]
+            }
+
+            for cand in candidate_manifest:
+                jitem = item_lookup.get((cand["file_path"], cand["file_name"]))
+                if jitem and jitem["status"] in ("COMPLETED", "SKIPPED"):
+                    # Already completed in an earlier run; skip cleanly on resume without duplicates
+                    summary_files.append({
+                        "file_name": cand["file_name"],
+                        "sha256": cand["sha256"],
+                        "record_type": cand["record_type"],
+                        "status": "resumed_already_completed",
+                        "source_file_id": jitem.get("source_file_id"),
+                    })
+                    continue
+
+                item_id = int(jitem["item_id"]) if jitem else None
+                resume_page = int(jitem.get("last_completed_page") or 0) if jitem else 0
+                existing_fid = int(jitem["source_file_id"]) if (jitem and jitem.get("source_file_id")) else None
+                if item_id is not None:
+                    cdb.mark_job_item_running(con._con, item_id)
+
+                def _on_page_done(pno: int, n_pages: int, fid: int, _iid: Optional[int] = item_id) -> None:
+                    if _iid is not None:
+                        cdb.update_job_item_page(con._con, _iid, pno, n_pages, source_file_id=fid)
+
+                try:
+                    entry = _ingest_single_item(
+                        con,
+                        cand["scan_item"],
+                        cand["actual_path"],
+                        overrides,
+                        allow_ocr,
+                        password,
+                        totals,
+                        summary_files,
+                        resume_from_page=resume_page,
+                        existing_file_id=existing_fid,
+                        page_checkpoint_cb=_on_page_done,
+                    )
+                    con.commit()
+                    if item_id is not None:
+                        st = str(entry.get("status") or "")
+                        reason_txt = str(entry.get("reason") or "")
+                        if st in ("ingested", "warning_empty"):
+                            item_st = "COMPLETED"
+                        elif st == "password_required" or (st == "skipped" and not reason_txt.lower().startswith("unreadable")):
+                            item_st = "SKIPPED"
+                        else:
+                            item_st = "FAILED"
+                        cdb.complete_job_item(
+                            con._con,
+                            item_id,
+                            status=item_st,
+                            rows_read=int(entry.get("rows_read") or 0),
+                            rows_loaded=int(entry.get("rows_loaded") or 0),
+                            rows_rejected=int(entry.get("rows_rejected") or 0),
+                            source_file_id=entry.get("file_id"),
+                            error_message=str(entry.get("reason") or ""),
+                        )
+                except Exception as file_exc:
+                    # Section 16: isolate failure of a single file so the rest of the batch continues
+                    con.rollback()
+                    totals["files_skipped"] += 1
+                    summary_files.append({
+                        "file_name": cand["file_name"],
+                        "sha256": cand["sha256"],
+                        "record_type": cand["record_type"],
+                        "status": "error",
+                        "reason": str(file_exc),
+                    })
+                    if item_id is not None:
+                        cdb.complete_job_item(
+                            con._con,
+                            item_id,
+                            status="FAILED",
+                            error_message=str(file_exc),
+                        )
+
+            job_summary = cdb.finalize_ingestion_job(con._con, job_id)
+        finally:
+            for ztmp in zip_temps:
+                try:
+                    ztmp.cleanup()
+                except Exception:
+                    pass
+    else:
+        for p in files:
+            if p.suffix.lower() in ARCHIVE_EXTS:
+                try:
+                    with tempfile.TemporaryDirectory(prefix="zip_ingest_") as ztmp:
+                        inner_files, _ = _safe_extract_zip(p, Path(ztmp))
+                        for disp, inner_p in inner_files:
+                            if sel_set is not None and disp not in sel_set and p.name not in sel_set and inner_p.name not in sel_set:
+                                continue
+                            item = _scan_single_file(inner_p, disp, overrides, password=password)
+                            _ingest_single_item(con, item, inner_p, overrides, allow_ocr, password, totals, summary_files)
+                except Exception as e:
+                    totals["files_skipped"] += 1
+                    summary_files.append({"file_name": p.name, "sha256": sha256_file(p), "record_type": "OTHER", "status": "error", "reason": f"ZIP error: {e}"})
+            else:
+                if sel_set is not None and p.name not in sel_set and str(p) not in sel_set:
+                    continue
+                item = _scan_single_file(p, p.name, overrides, password=password)
+                _ingest_single_item(con, item, p, overrides, allow_ocr, password, totals, summary_files)
 
     if not use_pg:
         con.executescript(INDEX_SQL)
     else:
         con.append_audit(
             "parse",
-            username=username or os.environ.get("CYBERARC_USER", "io_default"),
+            username=actor_user,
             source_file_ref=str(target.resolve()),
             details={
+                "job_id": job_id,
+                "resumed_job_id": resume_job_id,
+                "job_status": job_summary.get("status") if job_summary else None,
                 "files_processed": totals["files_processed"],
                 "files_skipped": totals["files_skipped"],
                 "rows_read": totals["rows_read"],
@@ -3178,6 +3414,9 @@ def ingest_records(
     }
     if use_pg:
         out["case_id"] = resolved_case_id
+        out["job_id"] = job_id
+        if job_summary:
+            out["job_status"] = job_summary.get("status")
     else:
         assert db_path is not None
         out["db_path"] = str(db_path.resolve())
@@ -3220,6 +3459,7 @@ def main() -> None:
     p_ing.add_argument("--ocr", action="store_true", help="Explicitly enable OCR for scanned PDFs and images")
     p_ing.add_argument("--ocr-lang", default="auto", help="Tesseract OCR language(s), e.g. tam+eng, eng, or auto (default: auto)")
     p_ing.add_argument("--password", default=None, help="Optional password for encrypted Excel files")
+    p_ing.add_argument("--resume-job", type=int, default=None, help="Resume an interrupted/partial PostgreSQL ingestion job ID (Sec 16)")
 
     args = ap.parse_args()
     target = Path(args.target)
@@ -3272,6 +3512,7 @@ def main() -> None:
             pg_dsn=pg_dsn_val if use_pg else None,
             crime_number=args.crime_number,
             username=args.user,
+            resume_job_id=args.resume_job,
         )
         print(json.dumps(res, indent=2))
 
