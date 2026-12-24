@@ -13,7 +13,6 @@ pub enum Page {
     Providers,
     Models,
     Roles,
-    Secrets,
     Extensions,
     Projects,
     Worktrees,
@@ -39,7 +38,6 @@ impl Page {
             Page::Providers => "providers",
             Page::Models => "models",
             Page::Roles => "roles",
-            Page::Secrets => "secrets",
             Page::Extensions => "extensions",
             Page::Projects => "projects",
             Page::Worktrees => "workspaces",
@@ -62,7 +60,6 @@ impl Page {
             "providers" => Page::Providers,
             "models" => Page::Models,
             "roles" => Page::Roles,
-            "secrets" => Page::Secrets,
             "extensions" | "plugins" => Page::Extensions,
             "projects" => Page::Projects,
             "workspaces" | "worktrees" => Page::Worktrees,
@@ -85,7 +82,6 @@ impl Page {
             Page::Providers => t!("settings.providers.title"),
             Page::Models => t!("settings.models.title"),
             Page::Roles => t!("settings.roles.title"),
-            Page::Secrets => t!("settings.tab.secrets"),
             Page::Extensions => t!("settings.tab.extensions"),
             Page::Projects => t!("settings.tab.projects"),
             Page::Worktrees => t!("settings.tab.workspaces"),
@@ -114,7 +110,7 @@ impl Page {
     pub fn per_server(&self) -> bool {
         matches!(
             self,
-            Page::Providers | Page::Models | Page::Roles | Page::Secrets | Page::Extensions | Page::Projects | Page::Worktrees | Page::Project(..)
+            Page::Providers | Page::Models | Page::Roles | Page::Extensions | Page::Projects | Page::Worktrees | Page::Project(..)
         )
     }
 
@@ -124,7 +120,6 @@ impl Page {
             Page::Providers => &rune::Icon { name:"arc-Providers", view:24.0, body:r#"<path d="M3 12a5 5 0 0 1 5-5h3M13 17h3a5 5 0 0 0 5-5M8 12h8M16 3v5M13.5 5.5h5M5 16v5M2.5 18.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"# },
             Page::Models => &rune::Icon { name:"arc-Models", view:24.0, body:r#"<path d="M12 2 22 7 12 12 2 7Z M2 12l10 5 10-5M2 17l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"# },
             Page::Roles => &ic::OUTLINE_BRAIN,
-            Page::Secrets => &ic::LOCK,
             Page::Extensions | Page::Plugin(_) => &rune::Icon { name:"arc-Extensions", view:24.0, body:r#"<path d="M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM17.5 3v7M14 6.5h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"# },
             Page::Projects => &rune::Icon { name:"arc-Projects", view:24.0, body:r#"<path d="M2 8V6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"# },
             Page::Worktrees => &rune::Icon { name:"arc-Worktrees", view:24.0, body:r#"<path d="M6 3v12M6 15q0-4 6-4t6-4M15 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"# },

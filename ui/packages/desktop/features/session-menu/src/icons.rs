@@ -31,6 +31,16 @@ pub fn session_item(id: &'static str, title: impl Into<String>) -> Item {
 }
 
 pub fn session_submenu(menu: Menu, id: String, title: String, child: Menu) -> Menu {
-    let icon = if id == "copy-menu" { "copy-menu" } else { "group" };
-    menu.submenu_icon(id, title, glyph(icon).unwrap(), child)
+    session_submenu_enabled(menu, id, title, true, child)
+}
+
+pub fn session_submenu_enabled(menu: Menu, id: String, title: String, enabled: bool, child: Menu) -> Menu {
+    let icon = if id == "copy-menu" {
+        "copy-menu"
+    } else if id.starts_with("export") {
+        "export"
+    } else {
+        "group"
+    };
+    menu.submenu_icon_enabled(id, title, glyph(icon).unwrap(), enabled, child)
 }

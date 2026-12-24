@@ -67,8 +67,8 @@ fi
 OC_BIN="$(command -v opencode || true)"
 if [[ -n "$OC_BIN" ]]; then
   OC_VER="$("$OC_BIN" --version 2>/dev/null || echo 'unknown')"
-  EXPECTED_VER="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../windows/upstream-version.txt" 2>/dev/null | sed 's/^v//' || echo '2.6.6')"
-  [[ -n "$EXPECTED_VER" ]] || EXPECTED_VER="2.6.6"
+  EXPECTED_VER="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../windows/upstream-version.txt" 2>/dev/null | sed 's/^v//' || echo '2.6.7')"
+  [[ -n "$EXPECTED_VER" ]] || EXPECTED_VER="2.6.7"
   if [[ "$OC_VER" == *"$EXPECTED_VER"* ]]; then
     ok "OpenCode runtime v${EXPECTED_VER} verified ($OC_BIN)"
   else

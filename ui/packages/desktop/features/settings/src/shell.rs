@@ -72,9 +72,6 @@ pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta])
     if is_builtin_page_visible(s, &Page::Roles) {
         server.push(Page::Roles);
     }
-    if is_builtin_page_visible(s, &Page::Secrets) {
-        server.push(Page::Secrets);
-    }
     server.extend([Page::Extensions, Page::Projects, Page::Worktrees, Page::Servers]);
     let mut plugins = Vec::new();
     let mut last = Vec::new();
@@ -107,7 +104,6 @@ fn is_builtin_page_visible(s: &dyn SettingsHost, page: &Page) -> bool {
         | Page::Experimental
         | Page::About => true,
         Page::Roles => s.settings().model_roles(),
-        Page::Secrets => s.env_secrets_flag(&s.settings_pages().server.key) == Some(true),
         Page::Plugin(..) | Page::Project(..) => false,
     }
 }
@@ -145,14 +141,54 @@ fn glyph_with(s: &dyn SettingsHost, page: &Page, frame: &FrameData) -> rune::Ico
     }
 }
 
+trait ShellViewOps {
+    fn content_region(&self, p: &Pal, page: &Page, frame: &FrameData) -> El;
+    fn narrow_bar(&self, p: &Pal, inset: f32, frame: &FrameData) -> El;
+    fn search_field(&self, p: &Pal, narrow: bool) -> El;
+    fn search_results(&self, p: &Pal, snap: &search::Snapshot<'_>) -> El;
+    fn nav(&self, p: &Pal, width: f32, height: f32, frame: &FrameData) -> El;
+    fn wire_key_preview(&self, root: El) -> El;
+}
+
+impl<H: SettingsHost + PopupHost + 'static> ShellViewOps for H {
+    fn content_region(&self, p: &Pal, page: &Page, frame: &FrameData) -> El {
+        content_region(self, p, page, frame)
+    }
+
+    fn narrow_bar(&self, p: &Pal, inset: f32, frame: &FrameData) -> El {
+        narrow_bar(self, p, inset, frame)
+    }
+
+    fn search_field(&self, p: &Pal, narrow: bool) -> El {
+        search::field(self, p, narrow)
+    }
+
+    fn search_results(&self, p: &Pal, snap: &search::Snapshot<'_>) -> El {
+        search::results_with(self, p, snap)
+    }
+
+    fn nav(&self, p: &Pal, width: f32, height: f32, frame: &FrameData) -> El {
+        nav(self, p, width, height, frame)
+    }
+
+    fn wire_key_preview(&self, root: El) -> El {
+        root.on_key_preview(|s: &mut H, ev, tx| pages::shortcuts::preview_key(s, ev, tx))
+    }
+}
+
 /// The screen at `width` points: the rail and the page, or the narrow layout.
-pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, (width, height): (f32, f32)) -> El {
+pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, size: (f32, f32)) -> El {
+    view_inner(s, s, p, size)
+}
+
+#[inline(never)]
+fn view_inner(s: &dyn SettingsHost, ops: &dyn ShellViewOps, p: &Pal, (width, height): (f32, f32)) -> El {
     // `.settings-panel` (`padding-inline: 4px`) is the rows' container.
     let narrow = width > 0.0 && width < 800.0;
     crate::note_panel_width(if narrow { width - 8.0 } else { 0.0 }, s.narrow_sm());
     let frame = FrameData::default();
     let resolved = pages::resolved_page(s);
-    let content = content_region(s, p, &resolved, &frame);
+    let content = ops.content_region(p, &resolved, &frame);
     // The whole screen scrolls with no bar, as Desktop hides it.
     let screen = |inner: El| {
         opencode_ui::scroller::scroller("settings").hidden(
@@ -170,25 +206,20 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, (width, heigh
             inner,
         )
     };
+    let page_root = || ops.wire_key_preview(col().key("settings-page").w_full().grow(1.0).shrink().min_h(0.0));
 
     if narrow {
         // `--settings-mobile-inner-inset`: 8 in a narrow window, else 16 (`settings.css:33`).
         let inset = if s.narrow() { 8.0 } else { 16.0 };
-        let bar = narrow_bar(s, p, inset, &frame);
-        let field = col().key("settings-search-list").w_full().child(search::field(s, p, true));
+        let bar = ops.narrow_bar(p, inset, &frame);
+        let field = col().key("settings-search-list").w_full().child(ops.search_field(p, true));
         let field = if search::active(s) && !s.settings_pages().find.collapsed_narrow {
             let snap = frame.search_snapshot();
-            field.child(search::results_with(s, p, &snap).max_h((height - 96.0).max(120.0)))
+            field.child(ops.search_results(p, &snap).max_h((height - 96.0).max(120.0)))
         } else {
             field
         };
-        return col()
-            .key("settings-page")
-            .w_full()
-            .grow(1.0)
-            .shrink()
-            .min_h(0.0)
-            .on_key_preview(|s: &mut H, ev, tx| pages::shortcuts::preview_key(s, ev, tx))
+        return page_root()
             .child(bar)
             .child(col().key("settings-sidebar").w_full().px(inset).py(8.0).child(field))
             // The page sits at the wide layout's path (`#0/#0/settings-content`), so a control keeps
@@ -215,7 +246,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, (width, heigh
         .pr(pad_end)
         .h(height.max(1.0))
         .child(rune::region_with("settings-nav", nav_inputs, || {
-            nav(s, p, nav_w, height, &frame)
+            ops.nav(p, nav_w, height, &frame)
         }));
     let mut page = col()
         .key("settings-content")
@@ -235,13 +266,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, (width, heigh
         }
     }
     let page = page.child(content).transition(rune::Transition::offset(0.0, 9.0).combined(rune::Transition::opacity())).transition_motion(rune::Curve::tween(0.32, rune::Easing::ENTER), rune::Anim::INSTANT).enter_in_instant();
-    col()
-        .key("settings-page")
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .on_key_preview(|s: &mut H, ev, tx| pages::shortcuts::preview_key(s, ev, tx))
+    page_root()
         // `padding-inline: max(24px, calc((100% - 1056px) / 2 + 24px))`.
         .child(row().w_full().grow(1.0).shrink().min_h(0.0)
             .child(rail).child(el().w(1.0).h_full().fill(p.border_muted))
@@ -354,7 +379,6 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32, fra
         s.is_settings_window(),
         &pages.page,
         s.settings().model_roles(),
-        s.env_secrets_flag(&pages.server.key),
         frame.multiple_servers(s),
     )
         .hash(&mut h);
@@ -403,7 +427,7 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
         let dir = dir.clone();
         let tabs = pages::project::Tab::ALL
             .iter()
-            .fold(col().key("settings-nav-group-0").role("tablist").focus_group().w_full().gap(4.0), |c, tab| {
+            .fold(col().key("settings-nav-group-0").role("tablist").label_static(t!("command.category.settings")).focus_group().w_full().gap(4.0), |c, tab| {
                 c.child(nav_item(s, p, &Page::Project(dir.clone(), *tab), frame))
             });
         return col()
@@ -428,7 +452,7 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
     let content_h: f32 = groups.iter().map(|g| g.len() as f32 * 28.0 + g.len().saturating_sub(1) as f32 * 4.0).sum::<f32>()
         + groups.len().saturating_sub(1) as f32 * 16.0;
     let gutter = if content_h > room + 0.5 { 8.0 } else { 0.0 };
-    let mut list = col().key("settings-nav-list").role("tablist").focus_group().w_full().pr(gutter).gap(16.0);
+    let mut list = col().key("settings-nav-list").role("tablist").label_static(t!("command.category.settings")).focus_group().w_full().pr(gutter).gap(16.0);
     for (g, group) in groups.into_iter().enumerate() {
         let title = if group.contains(&Page::General) {
             t!("plugin.browser.viewport.device.desktop")

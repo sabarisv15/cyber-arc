@@ -532,6 +532,8 @@ impl Menu {
     /// [`Menu::submenu`] led by `glyph`, as the location card's branch and folder rows are.
     #[inline] pub fn submenu_icon(self, id: impl Into<String>, title: impl Into<String>, glyph: &'static Icon, menu: Menu) -> Menu { self.push_sub(id.into(), title.into(), menu, Some(Glyph::Ink(glyph.into())), true, None) }
 
+    #[inline] pub fn submenu_icon_enabled(self, id: impl Into<String>, title: impl Into<String>, glyph: &'static Icon, enabled: bool, menu: Menu) -> Menu { self.push_sub(id.into(), title.into(), menu, Some(Glyph::Ink(glyph.into())), enabled, None) }
+
     /// [`Menu::submenu_icon`] for a filesystem path that truncates parent folders while keeping
     /// the final separator + segment whole (`session-identity-header.tsx:404-407`).
     #[inline] pub fn submenu_path(self, id: impl Into<String>, path: impl Into<String>, glyph: &'static Icon, menu: Menu) -> Menu { let title = path.into(); self.push_sub_path(id.into(), title, glyph, menu) }

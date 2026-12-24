@@ -127,10 +127,8 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         false
     } else if let Some(model_id) = model.filter(|m| !m.is_empty()) {
         let prov = provider.unwrap_or("");
-        with_colon_key(prov, model_id, |key| {
-            let listed = catalog.models.find_key(key).is_some_and(|m| m.provider() == prov && m.id() == model_id);
-            !listed || catalog.paid.contains(key)
-        })
+        catalog.models.find_first_ref(prov, model_id).is_none()
+            || with_colon_key(prov, model_id, |key| catalog.paid.contains(key))
     } else {
         true
     };
@@ -158,7 +156,6 @@ pub(super) fn context_button(
     let (usage, popover_open) = (snap.usage?, snap.open);
     let lang = opencode_i18n::locale().id();
     let open = popover_open;
-    let region_key = scoped(scope, "session-header-context");
     let inputs = (
         (p.theme, p.generation, p.dark, p.forced),
         lang,
@@ -171,17 +168,68 @@ pub(super) fn context_button(
         crate::plugin_host::scope_epoch(crate::plugin_host::SurfaceScope::Header),
         rune::Tracked::untracked(&s.plugins).half("context").map(|h| h.epoch.get()),
     );
-    Some(rune::region_with(region_key, inputs, || {
-        let percent = match usage.reading {
-            MeterReading::Measured { percent, .. } => percent.unwrap_or(0),
-            MeterReading::Zero | MeterReading::Unmeasured => 0,
-        };
-        let circle = compact_progress_circle(p, percent);
-        let btn_key = scoped(scope, "context-usage");
+    let build = |region_key: &str| -> El {
+        rune::region_with(region_key, inputs, || {
+            let percent = match usage.reading {
+                MeterReading::Measured { percent, .. } => percent.unwrap_or(0),
+                MeterReading::Zero | MeterReading::Unmeasured => 0,
+            };
+            let circle = compact_progress_circle(p, percent);
+            let btn_key = scoped(scope, "context-usage");
+            let label = if compact {
+                plugin_message(s, "context", lang, "usage.view", "View context usage")
+            } else {
+                plugin_message(s, "context", lang, "usage.toggle", "Toggle session context")
+            };
+            let tokens_text = usage.reading.total().map(|total| {
+                format_number(total as f64, &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() })
+            });
+            let cost_text = (usage.show_cost || !compact).then(|| {
+                format_number(usage.cost, &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() })
+            });
+            let mut spoken = label.as_ref().to_owned();
+            if let Some(tok) = tokens_text.as_deref() {
+                spoken.push_str(", ");
+                spoken.push_str(tok);
+                if let MeterReading::Measured { percent: Some(pct), .. } = usage.reading {
+                    spoken.push_str(&format!(", {pct}%"));
+                }
+            }
+            if usage.show_cost && let Some(cost) = cost_text.as_deref() {
+                spoken.push_str(", ");
+                spoken.push_str(cost);
+            }
 
-        if compact {
-            let label = plugin_message(s, "context", lang, "usage.view", "View context usage");
-            let anchor_key = btn_key.clone();
+            if compact {
+                let anchor_key = btn_key.clone();
+                let mut btn = row()
+                    .key(btn_key)
+                    .role("button")
+                    .expanded(open)
+                    .h(28.0)
+                    .px(6.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .hover(p.hover)
+                    .press(p.pressed)
+                    .label(spoken)
+                    .help(label.as_ref())
+                    .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, tx))
+                    .child(circle);
+                if open {
+                    btn = btn.fill(p.pressed);
+                }
+                let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
+                return if scope.is_empty() { row().center_y().child(inner) } else { inner };
+            }
+
+            let anchor = btn_key.clone();
+            let cost_text = cost_text.unwrap_or_default();
+            // Count sits in a `button-v2`, which sets figures at one width (`button.css:21`).
+            let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
+            // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
+            let faint_digit = if !p.dark { p.muted } else { p.faint };
             let mut btn = row()
                 .key(btn_key)
                 .role("button")
@@ -193,84 +241,51 @@ pub(super) fn context_button(
                 .radius(6.0)
                 .hover(p.hover)
                 .press(p.pressed)
-                .label(label.as_ref())
+                .label(spoken)
                 .help(label.as_ref())
-                .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, tx))
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    if tx.mods().shift {
+                        toggle_context_panel(app, tx);
+                    } else {
+                        toggle_context_popover(app, &anchor, tx);
+                    }
+                })
                 .child(circle);
-            if open {
-                btn = btn.fill(p.pressed);
-            }
-            let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
-            return if scope.is_empty() { row().center_y().child(inner) } else { inner };
-        }
 
-        let label = plugin_message(s, "context", lang, "usage.view", "View context usage");
-        let anchor = btn_key.clone();
-        let cost_text = format_number(
-            usage.cost,
-            &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() },
-        );
-        // Count sits in a `button-v2`, which sets figures at one width (`button.css:21`).
-        let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
-        // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
-        let faint_digit = if !p.dark { p.muted } else { p.faint };
-
-        let mut btn = row()
-            .key(btn_key)
-            .role("button")
-            .h(28.0)
-            .px(6.0)
-            .gap(8.0)
-            .center_y()
-            .radius(6.0)
-            .hover(p.hover)
-            .press(p.pressed)
-            .label(label.as_ref())
-            .help(label.as_ref())
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if tx.mods().shift {
-                    toggle_context_panel(app, tx);
-                } else {
-                    toggle_context_popover(app, &anchor, tx);
-                }
-            })
-            .child(circle);
-
-        let tokens_el = match usage.reading.total() {
-            Some(total) => {
-                let tokens_text = format_number(
-                    total as f64,
-                    &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() },
-                );
-                odometer_end(
+            let tokens_el = match (usage.reading.total(), tokens_text) {
+                (Some(total), Some(tokens_text)) => odometer_end(
                     scoped(scope, &format!("header-ctx-{sid}")),
                     tokens_text,
                     total as f64,
                     metric_font,
                     faint_digit,
-                )
+                ),
+                _ => text("\u{2014}")
+                    .key(scoped(scope, &format!("header-ctx-unmeasured-{sid}")))
+                    .font(metric_font)
+                    .color(faint_digit),
+            };
+            btn = btn.child(tokens_el);
+
+            if usage.show_cost {
+                let cost_val = (usage.cost * 100.0).round();
+                let cost_key = scoped(scope, &format!("header-cost-{sid}"));
+                let cost = odometer_end(cost_key, cost_text, cost_val, metric_font, faint_digit);
+                // A faint dot between the count and the cost.
+                let dot_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
+                let dot = text("\u{00b7}").font(dot_font).color(p.faint);
+                btn = btn.child(el().w(6.0).center().child(dot)).child(cost);
             }
-            None => text("\u{2014}")
-                .key(scoped(scope, &format!("header-ctx-unmeasured-{sid}")))
-                .font(metric_font)
-                .color(faint_digit),
-        };
-        btn = btn.child(tokens_el);
-        if open { btn = btn.fill(p.pressed); }
 
-        if usage.show_cost {
-            let cost_val = (usage.cost * 100.0).round();
-            let cost_key = scoped(scope, &format!("header-cost-{sid}"));
-            let cost = odometer_end(cost_key, cost_text, cost_val, metric_font, faint_digit);
-            // A faint dot between the count and the cost.
-            let dot_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
-            let dot = text("\u{00b7}").font(dot_font).color(p.faint);
-            btn = btn.child(el().w(6.0).center().child(dot)).child(cost);
-        }
-
-        let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
-        if scope.is_empty() { row().center_y().child(inner) } else { inner }
-    }))
+            let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
+            if scope.is_empty() { row().center_y().child(inner) } else { inner }
+        })
+    };
+    Some(if scope.is_empty() {
+        with_prefixed_key("session-header-ctx-", sid, build)
+    } else {
+        build(&scoped(scope, "session-header-context"))
+    })
 }
 
 /// Toggles the `context:main` side panel (waking and validating `context` before opening so a
@@ -354,13 +369,12 @@ fn toggle_context_popover(app: &mut App, anchor: &str, tx: &mut Tx) {
 fn compact_progress_circle(p: &Pal, percent: u32) -> El {
     let (track, arc) = ring_icons(RING_VIEW, RING_STROKE, percent.min(100));
     let place = |e: El| e.pin(Some(0.0), Some(0.0), None, None);
-    let mut out = el().size(RING_SIZE, RING_SIZE).key(format!("usage-{percent}")).transition(rune::Transition::scale(0.52).combined(rune::Transition::opacity()))
-        .transition_motion(rune::Curve::tween(0.42, rune::Easing::ENTER), rune::Anim::INSTANT).enter_in_instant();
+    let mut out = el().size(RING_SIZE, RING_SIZE);
     if let Some(track) = track {
-        out = out.child(place(icon(track, RING_SIZE).color(p.accent.alpha(0.22))));
+        out = out.child(place(icon(track, RING_SIZE).color(p.q.layer4)));
     }
     if let Some(arc) = arc {
-        out = out.child(place(icon(arc, RING_SIZE).color(if percent >= 90 { p.warning } else { p.accent })));
+        out = out.child(place(icon(arc, RING_SIZE).color(p.icon)));
     }
     out
 }
