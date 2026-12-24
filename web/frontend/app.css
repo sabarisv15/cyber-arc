@@ -1,0 +1,191 @@
+@font-face{font-family:"Curious Sans";font-weight:100 900;font-display:swap;src:url(fonts/CuriousSans.ttf)}
+@font-face{font-family:"Curious Serif";font-weight:100 900;font-display:swap;src:url(fonts/CuriousSerif.ttf)}
+@font-face{font-family:"Arcnave Neo";font-weight:400;font-display:swap;src:url(fonts/ArcnaveNeo.ttf)}
+@font-face{font-family:"Commit Mono";font-weight:400;font-display:swap;src:url(fonts/CommitMono.otf)}
+@font-face{font-family:"Noto Tamil";font-weight:100 550;font-display:swap;unicode-range:U+0B80-0BFF,U+200C-200D,U+25CC;src:url(fonts/NotoSansTamil-Regular.ttf)}
+@font-face{font-family:"Noto Tamil";font-weight:551 900;font-display:swap;unicode-range:U+0B80-0BFF,U+200C-200D,U+25CC;src:url(fonts/NotoSansTamil-Bold.ttf)}
+/* Colours: apps/desktop/assets/theme.json; lagoon_light overrides: crates/opencode-ui/src/palette.rs:497-511 */
+:root{
+ --base:#161616;--deep:#080808;--l1:#242424;--l2:#2e2e2e;--l3:#3a3a3a;--l4:#5c5c5c;--contrast:#5c5c5c;--neutral:#ffffff0f;
+ --text:#fafafa;--muted:#aeaeae;--faint:#808080;--accent:#a2bcff;--contrast-text:#fff;--border:#ffffff1a;--border-muted:#ffffff14;--focus:#a2bcff;
+ --hover:#ffffff0f;--pressed:#ffffff1a;--scrim:#00000099;--contrast-hover:#0000003d;--contrast-pressed:#00000066;--danger:#f17471;--danger-bg:#461516;--success:#6bd586;--success-bg:#14361d;--icon:#dbdbdb;--nav-hover:var(--hover);
+ /* Elevations: rune themes/opencode/assets/theme.json (the kit ArcNave's controls are built with) */
+ --e-contrast:0 -.5px 0 #ffffff4d,0 0 0 .5px #fff6,0 1px 2px #0006;
+ --e-neutral:0 -.5px 0 #ffffff1a,0 0 0 .5px #ffffff33,0 1px 2px #0006;
+ --e-input:0 -.5px 0 #ffffff0f,0 0 0 .5px #ffffff29;
+ --e-overlay:0 -.5px 0 #ffffff0f,0 0 0 .5px #ffffff29,0 8px 16px #0000004d,0 16px 32px #0000004d;
+ --e-switch-off:inset 0 0 0 .5px #ffffff29,inset 0 -.5px 0 #ffffff1a;--e-switch-on:var(--e-switch-off);
+ color-scheme:dark}
+:root[data-theme=light]{
+ --base:#fff;--deep:#f3f8fc;--l1:#fff;--l2:#f2f2f2;--l3:#eee;--l4:#dbdbdb;--contrast:#242424;--neutral:#fff;
+ --text:#161616;--muted:#5c5c5c;--faint:#808080;--accent:#3b5cf6;--border:#cbd9e3;--border-muted:#dfe7ed;--focus:#7698fd;
+ --hover:#14628c0e;--pressed:#14628c19;--scrim:#00000066;--contrast-hover:#ffffff1f;--contrast-pressed:#ffffff3d;--danger:#b82d35;--danger-bg:#fcecec;--success:#198b43;--success-bg:#e7f9ea;--icon:#3a3a3a;--nav-hover:#00000007;
+ --e-contrast:inset 0 -1px 2px #0000000f,inset 0 1px 2px #ffffff24,0 0 0 .5px #3a3a3a,0 1px 1.5px #0003;
+ --e-neutral:0 0 0 .5px #00000024,0 1px 1.5px #0000001a;
+ --e-input:0 0 0 .5px #00000024,0 1px 1.5px #0000001a;
+ --e-overlay:0 0 0 .5px #0000001f,0 8px 16px #00000014,0 16px 32px #0000000a;
+ --e-switch-off:inset 0 0 0 .5px #0000001a,inset 0 .5px .5px #00000014,inset 0 1px 1px #00000014;
+ --e-switch-on:inset 0 0 0 .5px #0003,inset 0 1px 1px #0000001a,inset 0 2px 2px #0000001a;
+ color-scheme:light}
+/* Type: features/settings/src/style.rs (UI 12.727/400). Motion: Easing::ENTER, crates/opencode-ui motion */
+:root{--enter:cubic-bezier(.2,.8,.2,1);--ui:"Curious Sans","Noto Tamil",system-ui,sans-serif;--mono:"Commit Mono","Noto Tamil",monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body,#app{height:100%}
+body{background:var(--deep);color:var(--text);font:400 12.727px/18.182px var(--ui);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+h1,h2{font-weight:500;overflow-wrap:anywhere}
+.grow{flex:1}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono);overflow-wrap:anywhere}
+/* Focus ring: rune-kit-core controls (2px, offset 2px, border-focus) */
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Buttons: rune-kit-core controls/actions.rs + actions/skin.rs */
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:24px;padding:2px 12px;border:0;border-radius:6px;background:var(--neutral);box-shadow:var(--e-neutral);font-size:13px;font-weight:530;letter-spacing:-.04px;line-height:20px;cursor:pointer;text-align:center}
+.btn:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.btn:active{background-image:linear-gradient(var(--pressed),var(--pressed))}
+.btn.contrast{background:linear-gradient(color-mix(in srgb,#fff 20%,var(--contrast)),var(--contrast));color:var(--contrast-text);box-shadow:var(--e-contrast)}
+.btn.contrast:hover{background:linear-gradient(var(--contrast-hover),var(--contrast-hover)),linear-gradient(color-mix(in srgb,#fff 20%,var(--contrast)),var(--contrast))}
+.btn.contrast:active{background:linear-gradient(var(--contrast-pressed),var(--contrast-pressed)),var(--contrast)}
+.btn.contrast[aria-disabled=true]{opacity:.4;cursor:default}
+.btn.ghost{background:transparent;box-shadow:none;color:var(--muted)}
+.btn.ghost:hover{background:var(--hover)}
+.btn.danger{color:var(--danger)}
+.btn.danger:hover{background-image:linear-gradient(var(--danger-bg),var(--danger-bg))}
+.btn.big{width:100%;min-height:44px;padding:6px 15px}
+.icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.icon-btn:hover{background:var(--hover);color:var(--text)}
+/* Spinner for busy buttons and loading (nearest: rune-kit spinner) */
+.spin{width:14px;height:14px;flex:none;display:inline-block;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+/* Text input: rune-kit-core text_input (13/440, r6, input elevation, inset focus outline) */
+.input{display:flex;align-items:center;height:32px;border-radius:6px;background:var(--base);box-shadow:var(--e-input)}
+.input:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.input:focus-within{box-shadow:none;outline:1px solid var(--focus);outline-offset:-1px}
+.input input{flex:1;min-width:0;width:100%;height:100%;padding:0 8px;border:0;background:transparent;outline:0;font-size:13px;font-weight:440;line-height:16px}
+.input .icon-btn{margin-right:4px}
+.input.small{height:28px;width:220px;max-width:100%}
+input::placeholder{color:var(--faint)}
+.select{min-height:28px;max-width:100%;min-width:120px;padding:2px 8px;border:0;border-radius:6px;background:var(--neutral);box-shadow:var(--e-neutral);font-weight:500}
+.select option{background:var(--l1);color:var(--text)}
+/* Switch: rune-kit-core controls/switch.rs flat, Mini 36x16 (features/settings/src/rows.rs) */
+.switch{appearance:none;position:relative;width:36px;height:16px;border-radius:8px;background:var(--l4);box-shadow:var(--e-switch-off);cursor:pointer}
+.switch::after{content:"";position:absolute;top:1px;left:1px;width:21px;height:14px;border-radius:7px;background:#fff;transition:left .15s var(--enter)}
+.switch:checked{background:var(--accent);box-shadow:var(--e-switch-on)}
+.switch:checked::after{left:14px}
+
+/* Title bar: apps/desktop/src/shell/view/chrome.rs (TITLEBAR_H 39, bg deep) */
+#app{display:flex;flex-direction:column}
+.titlebar{display:flex;align-items:center;gap:4px;height:39px;flex:none;padding:0 8px 0 14px;background:var(--deep)}
+/* Small mark: crates/opencode-ui/src/widgets.rs:107 */
+.small-mark{width:20px;height:20px;color:var(--text)}
+/* Language choice (no native equivalent on screen: styled as a sidebar_nav.rs item) */
+.langs{display:flex;gap:1px}
+.langs button{height:28px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.langs button:hover{background:var(--nav-hover)}
+.langs button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--text)}
+/* Content panel inset in the window: shell inset 8, panel radius 10 (chrome.rs; docs/assets/showcase-appearance.png) */
+.panel{flex:1;min-height:0;margin:0 8px 8px;border-radius:10px;background:var(--base);box-shadow:0 0 0 .5px var(--border-muted);overflow:auto}
+
+/* Auth screens: apps/desktop/src/workspace/servers/connect_screen/view.rs */
+.connect{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:48px 24px 32px;background:var(--base)}
+.corner{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:4px}
+.connect-col{width:100%;max-width:360px;margin:auto 0;display:flex;flex-direction:column;gap:16px}
+.connect-col.center{align-items:center;text-align:center}
+.connect-head{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;text-align:center}
+.connect-head h1,.io h1{font-size:20px;font-weight:530;line-height:28px}
+.connect-head p,.io p{font-size:13px;font-weight:440;line-height:20px;color:var(--muted)}
+.form{display:flex;flex-direction:column;gap:20px}
+.field{display:flex;flex-direction:column;gap:8px}
+.field label{font-size:13px;font-weight:530;line-height:16px}
+.field .input{height:auto;min-height:44px}
+.field .input input{min-height:44px}
+.hint{font-size:12px;font-weight:440;line-height:16px;color:var(--muted)}
+.hint.mid{text-align:center}
+.alert,.note{font-size:13px;font-weight:440;line-height:20px;overflow-wrap:anywhere}
+.alert{color:var(--danger)}
+.note{color:var(--success)}
+.who-line{display:flex;flex-direction:column;align-items:center}
+.who-line b{font-weight:500;overflow-wrap:anywhere}
+.who-line span{color:var(--muted)}
+.io{margin:auto;padding:24px;min-height:100%;justify-content:center}
+/* Wordmark: crates/opencode-ui/src/widgets.rs arcnave_wordmark (mark 40 at 64:52, gap 7, Arcnave Neo 34) and its reveal timings */
+.wordmark{display:flex;align-items:center;justify-content:center;gap:7px;flex:none}
+.wm-mark,.wm-mark img{display:block;width:40px;height:32.5px}
+.wm-name{font:400 34px/44px "Arcnave Neo",var(--ui)}
+#app:not(.noanim) .wm-mark{animation:reveal-mark .32s var(--enter) both}
+#app:not(.noanim) .wm-name{animation:reveal-text .46s var(--enter) both}
+@keyframes reveal-mark{from{opacity:0;transform:translateY(4px)}}
+@keyframes reveal-text{from{opacity:0;transform:translateY(6px)}}
+
+/* Settings shell: features/settings/src/shell.rs (rail 240/256, padding 14/16/9, divider, content 728) */
+.panel.settings{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden}
+.narrow-bar{display:none}
+.rail{display:flex;flex-direction:column;gap:1px;min-height:0;overflow:auto;padding:14px 9px 16px;border-right:1px solid var(--border-muted)}
+/* Sidebar items: features/settings/src/pages/sidebar_nav.rs */
+.nav-item{display:flex;align-items:center;gap:8px;min-height:30px;flex:none;width:100%;padding:4px 9px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--muted);font-size:12.727px;font-weight:400;line-height:18.182px;text-align:left;cursor:pointer;justify-content:flex-start;letter-spacing:0}
+.nav-item .i{width:17px;height:17px}
+.nav-item:hover{background:var(--nav-hover);background-image:none}
+.nav-item[aria-current=page]{background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--text)}
+/* Icon stroke for the two settings page icons: features/settings/src/pages/route.rs (1.8) */
+.nav-item[data-v=dashboard] .i,.nav-item[data-v=model] .i{stroke-width:1.8}
+.account{margin-top:auto;padding-top:16px}
+.group{padding:5px 9px;font-size:11.5px;font-weight:460;line-height:19px;color:var(--muted);overflow-wrap:anywhere}
+.screen{min-width:0;min-height:0;overflow:auto;padding:0 26px}
+/* Page: features/settings/src/pages/mod.rs */
+.page{max-width:728px;margin:0 auto;padding:29px 0 80px;display:flex;flex-direction:column;gap:26px}
+.page.enter{animation:page-in .32s var(--enter) both}
+@keyframes page-in{from{opacity:0;transform:translateY(9px)}}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px}
+.page-head h1{font-size:17px;font-weight:560;line-height:23px}
+.page-head p{margin-top:4px;font-size:12px;font-weight:440;line-height:18px;color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.stack{display:flex;flex-direction:column;gap:26px}
+.section{display:flex;flex-direction:column;gap:11px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.section-head h2{margin-left:13px;font-size:14.5px;line-height:20px}
+/* List card and rows: features/settings/src/rows.rs */
+.card{padding:0 20px;border-radius:8px;background:var(--l1);box-shadow:inset 0 0 0 .5px var(--border-muted)}
+.row{display:flex;align-items:center;gap:16px;padding:20px 0}
+.row+.row{border-top:.5px solid var(--border)}
+.copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;overflow-wrap:anywhere}
+.row-title{font-weight:500}
+.row-desc{font-size:11.5px;font-weight:440;line-height:15px;letter-spacing:-.04px;color:var(--muted)}
+.more{display:block}
+.control{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0;max-width:70%}
+.value{font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
+/* Badge: rune-kit-core containers/badge.rs (neutral) */
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:var(--l2);box-shadow:0 0 0 .5px var(--border);color:var(--muted);font-size:11.5px;font-weight:500}
+.form-end{display:flex;justify-content:flex-end}
+.form-end .btn{min-height:28px;border-radius:8px;padding:4px 14px}
+.input.search{height:32px}
+
+/* Dialog: crates/opencode-ui/src/widgets.rs dialog_card (r12, layer-01, overlay elevation) */
+dialog{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;border:0;border-radius:12px;background:var(--l1);color:var(--text);box-shadow:var(--e-overlay);overflow:auto}
+dialog::backdrop{background:var(--scrim)}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 16px 0 20px}
+.dhead h2{font-size:14.5px;line-height:20px}
+.dbody{padding:16px 20px 20px}
+.dbody .form{gap:16px}
+.dbody .field .input,.dbody .field .input input{min-height:32px}
+
+/* Narrow: features/settings/src/shell.rs (< 800: top bar with a page menu), rows.rs (<= 520: control wraps) */
+@media (max-width:799px){
+ .panel.settings{display:flex;flex-direction:column;position:relative}
+ .narrow-bar{display:block;padding:8px;background:var(--base);border-bottom:.5px solid var(--border-muted)}
+ .menu-trigger{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 11px;border:0;border-radius:6px;background:transparent;box-shadow:var(--e-neutral);cursor:pointer}
+ .rail{display:none}
+ .rail.open{display:flex;position:absolute;z-index:5;top:44px;left:8px;width:240px;max-height:calc(100% - 52px);padding:6px;border:0;border-radius:10px;background:var(--l1);box-shadow:var(--e-overlay)}
+ .screen{flex:1;padding:0 12px}
+ .page{padding-top:12px}
+}
+@media (min-width:1008px){.panel.settings{grid-template-columns:256px minmax(0,1fr)}}
+@media (max-width:520px){
+ .row:not(:has(.value)):not(:has(.switch)){flex-direction:column;align-items:stretch;gap:10px}
+ .control{max-width:100%}
+ .connect{padding-top:56px}
+ .titlebar{padding-left:10px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

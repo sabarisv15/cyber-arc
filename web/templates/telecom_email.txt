@@ -1,0 +1,9 @@
+Subject: Request for records - Crime number {{crime_number}}
+
+To the Nodal Officer, {{operator}}
+
+Kindly furnish the call detail records and customer application form for mobile number {{suspect_mobile}} for the period {{period_requested}}.
+
+{{io_name}}
+{{io_designation}}
+{{station}}

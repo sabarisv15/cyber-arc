@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+psycopg[binary]>=3.2
+bcrypt
+python-multipart
+openpyxl
+python-docx
+pdfplumber
+PyMuPDF
+reportlab
