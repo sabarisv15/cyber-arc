@@ -1138,6 +1138,229 @@ def _build_from_content_list(content_list: list, page_map: dict[int, int] | None
     return page_md, tables_out, page_header_map
 
 
+_COLLAPSED_DATE_RE = re.compile(
+    r"\b(?:\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}|\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s]\d{2,4})\b",
+    re.I,
+)
+_COLLAPSED_AMT_RE = re.compile(r"(?<![A-Za-z0-9])\d{1,3}(?:[,\.]\d{2,3})*\.\d{2}(?![A-Za-z0-9])")
+
+
+_ALPHA_WORD_RE = re.compile(r"[A-Za-z]{3,}")
+
+
+def _table_has_collapsed_rows(rows: list[list[str]]) -> bool:
+    """Universal detector for SLANet/HTML borderless-table row collapse:
+    inspects compact numeric/date cells (excluding long prose/narration cells with >=4 alpha words)
+    and returns True when either:
+      (a) any compact cell packs >=3 stacked dates or >=3 stacked monetary amounts, OR
+      (b) >=25% of rows (and at least 2 rows) pack >=2 stacked monetary amounts in a compact cell."""
+    if not rows:
+        return False
+    multi_amt_rows = 0
+    for r in rows:
+        row_has_multi_amt = False
+        for cell in r:
+            s = str(cell or "").strip()
+            if len(s) < 10:
+                continue
+            # Skip wide prose/narration cells so multi-amount descriptions never false-trigger
+            if len(_ALPHA_WORD_RE.findall(s)) >= 4:
+                continue
+            n_dates = len(_COLLAPSED_DATE_RE.findall(s))
+            n_amts = len(_COLLAPSED_AMT_RE.findall(s))
+            if n_dates >= 3 or n_amts >= 3:
+                return True
+            if n_amts >= 2:
+                row_has_multi_amt = True
+        if row_has_multi_amt:
+            multi_amt_rows += 1
+    return multi_amt_rows >= 2 and (multi_amt_rows / max(len(rows), 1)) >= 0.25
+
+
+def _reconstruct_table_from_rapidocr_boxes(
+    boxes: Any,
+    txts: Any,
+    scores: Any,
+) -> list[list[str]]:
+    """Universal geometry-only table-row reconstructor from RapidOCR bounding boxes
+    (per OCRmyPDF rapidocr_ocr baseline-slope deskew + Y-band clustering and
+    TableVision vertical X-projection column comb discovery). Zero bank/template rules."""
+    import statistics
+    import numpy as np
+
+    if boxes is None or txts is None:
+        return []
+    items: list[dict[str, Any]] = []
+    slopes: list[float] = []
+    sc_list = list(scores) if scores is not None else [1.0] * len(txts)
+    for b, t, s in zip(boxes, txts, sc_list):
+        txt = _clean_text_quality(str(t or "").strip())
+        if not txt:
+            continue
+        xs = [float(p[0]) for p in b]
+        ys = [float(p[1]) for p in b]
+        x0, x1 = min(xs), max(xs)
+        y0, y1 = min(ys), max(ys)
+        w = max(x1 - x0, 1.0)
+        h = max(y1 - y0, 1.0)
+        if w > 3.0 * h and len(b) == 4:
+            dx = float(b[1][0]) - float(b[0][0])
+            dy = float(b[1][1]) - float(b[0][1])
+            if abs(dx) > 40.0 and abs(dy / dx) < 0.15:
+                slopes.append(dy / dx)
+        items.append({
+            "x0": x0,
+            "x1": x1,
+            "xm": (x0 + x1) / 2.0,
+            "y0": y0,
+            "y1": y1,
+            "ym": (y0 + y1) / 2.0,
+            "h": h,
+            "w": w,
+            "t": txt,
+            "s": float(s),
+        })
+    if len(items) < 6:
+        return []
+
+    slope = statistics.median(slopes) if len(slopes) >= 5 else 0.0
+    for it in items:
+        it["yd"] = it["ym"] - slope * it["xm"]
+
+    med_h = statistics.median(it["h"] for it in items)
+    items.sort(key=lambda it: (it["yd"], it["x0"]))
+    lines: list[list[dict[str, Any]]] = []
+    for it in items:
+        best_band = None
+        best_dy = 1e9
+        for band in lines[-3:]:
+            b_yd = statistics.mean(x["yd"] for x in band)
+            dy = abs(it["yd"] - b_yd)
+            horiz_overlap = any(
+                min(it["x1"], x["x1"]) - max(it["x0"], x["x0"]) > 0.3 * min(it["w"], x["w"])
+                for x in band
+            )
+            if not horiz_overlap and dy <= 0.65 * med_h and dy < best_dy:
+                best_dy = dy
+                best_band = band
+        if best_band is not None:
+            best_band.append(it)
+        else:
+            lines.append([it])
+    for band in lines:
+        band.sort(key=lambda it: it["x0"])
+
+    def _has_amt(txt: str) -> bool:
+        return bool(_COLLAPSED_AMT_RE.search(txt))
+
+    def _has_dt(txt: str) -> bool:
+        return bool(_COLLAPSED_DATE_RE.search(txt) or re.search(r"\b\d{2}/\d{4}\b", txt))
+
+    def _is_anchor_line(band: list[dict[str, Any]]) -> bool:
+        if len(band) < 3:
+            return False
+        has_num = any(_has_amt(x["t"]) for x in band)
+        has_dt = any(_has_dt(x["t"]) for x in band)
+        return has_num or (has_dt and len(band) >= 3)
+
+    anchor_indices = [idx for idx, b in enumerate(lines) if _is_anchor_line(b)]
+    if len(anchor_indices) < 3:
+        return []
+    t_start, t_end = anchor_indices[0], anchor_indices[-1]
+    if t_start > 0 and len(lines[t_start - 1]) >= 3:
+        gap = lines[t_start][0]["yd"] - lines[t_start - 1][0]["yd"]
+        if gap < 3.0 * med_h:
+            t_start -= 1
+    table_lines = lines[t_start : t_end + 1]
+
+    max_x = int(max(c["x1"] for b in table_lines for c in b)) + 10
+    hist = np.zeros(max_x, dtype=np.int32)
+    n_anchors = len(anchor_indices)
+    for idx in anchor_indices:
+        for cell in lines[idx]:
+            lo = max(0, int(cell["x0"]) + 2)
+            hi = min(max_x, int(cell["x1"]) - 2)
+            if hi > lo:
+                hist[lo:hi] += 1
+
+    def _cols_from_hist(thresh: int) -> list[tuple[int, int]]:
+        out: list[tuple[int, int]] = []
+        in_c = False
+        st = 0
+        for x in range(max_x):
+            if hist[x] >= thresh and not in_c:
+                in_c = True
+                st = x
+            elif hist[x] < thresh and in_c:
+                in_c = False
+                if x - st >= 10:
+                    out.append((st, x))
+        if in_c and max_x - st >= 10:
+            out.append((st, max_x))
+        return out
+
+    col_spans = _cols_from_hist(1)
+    if len(col_spans) < 4 and n_anchors >= 4:
+        c2 = _cols_from_hist(2)
+        if len(c2) > len(col_spans):
+            col_spans = c2
+    if len(col_spans) < 3:
+        return []
+
+    def _assign_col(cell: dict[str, Any]) -> int:
+        cm = cell["xm"]
+        best_c, best_ov = 0, -1.0
+        for ci, (cx0, cx1) in enumerate(col_spans):
+            ov = min(cell["x1"], cx1) - max(cell["x0"], cx0)
+            if ov > best_ov:
+                best_ov = ov
+                best_c = ci
+        if best_ov > 0:
+            return best_c
+        return min(range(len(col_spans)), key=lambda ci: abs(cm - (col_spans[ci][0] + col_spans[ci][1]) / 2.0))
+
+    raw_rows: list[tuple[bool, list[str]]] = []
+    anchor_set = set(anchor_indices)
+    for rel_i, band in enumerate(table_lines):
+        abs_i = t_start + rel_i
+        is_anc = abs_i in anchor_set
+        grid_row = [""] * len(col_spans)
+        for cell in band:
+            ci = _assign_col(cell)
+            grid_row[ci] = (grid_row[ci] + " " + cell["t"]).strip() if grid_row[ci] else cell["t"]
+        if is_anc or not raw_rows:
+            raw_rows.append((is_anc, grid_row))
+        else:
+            prev_row = raw_rows[-1][1]
+            for ci, val in enumerate(grid_row):
+                if val:
+                    prev_row[ci] = (prev_row[ci] + " " + val).strip() if prev_row[ci] else val
+
+    # Universal residual-curl repair: if an anchor row has date/text ONLY (zero amounts in numeric tail)
+    # and the immediately following row has amounts ONLY (zero leading date), merge them into one row.
+    merged_rows: list[list[str]] = []
+    idx_r = 0
+    while idx_r < len(raw_rows):
+        cur = list(raw_rows[idx_r][1])
+        cur_has_amt = any(_has_amt(c) for c in cur[1:])
+        cur_has_dt = _has_dt(cur[0]) or (len(cur) > 1 and _has_dt(cur[1]))
+        if idx_r + 1 < len(raw_rows) and cur_has_dt and not cur_has_amt:
+            nxt = raw_rows[idx_r + 1][1]
+            nxt_has_amt = any(_has_amt(c) for c in nxt[1:])
+            nxt_has_dt = _has_dt(nxt[0])
+            if nxt_has_amt and not nxt_has_dt:
+                for ci, val in enumerate(nxt):
+                    if val:
+                        cur[ci] = (cur[ci] + " " + val).strip() if cur[ci] else val
+                merged_rows.append(cur)
+                idx_r += 2
+                continue
+        merged_rows.append(cur)
+        idx_r += 1
+
+    return merged_rows
+
+
 def _run_rapidocr_on_bgr(bgr, lang: str) -> tuple[str, float | None, list[str]]:
     """Run RapidOCR on a BGR image with thread cap and faint-text threshold 0.3."""
     from rapidocr import LangRec, RapidOCR
@@ -1332,50 +1555,137 @@ def _extract_scanned_rapiddoc_pages(
                 os.close(saved_out)
                 os.close(saved_err)
 
-            for local_pid, real_pno, p_raw_dir, p_res in per_page_results:
-                single_page_map = {0: real_pno, local_pid: real_pno}
-                item = p_res[0] if isinstance(p_res, list) else p_res
-                content_list = getattr(item, "content_list_json", None)
-                if not content_list:
-                    cfiles = sorted(p_raw_dir.rglob("*_content_list.json"))
-                    if cfiles:
-                        content_list = json.loads(cfiles[0].read_text(encoding="utf-8"))
+            grid_ocr_engine = None
+            target_pdf_doc = None
+            try:
+                for local_pid, real_pno, p_raw_dir, p_res in per_page_results:
+                    single_page_map = {0: real_pno, local_pid: real_pno}
+                    item = p_res[0] if isinstance(p_res, list) else p_res
+                    content_list = getattr(item, "content_list_json", None)
+                    if not content_list:
+                        cfiles = sorted(p_raw_dir.rglob("*_content_list.json"))
+                        if cfiles:
+                            content_list = json.loads(cfiles[0].read_text(encoding="utf-8"))
 
-                middle_json = getattr(item, "middle_json", None)
-                if not middle_json:
-                    mfiles = sorted(p_raw_dir.rglob("*_middle.json"))
-                    if mfiles:
-                        middle_json = json.loads(mfiles[0].read_text(encoding="utf-8"))
+                    middle_json = getattr(item, "middle_json", None)
+                    if not middle_json:
+                        mfiles = sorted(p_raw_dir.rglob("*_middle.json"))
+                        if mfiles:
+                            middle_json = json.loads(mfiles[0].read_text(encoding="utf-8"))
 
-                if middle_json:
-                    confs = _extract_confidences_from_middle_json(middle_json, single_page_map)
-                    all_confs.update(confs)
+                    if middle_json:
+                        confs = _extract_confidences_from_middle_json(middle_json, single_page_map)
+                        all_confs.update(confs)
 
-                if content_list:
-                    pmd, tbls, phdrs = _build_from_content_list(content_list, page_map=single_page_map)
-                    all_page_md.update(pmd)
-                    all_tables.extend(tbls)
-                    all_headers.update(phdrs)
-                else:
-                    md = getattr(item, "markdown", None)
-                    if callable(md):
-                        md = md()
-                    md = _clean_text_quality(md or "")
-                    all_page_md[real_pno] = f"## Page {real_pno}\n\n{md}"
-                    for m in re.finditer(r"<table\b.*?</table>", md, flags=re.S | re.I):
-                        rows = _parse_html_table(m.group(0))
-                        if rows:
-                            all_tables.append({
-                                "table_index": 0,
-                                "page": real_pno,
-                                "page_header": "",
-                                "section_context": "",
-                                "row_count": len(rows),
-                                "col_count": max(len(r) for r in rows),
-                                "headers": rows[0],
-                                "rows": rows,
-                                "extraction_strategy": "rapiddoc_md_fallback",
-                            })
+                    page_tbls: list[dict[str, Any]] = []
+                    if content_list:
+                        pmd, tbls, phdrs = _build_from_content_list(content_list, page_map=single_page_map)
+                        all_page_md.update(pmd)
+                        page_tbls.extend(tbls)
+                        all_headers.update(phdrs)
+                    else:
+                        md = getattr(item, "markdown", None)
+                        if callable(md):
+                            md = md()
+                        md = _clean_text_quality(md or "")
+                        all_page_md[real_pno] = f"## Page {real_pno}\n\n{md}"
+                        for m in re.finditer(r"<table\b.*?</table>", md, flags=re.S | re.I):
+                            rows = _parse_html_table(m.group(0))
+                            if rows:
+                                page_tbls.append({
+                                    "table_index": 0,
+                                    "page": real_pno,
+                                    "page_header": "",
+                                    "section_context": "",
+                                    "row_count": len(rows),
+                                    "col_count": max(len(r) for r in rows),
+                                    "headers": rows[0],
+                                    "rows": rows,
+                                    "extraction_strategy": "rapiddoc_md_fallback",
+                                })
+
+                    # Universal borderless/collapsed table recovery (OCRmyPDF + TableVision box geometry):
+                    # Trigger ONLY when RapidDoc collapsed rows into multi-date/multi-amount cells OR missed
+                    # a multi-column numeric table on this scanned page.
+                    has_collapsed = any(_table_has_collapsed_rows(t.get("rows") or []) for t in page_tbls)
+                    has_solid_multi_row_tbl = any(
+                        (not _table_has_collapsed_rows(t.get("rows") or []))
+                        and int(t.get("row_count") or 0) >= 4
+                        and int(t.get("col_count") or 0) >= 3
+                        for t in page_tbls
+                    )
+                    if has_collapsed or not has_solid_multi_row_tbl:
+                        try:
+                            import cv2
+                            import numpy as np
+                            import pymupdf
+                            from rapidocr import RapidOCR
+
+                            if target_pdf_doc is None:
+                                target_pdf_doc = pymupdf.open(str(target_pdf))
+                            if grid_ocr_engine is None:
+                                grid_ocr_engine = RapidOCR(params={
+                                    "Global.text_score": 0.3,
+                                    "EngineConfig.onnxruntime.intra_op_num_threads": _MAX_THREADS,
+                                    "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                                })
+                            pg_obj = target_pdf_doc[local_pid]
+                            max_pt = max(float(pg_obj.rect.width), float(pg_obj.rect.height), 1.0)
+                            sc = min(200.0 / 72.0, 2600.0 / max_pt)
+                            pix = pg_obj.get_pixmap(matrix=pymupdf.Matrix(sc, sc), alpha=False)
+                            rgb = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+                            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                            g_res = grid_ocr_engine(bgr)
+                            grid_rows = _reconstruct_table_from_rapidocr_boxes(
+                                getattr(g_res, "boxes", None),
+                                getattr(g_res, "txts", None),
+                                getattr(g_res, "scores", None),
+                            )
+                            if len(grid_rows) >= 3 and max(len(r) for r in grid_rows) >= 3:
+                                collapsed_tbls = [t for t in page_tbls if _table_has_collapsed_rows(t.get("rows") or [])]
+                                orig_max_rows = max((int(t.get("row_count") or 0) for t in collapsed_tbls), default=0)
+                                orig_max_cols = max((int(t.get("col_count") or 0) for t in collapsed_tbls), default=0)
+                                grid_cols = max(len(r) for r in grid_rows)
+                                # Monotonic quality gate: only replace collapsed SLANet tables when RapidOCR box-grid
+                                # strictly recovers MORE uncollapsed rows AND does not degrade column separation
+                                # on an already-multi-row table (e.g. losing separate Debit/Credit columns).
+                                improves_collapsed = (
+                                    has_collapsed
+                                    and len(grid_rows) >= max(orig_max_rows + 3, int(orig_max_rows * 1.25))
+                                    and (not _table_has_collapsed_rows(grid_rows))
+                                    and not (orig_max_rows >= 10 and grid_cols < orig_max_cols)
+                                )
+                                fills_missing_table = (not has_solid_multi_row_tbl) and (not has_collapsed)
+                                if improves_collapsed or fills_missing_table:
+                                    hdr_ctx = all_headers.get(real_pno, "")
+                                    sec_ctx = next(
+                                        (t.get("section_context") for t in collapsed_tbls if t.get("section_context")),
+                                        hdr_ctx,
+                                    )
+                                    # Replace collapsed tables on this page; keep non-collapsed tables (e.g. summary boxes)
+                                    kept = [t for t in page_tbls if not _table_has_collapsed_rows(t.get("rows") or [])]
+                                    kept.append({
+                                        "table_index": 0,
+                                        "page": real_pno,
+                                        "page_header": hdr_ctx,
+                                        "section_context": sec_ctx or hdr_ctx,
+                                        "row_count": len(grid_rows),
+                                        "col_count": grid_cols,
+                                        "headers": grid_rows[0],
+                                        "rows": grid_rows,
+                                        "extraction_strategy": "rapidocr_box_grid",
+                                    })
+                                    page_tbls = kept
+                        except Exception:
+                            pass
+
+                    all_tables.extend(page_tbls)
+            finally:
+                if target_pdf_doc is not None:
+                    try:
+                        target_pdf_doc.close()
+                    except Exception:
+                        pass
         gc.collect()
 
     return all_page_md, all_tables, all_headers, all_confs, total_uvdoc_pages, all_rotated

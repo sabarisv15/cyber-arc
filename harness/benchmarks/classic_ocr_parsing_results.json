@@ -1,6 +1,6 @@
 {
   "benchmark": "Cyber-Arc Classic Real-Document Parsing, OCR & Multi-Table Integrity Benchmark (Production Suite)",
-  "timestamp_utc": "2026-12-25T14:13:36.631400+00:00",
+  "timestamp_utc": "2026-12-25T15:11:44.382186+00:00",
   "real_documents": {
     "files_tested": {
       "kvbfedral_pdf": "kvbfedral.pdf",
@@ -49,7 +49,7 @@
         "record_type": "CAF",
         "status": "needs_ocr",
         "needs_ocr": true,
-        "sha256_prefix": "e7d5a63590664db4"
+        "sha256_prefix": "6ecac14f6e4b94d6"
       },
       {
         "file_name": "tamil_fir_scan_512.png",
@@ -63,7 +63,7 @@
     "fr6_2_default_gate_ocr_rows": 0,
     "fr6_2_default_gate_pending_files": 5,
     "fr6_2_cli_default_gate_ocr_rows": 0,
-    "same_case_promotion_elapsed_sec": 97.617,
+    "same_case_promotion_elapsed_sec": 107.753,
     "source_files": [
       {
         "file_name": "1000281294.jpg",
@@ -135,23 +135,23 @@
         "source_file": "1000281294.jpg",
         "page_number": 1,
         "extract_label": "processed extract (OCR)",
-        "ocr_engine": "tesseract",
-        "languages": "tam+eng",
-        "confidence_score": 33.37,
-        "needs_review": true,
-        "chars": 802,
-        "preview": "பட os hi wa 9109-0091 80], 820)\nBal ( a A Lai er) Ae 2024 ன் டட\n\nவி\n\nபில்டப் 2 டி 2\n\nZn ர,\n\nlie cin\" fi i gt fe லு பூசிச்\n\nலம + Son(ens) HURT ச)\npoll fan ன ன்ன ர தில் de\n\nve ட்ப\nடத அகன் பட ive மதத பா ன் ஆக்கு 6\nரர ஆ தக் ட்ட fon epee Cp LECCE 941\n™ ணம அல\n\nSy le"
+        "ocr_engine": "rapidocr",
+        "languages": "en",
+        "confidence_score": 76.3,
+        "needs_review": false,
+        "chars": 1512,
+        "preview": "A+emA\n1/4arcsin(n(2+5)+ ()()+()3) (Sin(e+)+f1(3)2\nSin(arsin) (COS(D)+) + 2W ( 8. 32) arcsin(Sr+e)+11A(2) A4sin(4)+Sre cS(s)+ex Y9logce 5m1 eth (ar)+es)\n1/40rcsin3 (Sin(alcsin(n(e)+ e.(0)+ (u(e)+llel) lle) (ex+111 +1) dx dx\n(aRcsin(ln(e)+logce()+logreg)(Sie)+Si"
       },
       {
         "source_file": "1000288011.jpg",
         "page_number": 1,
         "extract_label": "processed extract (OCR)",
-        "ocr_engine": "tesseract",
-        "languages": "tam+eng",
-        "confidence_score": 66.32,
-        "needs_review": true,
-        "chars": 554,
-        "preview": "HACKATHON. \\\n» 2026« அவ\n\nHOSTED BY\nCYBER CRIME WING\n\nA Cyber Hackathon on Fs\n\nSS. + [ [ஆச\n\n| IRN 1. “Agentic Al for AlAivere Investigations =a\naw Agentic Al forsCyber Patrolling & Digital | 1:\n\nIntelligence 720 | ;\nஓ\nட 3. Agentic Al-Powered Interactive. deupbt"
+        "ocr_engine": "rapidocr",
+        "languages": "en",
+        "confidence_score": 92.14,
+        "needs_review": false,
+        "chars": 624,
+        "preview": "TN POLICE CYER CRIE WINGS\n大\nTRTHAHTETAHIHS HACKATHON TUTHA LOE RUES\n2026 K\nHOSTED BY\nCYBER CRIME WING\nA Cyber Hackathon on\n1. Agentic Al for Cybercrime Investigation\n2. Agentic Al for-Cyber Patrolling & Digital\nIntelligence\n3. Agentic Al-Powered Interactive Ho"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -289,12 +289,12 @@
         "source_file": "scanned_caf_512.pdf",
         "page_number": 1,
         "extract_label": "processed extract (OCR)",
-        "ocr_engine": "tesseract",
-        "languages": "tam+eng",
-        "confidence_score": 93.7,
+        "ocr_engine": "rapidocr",
+        "languages": "en",
+        "confidence_score": 98.49,
         "needs_review": false,
-        "chars": 318,
-        "preview": "CUSTOMER APPLICATION FORM (CAF) - SCANNED COPY\n\nMobile Number : 9840998877\n\nSubscriber Name : Ramesh Kumar\n\nFather Name : Selvam K\n\nDate of Birth : 14/05/1991\n\nAddress : 42 Gandhi Road RS Puram Coimbatore 641002\nID Proof Type : Aadhaar\n\nID Number : 4567 8912 3"
+        "chars": 306,
+        "preview": "CUSTOMER APPLICATION FORM (CAF) - SCANNED COPY\nMobile Number ： 9840998877\nSubscriber Name : Ramesh Kumar\nFather Name : Selvam K\nDate of Birth : 14/05/1991\nAddress : 42 Gandhi Road RS Puram Coimbatore 641002\nID Proof Type : Aadhaar\nID Number: 4567 8912 3456\nIME"
       },
       {
         "source_file": "tamil_fir_scan_512.png",
@@ -319,7 +319,7 @@
         "capture_datetime": null,
         "gps_lat": null,
         "gps_lon": null,
-        "ocr_chars": 802
+        "ocr_chars": 1512
       },
       {
         "source_file": "1000288011.jpg",
@@ -331,7 +331,7 @@
         "capture_datetime": null,
         "gps_lat": null,
         "gps_lon": null,
-        "ocr_chars": 554
+        "ocr_chars": 624
       },
       {
         "source_file": "tamil_fir_scan_512.png",
@@ -352,16 +352,16 @@
         "doc_type": "SCANNED_IMAGE_OCR",
         "section_or_page": "processed extract (OCR) page 1",
         "tables_count": 0,
-        "chars": 802,
-        "preview": "பட os hi wa 9109-0091 80], 820)\nBal ( a A Lai er) Ae 2024 ன் டட\n\nவி\n\nபில்டப் 2 டி 2\n\nZn ர,\n\nlie cin\" fi i gt fe லு பூசிச்\n\nலம + Son(ens) HURT ச)\npoll fan ன ன்ன ர தில் de\n\nve ட்ப\nடத அகன் பட ive மதத பா ன் ஆக்கு 6\nரர ஆ தக் "
+        "chars": 1512,
+        "preview": "A+emA\n1/4arcsin(n(2+5)+ ()()+()3) (Sin(e+)+f1(3)2\nSin(arsin) (COS(D)+) + 2W ( 8. 32) arcsin(Sr+e)+11A(2) A4sin(4)+Sre cS(s)+ex Y9logce 5m1 eth (ar)+es)\n1/40rcsin3 (Sin(alcsin(n(e)+ e.(0)+ (u(e)+llel) lle) (ex+111 +1) dx "
       },
       {
         "source_file": "1000288011.jpg",
         "doc_type": "SCANNED_IMAGE_OCR",
         "section_or_page": "processed extract (OCR) page 1",
         "tables_count": 0,
-        "chars": 554,
-        "preview": "HACKATHON. \\\n» 2026« அவ\n\nHOSTED BY\nCYBER CRIME WING\n\nA Cyber Hackathon on Fs\n\nSS. + [ [ஆச\n\n| IRN 1. “Agentic Al for AlAivere Investigations =a\naw Agentic Al forsCyber Patrolling & Digital | 1:\n\nIntelligence 720 | ;\nஓ\nட 3"
+        "chars": 624,
+        "preview": "TN POLICE CYER CRIE WINGS\n大\nTRTHAHTETAHIHS HACKATHON TUTHA LOE RUES\n2026 K\nHOSTED BY\nCYBER CRIME WING\nA Cyber Hackathon on\n1. Agentic Al for Cybercrime Investigation\n2. Agentic Al for-Cyber Patrolling & Digital\nIntellige"
       },
       {
         "source_file": "1040-SEM-03.pdf",
@@ -391,8 +391,7 @@
         "DISTRICT": 3,
         "USERID": 2,
         "FILE": 358,
-        "NAME": 15,
-        "PHONE": 3,
+        "NAME": 17,
         "ID": 2,
         "ADDR": 100,
         "IMEI": 3,
@@ -462,28 +461,28 @@
     },
     "case_summary_ocr_block": {
       "total_pages": 16,
-      "needs_review_count": 12,
-      "mean_confidence": 87.94,
+      "needs_review_count": 10,
+      "mean_confidence": 92.54,
       "pages": [
         {
           "source_file": "1000281294.jpg",
           "page_number": 1,
           "extract_label": "processed extract (OCR)",
-          "ocr_engine": "tesseract",
-          "languages": "tam+eng",
-          "confidence_score": 33.37,
-          "needs_review": true,
-          "text_chars": 802
+          "ocr_engine": "rapidocr",
+          "languages": "en",
+          "confidence_score": 76.3,
+          "needs_review": false,
+          "text_chars": 1512
         },
         {
           "source_file": "1000288011.jpg",
           "page_number": 1,
           "extract_label": "processed extract (OCR)",
-          "ocr_engine": "tesseract",
-          "languages": "tam+eng",
-          "confidence_score": 66.32,
-          "needs_review": true,
-          "text_chars": 554
+          "ocr_engine": "rapidocr",
+          "languages": "en",
+          "confidence_score": 92.14,
+          "needs_review": false,
+          "text_chars": 624
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -609,11 +608,11 @@
           "source_file": "scanned_caf_512.pdf",
           "page_number": 1,
           "extract_label": "processed extract (OCR)",
-          "ocr_engine": "tesseract",
-          "languages": "tam+eng",
-          "confidence_score": 93.7,
+          "ocr_engine": "rapidocr",
+          "languages": "en",
+          "confidence_score": 98.49,
           "needs_review": false,
-          "text_chars": 318
+          "text_chars": 306
         },
         {
           "source_file": "tamil_fir_scan_512.png",
@@ -628,7 +627,7 @@
       ]
     },
     "case_summary_gaps_and_next_leads": [
-      "12 OCR page(s) flagged for IO review (low OCR confidence, math-repaired ledger rows, date anomalies, or printed-summary conflicts; needs_review=true); verify processed extract (OCR) against original scanned file before citing (FR-6.4, FR-6.5).",
+      "10 OCR page(s) flagged for IO review (low OCR confidence, math-repaired ledger rows, date anomalies, or printed-summary conflicts; needs_review=true); verify processed extract (OCR) against original scanned file before citing (FR-6.4, FR-6.5).",
       "6 same-day sweep(s) (statement has dates only, no exact time); examine beneficiary accounts and bank KYC/alert mobile details.",
       "Bank name is UNKNOWN for accounts in kvbfedral.pdf; do NOT group these accounts under banks named in other files — verify issuing bank/branch via account master, IFSC, or NPCI."
     ]
@@ -909,5 +908,5 @@
     "sbi_false_bridge_blocked": true
   },
   "overall_passed": true,
-  "total_elapsed_sec": 120.884
+  "total_elapsed_sec": 136.363
 }

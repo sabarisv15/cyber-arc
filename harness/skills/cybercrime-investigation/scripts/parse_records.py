@@ -1671,13 +1671,12 @@ def parse_caf_text_pdf(
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     import pdfplumber
     records, rejected = [], []
-    ocr_lang_used = _resolve_ocr_lang(None) if allow_ocr else None
     is_pg = con is not None and getattr(con, "backend", "") == "postgresql"
     with pdfplumber.open(str(path)) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
             text = page.extract_text() or ""
             if not text.strip() and allow_ocr:
-                text, p_conf = _ocr_pdf_page_with_confidence(path, pno - 1, ocr_lang=ocr_lang_used)
+                text, p_conf, p_lang, p_engine = _ocr_pdf_page_auto(path, pno - 1, ocr_lang=None)
                 if is_pg and file_id is not None:
                     needs_rev = bool(p_conf is None or p_conf < _ocr_conf_threshold())
                     with con._con.cursor() as pg_cur:
@@ -1688,7 +1687,9 @@ def parse_caf_text_pdf(
                                  languages, confidence_score, needs_review, extracted_text)
                             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (file_id, page_number)
-                            DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
+                            DO UPDATE SET ocr_engine = EXCLUDED.ocr_engine,
+                                          languages = EXCLUDED.languages,
+                                          confidence_score = EXCLUDED.confidence_score,
                                           needs_review = EXCLUDED.needs_review,
                                           extracted_text = EXCLUDED.extracted_text
                             """,
@@ -1698,8 +1699,8 @@ def parse_caf_text_pdf(
                                 display_name or path.name,
                                 pno,
                                 "processed extract (OCR)",
-                                "tesseract",
-                                ocr_lang_used or _resolve_ocr_lang(None),
+                                p_engine,
+                                p_lang,
                                 p_conf,
                                 needs_rev,
                                 text or "",
@@ -1718,6 +1719,21 @@ def parse_caf_text_pdf(
 
 
 _CACHED_OCR_LANG: Optional[str] = None
+_CACHED_TESS_LANGS: Optional[set] = None
+_CACHED_RAPIDOCR_ENGINE: Any = None
+_RAPIDOCR_INIT_FAILED: bool = False
+
+
+def _installed_tesseract_langs() -> set:
+    global _CACHED_TESS_LANGS
+    if _CACHED_TESS_LANGS is not None:
+        return _CACHED_TESS_LANGS
+    try:
+        import pytesseract  # type: ignore
+        _CACHED_TESS_LANGS = set(pytesseract.get_languages(config="") or [])
+    except Exception:
+        _CACHED_TESS_LANGS = set()
+    return _CACHED_TESS_LANGS
 
 
 def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
@@ -1727,50 +1743,67 @@ def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
         return explicit_lang
     if _CACHED_OCR_LANG is not None:
         return _CACHED_OCR_LANG
-    try:
-        import pytesseract  # type: ignore
-        avail = set(pytesseract.get_languages(config="") or [])
-        if "tam" in avail and "eng" in avail:
-            _CACHED_OCR_LANG = "tam+eng"
-        elif "eng" in avail:
-            _CACHED_OCR_LANG = "eng"
-        else:
-            _CACHED_OCR_LANG = "eng"
-    except Exception:
+    avail = _installed_tesseract_langs()
+    if "tam" in avail and "eng" in avail:
+        _CACHED_OCR_LANG = "tam+eng"
+    elif "eng" in avail:
+        _CACHED_OCR_LANG = "eng"
+    else:
         _CACHED_OCR_LANG = "eng"
     return _CACHED_OCR_LANG
 
 
-def _ocr_conf_threshold() -> float:
-    """FR-6.4 configurable OCR review confidence threshold (0-100, default 70.0)."""
-    raw = os.environ.get("CYBERARC_OCR_CONF_THRESHOLD", "70.0").strip()
+def _get_rapidocr_engine() -> Any:
+    """Lazy-cached RapidOCR (PP-OCRv6) engine with bounded ONNX threads per official RapidOCR docs."""
+    global _CACHED_RAPIDOCR_ENGINE, _RAPIDOCR_INIT_FAILED
+    if _CACHED_RAPIDOCR_ENGINE is not None:
+        return _CACHED_RAPIDOCR_ENGINE
+    if _RAPIDOCR_INIT_FAILED:
+        return None
     try:
-        val = float(raw)
-        if 0.0 <= val <= 100.0:
-            return val
-    except ValueError:
-        pass
-    return 70.0
+        from rapidocr import RapidOCR  # type: ignore
+        n_threads = min(4, max(1, os.cpu_count() or 2))
+        _CACHED_RAPIDOCR_ENGINE = RapidOCR(params={
+            "Global.text_score": 0.3,
+            "EngineConfig.onnxruntime.intra_op_num_threads": n_threads,
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+        })
+        return _CACHED_RAPIDOCR_ENGINE
+    except Exception:
+        _RAPIDOCR_INIT_FAILED = True
+        return None
 
 
-def _ocr_pil_image_with_confidence(
-    img: Any, ocr_lang: Optional[str] = None
-) -> Tuple[str, Optional[float], str]:
-    """Run Tesseract OCR on a Pillow Image, returning (text, mean_confidence_0_100, lang_used).
+def _detect_osd_script_and_rotation(img: Any) -> Tuple[str, float, int, float]:
+    """Run official Tesseract --psm 0 OSD (image_to_osd) to detect dominant script and page rotation.
+    Returns (script_name, script_conf, rotate_deg, orientation_conf)."""
+    avail = _installed_tesseract_langs()
+    if "osd" not in avail:
+        return "", 0.0, 0, 0.0
+    try:
+        import pytesseract  # type: ignore
+        from PIL import Image
+        w, h = img.size
+        max_side = max(w, h)
+        probe = img
+        if max_side > 1600:
+            scale = 1600.0 / max_side
+            probe = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.BILINEAR)
+        osd = pytesseract.image_to_osd(probe, output_type=pytesseract.Output.DICT)
+        script = str(osd.get("script") or "").strip()
+        script_conf = float(osd.get("script_conf") or 0.0)
+        rotate = int(osd.get("rotate") or 0)
+        orient_conf = float(osd.get("orientation_conf") or 0.0)
+        return script, script_conf, rotate, orient_conf
+    except Exception:
+        return "", 0.0, 0, 0.0
 
-    Uses pytesseract.image_to_string and pytesseract.image_to_data(Output.DICT) per official
-    pytesseract documentation, applying Pillow ImageOps.exif_transpose for camera orientation.
-    """
+
+def _run_tesseract_pil(oriented: Any, lang: str) -> Tuple[str, Optional[float]]:
+    """Run Tesseract OCR on an already-oriented Pillow Image with Unicode NFC & ZWNJ normalization."""
     import pytesseract  # type: ignore
-    from PIL import ImageOps
-
-    oriented = ImageOps.exif_transpose(img)
-    if oriented.mode not in ("RGB", "L"):
-        oriented = oriented.convert("RGB")
-    lang = _resolve_ocr_lang(ocr_lang)
-    # Normalize Unicode NFC and strip Tesseract Tamil stray ZWNJ/ZWJ (\u200c/\u200d) so
-    # PostgreSQL GIN full-text search (@@) and anonymizer regexes match Tamil words cleanly.
     import unicodedata
+
     text = unicodedata.normalize("NFC", pytesseract.image_to_string(oriented, lang=lang) or "")
     text = text.replace("\u200c", "").replace("\u200d", "")
     conf_val: Optional[float] = None
@@ -1785,13 +1818,160 @@ def _ocr_pil_image_with_confidence(
             conf_val = round(sum(confs) / len(confs), 2)
     except Exception:
         conf_val = None
+    return text, conf_val
+
+
+def _run_rapidocr_pil(oriented: Any) -> Tuple[str, Optional[float]]:
+    """Run RapidOCR (PP-OCRv6) on an oriented Pillow Image and assemble reading-order text lines."""
+    engine = _get_rapidocr_engine()
+    if engine is None:
+        return "", None
+    import numpy as np
+    from PIL import Image
+    import unicodedata
+
+    img_in = oriented.convert("RGB") if oriented.mode != "RGB" else oriented
+    w, h = img_in.size
+    if max(w, h) > 2200:
+        scale = 2200.0 / max(w, h)
+        img_in = img_in.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+    arr = np.array(img_in)
+    res = engine(arr)
+    boxes = getattr(res, "boxes", None)
+    txts = getattr(res, "txts", None)
+    scores = getattr(res, "scores", None)
+    if boxes is None or txts is None or len(txts) == 0:
+        return "", None
+
+    items = []
+    confs: List[float] = []
+    heights: List[float] = []
+    for idx in range(len(txts)):
+        t = str(txts[idx] or "").strip()
+        if not t:
+            continue
+        sc = float(scores[idx]) if scores is not None and idx < len(scores) else 0.85
+        pts = boxes[idx]
+        xs = [float(p[0]) for p in pts]
+        ys = [float(p[1]) for p in pts]
+        x0, x1 = min(xs), max(xs)
+        y0, y1 = min(ys), max(ys)
+        bh = max(4.0, y1 - y0)
+        heights.append(bh)
+        confs.append(sc * 100.0)
+        items.append((0.5 * (y0 + y1), x0, y0, y1, bh, t))
+
+    if not items:
+        return "", None
+
+    heights_sorted = sorted(heights)
+    med_h = heights_sorted[len(heights_sorted) // 2]
+    y_tol = max(8.0, 0.55 * med_h)
+
+    # Group into horizontal reading lines via Y-center band clustering
+    items.sort(key=lambda it: (it[0], it[1]))
+    lines: List[List[Tuple[float, float, float, float, float, str]]] = []
+    line_y: List[float] = []
+    for it in items:
+        yc = it[0]
+        placed = False
+        if lines and abs(yc - line_y[-1]) <= y_tol:
+            lines[-1].append(it)
+            line_y[-1] = sum(x[0] for x in lines[-1]) / len(lines[-1])
+            placed = True
+        if not placed:
+            lines.append([it])
+            line_y.append(yc)
+
+    out_lines: List[str] = []
+    for ln in lines:
+        ln.sort(key=lambda it: it[1])
+        out_lines.append(" ".join(it[5] for it in ln))
+
+    text = unicodedata.normalize("NFC", "\n".join(out_lines))
+    mean_conf = round(sum(confs) / len(confs), 2) if confs else None
+    return text, mean_conf
+
+
+def _ocr_conf_threshold() -> float:
+    """FR-6.4 configurable OCR review confidence threshold (0-100, default 70.0)."""
+    raw = os.environ.get("CYBERARC_OCR_CONF_THRESHOLD", "70.0").strip()
+    try:
+        val = float(raw)
+        if 0.0 <= val <= 100.0:
+            return val
+    except ValueError:
+        pass
+    return 70.0
+
+
+def _ocr_pil_image_auto(
+    img: Any, ocr_lang: Optional[str] = None
+) -> Tuple[str, Optional[float], str, str]:
+    """Universal script-aware OCR on a Pillow Image, returning (text, mean_conf_0_100, lang_used, engine_used).
+
+    Follows official Tesseract ImproveQuality / OSD (--psm 0) guidance and OCRmyPDF 17 RapidOCR architecture:
+    - Explicit ocr_lang (e.g. 'tam+eng', 'eng') runs Tesseract directly with that language.
+    - Automatic mode runs Tesseract OSD to detect page orientation and dominant script:
+      * Tamil script -> Tesseract 'tam+eng' (preserves Tamil Unicode + GIN FTS).
+      * Non-Tamil (Latin / English / mixed symbols / photographed scans) -> RapidOCR (PP-OCRv6),
+        avoiding multi-script Tamil-junk injection while reading camera photos, handwriting & speckled xerox cleanly.
+      * Fallback to Tesseract 'eng' if RapidOCR unavailable, or probe 'tam+eng' only if OSD failed / low conf.
+    """
+    from PIL import ImageOps
+
+    oriented = ImageOps.exif_transpose(img)
+    if oriented.mode not in ("RGB", "L"):
+        oriented = oriented.convert("RGB")
+
+    # Explicit language override -> honor directly with Tesseract
+    if ocr_lang and ocr_lang.strip().lower() != "auto":
+        txt, conf = _run_tesseract_pil(oriented, ocr_lang.strip())
+        return txt, conf, ocr_lang.strip(), "tesseract"
+
+    # Official Tesseract --psm 0 OSD: detect rotation & script
+    script, _script_conf, rotate_deg, orient_conf = _detect_osd_script_and_rotation(oriented)
+    if rotate_deg in (90, 180, 270) and orient_conf >= 2.0:
+        # Tesseract OSD 'rotate' is clockwise degrees needed to make text upright; PIL rotate is CCW
+        oriented = oriented.rotate(-rotate_deg, expand=True)
+
+    avail = _installed_tesseract_langs()
+    if script == "Tamil" and "tam" in avail:
+        lang = "tam+eng" if "eng" in avail else "tam"
+        txt, conf = _run_tesseract_pil(oriented, lang)
+        return txt, conf, lang, "tesseract"
+
+    # Primary non-Tamil OCR: RapidOCR (PP-OCRv6) — handles camera skew, noise, stamps & handwriting cleanly
+    r_txt, r_conf = _run_rapidocr_pil(oriented)
+    if r_txt.strip():
+        # Safety probe for bilingual/Tamil pages where OSD could not detect script or RapidOCR struggled
+        if (not script or (r_conf is not None and r_conf < 65.0)) and "tam" in avail:
+            t_lang = "tam+eng" if "eng" in avail else "tam"
+            t_txt, t_conf = _run_tesseract_pil(oriented, t_lang)
+            tamil_words = re.findall(r"[\u0B80-\u0BFF]{3,}", t_txt)
+            if len(tamil_words) >= 5 and (t_conf or 0.0) > (r_conf or 0.0):
+                return t_txt, t_conf, t_lang, "tesseract"
+        return r_txt, r_conf, "en", "rapidocr"
+
+    # Fallback if RapidOCR unavailable or produced empty text: Tesseract 'eng' (never blind tam+eng on Latin)
+    fallback_lang = "eng" if "eng" in avail else _resolve_ocr_lang(None)
+    txt, conf = _run_tesseract_pil(oriented, fallback_lang)
+    return txt, conf, fallback_lang, "tesseract"
+
+
+def _ocr_pil_image_with_confidence(
+    img: Any, ocr_lang: Optional[str] = None
+) -> Tuple[str, Optional[float], str]:
+    """Run universal script-aware OCR on a Pillow Image, returning (text, mean_confidence_0_100, lang_used)."""
+    text, conf_val, lang, _engine = _ocr_pil_image_auto(img, ocr_lang=ocr_lang)
     return text, conf_val, lang
 
 
-def _ocr_pdf_page_with_confidence(
+def _ocr_pdf_page_auto(
     path: Path, page_idx: int, ocr_lang: Optional[str] = None
-) -> Tuple[str, Optional[float]]:
-    """OCR one scanned PDF page at 300 DPI via pymupdf + pytesseract, returning (text, mean_confidence_0_100)."""
+) -> Tuple[str, Optional[float], str, str]:
+    """OCR one scanned PDF page at 300 DPI via pymupdf + script-aware OSD/RapidOCR/Tesseract routing.
+    Returns (text, mean_confidence_0_100, lang_used, engine_used)."""
     import pymupdf  # type: ignore
     from PIL import Image
 
@@ -1799,10 +1979,17 @@ def _ocr_pdf_page_with_confidence(
     try:
         pix = doc[page_idx].get_pixmap(dpi=300)
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        text, conf_val, _ = _ocr_pil_image_with_confidence(img, ocr_lang=ocr_lang)
-        return text, conf_val
+        return _ocr_pil_image_auto(img, ocr_lang=ocr_lang)
     finally:
         doc.close()
+
+
+def _ocr_pdf_page_with_confidence(
+    path: Path, page_idx: int, ocr_lang: Optional[str] = None
+) -> Tuple[str, Optional[float]]:
+    """OCR one scanned PDF page at 300 DPI, returning (text, mean_confidence_0_100)."""
+    text, conf_val, _lang, _engine = _ocr_pdf_page_auto(path, page_idx, ocr_lang=ocr_lang)
+    return text, conf_val
 
 
 def _ocr_pdf_page(path: Path, page_idx: int, ocr_lang: Optional[str] = None) -> str:
@@ -2095,9 +2282,10 @@ def _ingest_image_file(
         ocr_text: Optional[str] = None
         ocr_conf: Optional[float] = None
         ocr_lang_used: Optional[str] = None
+        ocr_engine_used: str = "tesseract"
         if allow_ocr:
             try:
-                raw_txt, ocr_conf, ocr_lang_used = _ocr_pil_image_with_confidence(img)
+                raw_txt, ocr_conf, ocr_lang_used, ocr_engine_used = _ocr_pil_image_auto(img, ocr_lang=None)
                 ocr_text = raw_txt.strip() or None
             except Exception as e:
                 warnings.append(f"Image OCR unavailable: {e}")
@@ -2136,7 +2324,9 @@ def _ingest_image_file(
                          languages, confidence_score, needs_review, extracted_text)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (file_id, page_number)
-                    DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
+                    DO UPDATE SET ocr_engine = EXCLUDED.ocr_engine,
+                                  languages = EXCLUDED.languages,
+                                  confidence_score = EXCLUDED.confidence_score,
                                   needs_review = EXCLUDED.needs_review,
                                   extracted_text = EXCLUDED.extracted_text
                     """,
@@ -2146,8 +2336,8 @@ def _ingest_image_file(
                         display_name,
                         1,
                         "processed extract (OCR)",
-                        "tesseract",
-                        ocr_lang_used or _resolve_ocr_lang(None),
+                        ocr_engine_used,
+                        ocr_lang_used or "en",
                         ocr_conf,
                         needs_rev,
                         ocr_text or "",
@@ -3622,13 +3812,12 @@ def _ingest_single_item(
                     n_pages = len(doc)
                     doc.close()
                     start_idx = max(0, min(int(resume_from_page or 0), n_pages))
-                    ocr_lang_used = _resolve_ocr_lang(None)
                     page_texts: List[str] = []
                     is_pg_con = getattr(con, "backend", "") == "postgresql"
                     for page_idx in range(start_idx, n_pages):
                         pno = page_idx + 1
                         try:
-                            p_txt, p_conf = _ocr_pdf_page_with_confidence(fpath, page_idx, ocr_lang=ocr_lang_used)
+                            p_txt, p_conf, p_lang, p_engine = _ocr_pdf_page_auto(fpath, page_idx, ocr_lang=None)
                             if is_pg_con:
                                 needs_rev = bool(p_conf is None or p_conf < _ocr_conf_threshold())
                                 with con._con.cursor() as pg_cur:
@@ -3639,11 +3828,13 @@ def _ingest_single_item(
                                              languages, confidence_score, needs_review, extracted_text)
                                         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                                         ON CONFLICT (file_id, page_number)
-                                        DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
+                                        DO UPDATE SET ocr_engine = EXCLUDED.ocr_engine,
+                                                      languages = EXCLUDED.languages,
+                                                      confidence_score = EXCLUDED.confidence_score,
                                                       needs_review = EXCLUDED.needs_review,
                                                       extracted_text = EXCLUDED.extracted_text
                                         """,
-                                        (con.case_id, file_id, fname, pno, "processed extract (OCR)", "tesseract", ocr_lang_used, p_conf, needs_rev, p_txt),
+                                        (con.case_id, file_id, fname, pno, "processed extract (OCR)", p_engine, p_lang, p_conf, needs_rev, p_txt),
                                     )
                                 con.commit()
                             if p_txt.strip():

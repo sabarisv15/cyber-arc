@@ -134,12 +134,19 @@ def _apply_balance_sign(val: Decimal, cr_dr: str | None) -> Decimal:
 
 
 def normalize_row_cells(row: list) -> list[str]:
-    """Rejoin universal OCR split-decimal cells (e.g. ['4200.', '00'] or ['835805', '25 CR']) and fix '6:00' -> '6.00'."""
+    """Rejoin universal OCR split-decimal cells (e.g. ['4200.', '00'] or ['835805', '25 CR']),
+    fix '6:00' -> '6.00', and normalize OCR dot-for-comma thousands separators ('114.398.41' -> '114,398.41')."""
     cells = [str(c).strip() for c in row]
     out: list[str] = []
     i = 0
     while i < len(cells):
-        cur_fix = re.sub(r"^([+-]?\d[\d,]*):(\d{2})$", r"\1.\2", cells[i])
+        # Universal OCR dot-for-comma thousands artifact (e.g., 114.398.41 or 1.125.000.00 -> 114,398.41)
+        cur_fix = re.sub(
+            r"(?<![0-9.])(\d{1,3}(?:\.\d{3})+)\.(\d{2})(?![0-9])",
+            lambda m: m.group(1).replace(".", ",") + "." + m.group(2),
+            cells[i],
+        )
+        cur_fix = re.sub(r"^([+-]?\d[\d,]*):(\d{2})$", r"\1.\2", cur_fix)
         if i + 1 < len(cells):
             nxt = cells[i + 1]
             m1 = re.fullmatch(r"([+-]?\d[\d,]*)\.", cur_fix)
@@ -593,6 +600,64 @@ def _parse_event_ymd(date_str: str) -> tuple[int, int, int] | None:
     return None
 
 
+def _is_plausible_ocr_num_slip(ocr_val: Decimal, ver_val: Decimal) -> bool:
+    """Return True iff ver_val is plausibly an OCR digit slip/drop/decimal-shift of ocr_val
+    (uses exact digit-string edit distance, dropped-digit subsequence, or 10x/100x decimal shift —
+    never blind relative-magnitude closeness that would conflate unrelated money figures)."""
+    a = abs(ver_val)
+    b = abs(ocr_val)
+    if a == b:
+        return True
+    if a == 0 or b == 0:
+        return False
+    # Exact decimal-point shift (10x / 100x)
+    for mult in (Decimal("10"), Decimal("100")):
+        if abs(a - b * mult) <= Decimal("0.01") or abs(a * mult - b) <= Decimal("0.01"):
+            return True
+    # Digit-string edit distance OR dropped-digit subsequence (e.g. '106129' inside '106091129')
+    s_ver = f"{a:.2f}".replace(".", "")
+    s_ocr = f"{b:.2f}".replace(".", "")
+    s_ocr_int = f"{b:.0f}" if b == b.to_integral_value() else s_ocr
+    if len(s_ocr_int) >= 4 and len(s_ocr_int) < len(s_ver):
+        it = iter(s_ver)
+        if all(ch in it for ch in s_ocr_int):
+            return True
+    m_len, n_len = len(s_ver), len(s_ocr)
+    dp = list(range(n_len + 1))
+    for r_i, ch1 in enumerate(s_ver, 1):
+        prev_d = dp[0]
+        dp[0] = r_i
+        for c_j, ch2 in enumerate(s_ocr, 1):
+            tmp_d = dp[c_j]
+            dp[c_j] = prev_d if ch1 == ch2 else 1 + min(prev_d, dp[c_j], dp[c_j - 1])
+            prev_d = tmp_d
+    return dp[n_len] <= max(2, max(m_len, n_len) // 3)
+
+
+def _infer_disjoint_rel_col_roles(events: list[dict]) -> tuple[set[int], set[int]]:
+    """Infer right-relative Debit vs Credit column offsets (len(raw) - amt_col_idx)
+    from exact running-balance matches across the section. Requires TWO DISTINCT,
+    DISJOINT columns so a single unlabeled Amount column can NEVER guess direction."""
+    deb_rel: set[int] = set()
+    cred_rel: set[int] = set()
+    for j in range(1, len(events)):
+        ej = events[j]
+        ci = ej.get("amt_col_idx")
+        raw_j = ej.get("raw") or []
+        if ci is None or not raw_j:
+            continue
+        rel = len(raw_j) - int(ci)
+        d_j = ej["bal"] - events[j - 1]["bal"]
+        if d_j != 0 and any(a > 0 and abs(abs(d_j) - a) <= Decimal("0.01") for a in (ej.get("amts") or [])):
+            if d_j < 0:
+                deb_rel.add(rel)
+            else:
+                cred_rel.add(rel)
+    if deb_rel and cred_rel and deb_rel.isdisjoint(cred_rel):
+        return deb_rel, cred_rel
+    return set(), set()
+
+
 def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bridge: int = 8) -> dict:
     """
     Universal running-balance verifier with exact Decimal arithmetic.
@@ -649,39 +714,30 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
             "repaired": was_repaired,
         })
 
+    sec_deb_rel, sec_cred_rel = _infer_disjoint_rel_col_roles(events)
+
+    def _ev_unambiguous_dir(ev_item: dict) -> str | None:
+        h = ev_item.get("dir_hint") or ev_item.get("col_dir_hint")
+        if h in ("debit", "credit"):
+            return h
+        ci = ev_item.get("amt_col_idx")
+        raw_r = ev_item.get("raw") or []
+        if ci is not None and raw_r and sec_deb_rel and sec_cred_rel:
+            rel = len(raw_r) - int(ci)
+            if rel in sec_deb_rel:
+                return "debit"
+            if rel in sec_cred_rel:
+                return "credit"
+        return None
+
     start_idx = 0
     if opening_balance is None:
         # Never silently drop row 0 when no printed Opening Balance exists!
         # Step 1: Determine row 0 direction via explicit DR/CR hint, header Debit/Credit column role,
-        #         OR empirical two-column consensus from subsequent exact-balance rows on the same table.
+        #         OR empirical disjoint two-column consensus across the section.
         ev0 = events[0]
         ev0_amts = [a for a in (ev0.get("amts") or []) if a > 0]
-        ev0_dir = ev0.get("dir_hint") or ev0.get("col_dir_hint")
-        if ev0_dir is None and len(ev0_amts) == 1 and ev0.get("amt_col_idx") is not None and len(events) >= 3:
-            deb_cols: set[int] = set()
-            cred_cols: set[int] = set()
-            t0 = (ev0.get("page"), ev0.get("table"))
-            for j in range(1, len(events)):
-                ej = events[j]
-                if (ej.get("page"), ej.get("table")) != t0:
-                    continue
-                ci = ej.get("amt_col_idx")
-                if ci is None:
-                    continue
-                d_j = ej["bal"] - events[j - 1]["bal"]
-                if d_j != 0 and any(a > 0 and abs(abs(d_j) - a) <= Decimal("0.01") for a in (ej.get("amts") or [])):
-                    if d_j < 0:
-                        deb_cols.add(ci)
-                    else:
-                        cred_cols.add(ci)
-            c0 = ev0["amt_col_idx"]
-            # Require evidence of TWO DISTINCT, DISJOINT Debit vs Credit columns before consensus!
-            # A single unlabeled 'Amount' column with same-sign rows CANNOT disambiguate row 0.
-            if deb_cols and cred_cols and deb_cols.isdisjoint(cred_cols):
-                if c0 in deb_cols:
-                    ev0_dir = "debit"
-                elif c0 in cred_cols:
-                    ev0_dir = "credit"
+        ev0_dir = _ev_unambiguous_dir(ev0)
 
         if ev0_dir in ("debit", "credit") and len(ev0_amts) == 1:
             a0 = ev0_amts[0]
@@ -764,6 +820,30 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
                             break
                 if len(sols) == 1:
                     sol = sols[0]
+                    # Anti-hallucination guard: never allow a multi-row bridge to overwrite a cleanly
+                    # printed OCR balance with an unrelated fabricated number (e.g. swapped rows).
+                    # Only repair intermediate balances that were missing, echoed prev/target balance,
+                    # or match a plausible OCR digit slip.
+                    bridge_plausible = True
+                    chk_b = prev_bal
+                    for off, (signed_a, _abs_a) in enumerate(sol):
+                        chk_b += signed_a
+                        was_missing_bal = (not window[off]["amts"]) and (off < k - 1)
+                        if not was_missing_bal and abs(chk_b - window[off]["bal"]) > Decimal("0.01"):
+                            ocr_b = window[off]["bal"]
+                            is_echo = (
+                                abs(ocr_b - prev_bal) <= Decimal("0.01")
+                                or abs(ocr_b - target_bal) <= Decimal("0.01")
+                            )
+                            is_split_frag = (
+                                (abs(ocr_b) < Decimal("100") and ocr_b == ocr_b.to_integral_value())
+                                or any(abs(a - chk_b) <= Decimal("0.01") for a in (window[off].get("amts") or []))
+                            )
+                            if not is_echo and not is_split_frag and not _is_plausible_ocr_num_slip(ocr_b, chk_b):
+                                bridge_plausible = False
+                                break
+                    if not bridge_plausible:
+                        continue
                     cur_b = prev_bal
                     for off, (signed_a, abs_a) in enumerate(sol):
                         cur_b += signed_a
@@ -797,35 +877,18 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
             nxt_d = nxt["bal"] - b
             if any(a2 > 0 and abs(abs(nxt_d) - a2) <= Decimal("0.01") for a2 in nxt["amts"]):
                 abs_d = abs(delta)
-                plausible_slip = (not cands)
-                if not plausible_slip:
-                    s_det = f"{abs_d:.2f}".replace(".", "")
+                ev_dir_s3 = _ev_unambiguous_dir(ev)
+                dir_ok = (
+                    ev_dir_s3 is None
+                    or (ev_dir_s3 == "debit" and delta < 0)
+                    or (ev_dir_s3 == "credit" and delta > 0)
+                )
+                plausible_slip = (not cands) and dir_ok
+                if not plausible_slip and dir_ok:
                     for ca in cands:
                         if ca <= 0:
                             continue
-                        s_ocr = f"{ca:.2f}".replace(".", "")
-                        # Relative tolerance OR decimal shift (10x/100x OCR missed dot) OR small Levenshtein distance
-                        max_v = max(abs_d, ca)
-                        if max_v > 0 and (abs(abs_d - ca) / max_v) <= Decimal("0.35"):
-                            plausible_slip = True
-                            break
-                        if abs(abs_d - ca * Decimal("10")) <= Decimal("0.01") or abs(abs_d * Decimal("10") - ca) <= Decimal("0.01"):
-                            plausible_slip = True
-                            break
-                        if abs(abs_d - ca * Decimal("100")) <= Decimal("0.01") or abs(abs_d * Decimal("100") - ca) <= Decimal("0.01"):
-                            plausible_slip = True
-                            break
-                        # Fast exact Levenshtein distance on digit strings (pure stdlib)
-                        m_len, n_len = len(s_det), len(s_ocr)
-                        dp = list(range(n_len + 1))
-                        for r_i, ch1 in enumerate(s_det, 1):
-                            prev_d = dp[0]
-                            dp[0] = r_i
-                            for c_j, ch2 in enumerate(s_ocr, 1):
-                                tmp_d = dp[c_j]
-                                dp[c_j] = prev_d if ch1 == ch2 else 1 + min(prev_d, dp[c_j], dp[c_j - 1])
-                                prev_d = tmp_d
-                        if dp[n_len] <= max(2, max(m_len, n_len) // 3):
+                        if _is_plausible_ocr_num_slip(ca, abs_d):
                             plausible_slip = True
                             break
                 if plausible_slip:
@@ -845,7 +908,35 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
                     i += 1
                     continue
 
-        # 4. Unresolved — never guess silently
+        # 4. Page-boundary discontinuity (selected / non-consecutive excerpt pages) vs Unresolved
+        b_confirmed_by_next = False
+        if cands and i + 1 < n:
+            nxt = events[i + 1]
+            nxt_d = nxt["bal"] - b
+            b_confirmed_by_next = any(a2 > 0 and abs(abs(nxt_d) - a2) <= Decimal("0.01") for a2 in nxt["amts"])
+
+        crossed_page = (i > 0 and ev.get("page") is not None and events[i - 1].get("page") is not None and ev.get("page") != events[i - 1].get("page"))
+        ev_amts_pos = [a for a in cands if a > 0]
+        ev_dir_pb = _ev_unambiguous_dir(ev) if crossed_page and b_confirmed_by_next else None
+        if crossed_page and b_confirmed_by_next and ev_dir_pb in ("debit", "credit") and len(ev_amts_pos) == 1:
+            # Non-consecutive excerpt page break: explicitly disclose gap in unresolved (so status stays NEEDS_REVIEW),
+            # while still recording this page's valid first transaction at its printed balance and chaining cleanly!
+            unresolved.append({
+                "reason": "PAGE_BREAK_BALANCE_GAP",
+                "from_page": events[i - 1].get("page"),
+                "to_page": ev.get("page"),
+                "prev_page_closing_balance": str(prev_bal),
+                "next_page_opening_inferred": str((b + ev_amts_pos[0]) if ev_dir_pb == "debit" else (b - ev_amts_pos[0])),
+            })
+            is_deb_pb = (ev_dir_pb == "debit")
+            (debits if is_deb_pb else credits).append(ev_amts_pos[0])
+            _record_txn(ev, is_deb_pb, ev_amts_pos[0], b, False)
+            direct_matches += 1
+            prev_bal = b
+            prev_bal_locked = True
+            i += 1
+            continue
+
         unresolved.append({
             "txn_index": i + 1,
             "page": ev["page"],
@@ -855,11 +946,6 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
             "ocr_amounts": [str(a) for a in cands],
             "raw_tail": [str(x) for x in ev["raw"][-5:]],
         })
-        b_confirmed_by_next = False
-        if cands and i + 1 < n:
-            nxt = events[i + 1]
-            nxt_d = nxt["bal"] - b
-            b_confirmed_by_next = any(a2 > 0 and abs(abs(nxt_d) - a2) <= Decimal("0.01") for a2 in nxt["amts"])
         if b_confirmed_by_next:
             prev_bal = b
             prev_bal_locked = True
