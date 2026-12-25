@@ -1706,14 +1706,22 @@ def render_template_for_case(
 
 
 # ---------------------------------------------------------------------------
-# FR-15.6: Administrator-Only PII Anonymisation Export (Zero-Leak Verified)
+# FR-15.6: Administrator-Only PII Anonymisation Export (NIST SP 800-122 / 800-188)
 # ---------------------------------------------------------------------------
 _RE_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+# NPCI UPI Consolidated Circular (Sep 2026): username@pspname (bank/TPAP handles without TLD dot)
 _RE_UPI = re.compile(
-    r"\b[A-Za-z0-9._-]{2,}@(?:ok[a-z]+|ybl|ibl|axl|paytm|upi|sbi|hdfcbank|icici|axisbank|kotak|apl|fbl|indus|federal|kvb|indianbank|cnrb|barodampay)[a-z0-9]*\b",
+    r"\b[A-Za-z0-9._-]{2,}@(?:"
+    r"ok[a-z]+|ybl|ibl|axl|paytm|pt[a-z]{2,8}|upi|sbi|hdfc(?:bank)?|icici(?:bank)?|axis(?:bank)?|"
+    r"kotak|apl|fbl|indus|federal|kvb|indianbank|cnrb|barodampay|jio|airtel|idfc(?:bank)?|rbl|"
+    r"yes(?:bank)?|pnb|boi|bob|canara|unionbank|uboi|uco|iob|cbi|mahb|psb|sib|tmb|csb|cub|dcb|"
+    r"bandhan|au|equitas|slice|cred|fam|superyes|naviaxis|wa(?:axis|hdfcbank|icici|sbi)|"
+    r"freecharge|mobikwik|amazonpay|gpay|phonepe|bharatpe|razorpay|pinelabs|jupiteraxis|postbank"
+    r")[a-z0-9]*\b",
     re.IGNORECASE,
 )
 _RE_PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
+# RBI Uniform Routing Code standard: 4-letter bank code + '0' + 6-char branch code
 _RE_IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
 _RE_IPV4 = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
 _RE_IPV6 = re.compile(r"\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b")
@@ -1723,36 +1731,242 @@ _RE_PASSPORT = re.compile(r"\b[A-PR-WYZ][1-9]\d{6}\b")
 _RE_EPIC = re.compile(r"\b[A-Z]{3}\d{7}\b")
 _RE_VEHICLE_REG = re.compile(r"\b(?:AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UP|WB)[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b")
 _RE_CRYPTO_ETH = re.compile(r"\b0x[a-fA-F0-9]{40}\b")
+# Bitcoin Bech32 (bc1...) and legacy Base58Check P2PKH (1...) / P2SH (3...) addresses
 _RE_CRYPTO_BTC = re.compile(r"\bbc1[ac-hj-np-z02-9]{25,62}\b")
+_RE_CRYPTO_BTC_LEGACY = re.compile(r"\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b")
 _RE_CRYPTO_TRON = re.compile(r"\bT[1-9A-HJ-NP-Za-km-z]{33}\b")
 _RE_CRIME_REF = re.compile(r"\b(?:Cr\.?\s*No\.?|Crime\s*No\.?|FIR\s*No\.?)\s*[:#-]?\s*[A-Za-z0-9/_-]{2,24}\b", re.IGNORECASE)
 _RE_PINCODE_LABELED = re.compile(r"\b(?:PIN|Pin\s*Code|Pincode)[\s:-]*([1-9]\d{5})\b", re.IGNORECASE)
+_RE_ALREADY_TOKEN = re.compile(
+    r"^(?:NAME|PARTY|PHONE|EMAIL|UPI|ACCT|IFSC|UTR|IP|ID|ADDR|CRIME|STATION|DISTRICT|FILE|"
+    r"IMEI|IMSI|ICCID|ACK|LOC|CHAT|USERID|SESSION|PIN|PAN|AADHAAR|PASSPORT|VEH|WALLET|MAC|NUMID)_\d{3,}$"
+)
+_RE_ALREADY_TOKEN_HEAD = re.compile(
+    r"^(?:NAME|PARTY|PHONE|EMAIL|UPI|ACCT|IFSC|UTR|IP|ID|ADDR|CRIME|STATION|DISTRICT|FILE|"
+    r"IMEI|IMSI|ICCID|ACK|LOC|CHAT|USERID|SESSION|PIN|PAN|AADHAAR|PASSPORT|VEH|WALLET|MAC|NUMID)(?:_\d{3,})?$"
+)
+_RE_TOKEN_INLINE = re.compile(
+    r"\b(?:NAME|PARTY|PHONE|EMAIL|UPI|ACCT|IFSC|UTR|IP|ID|ADDR|CRIME|STATION|DISTRICT|FILE|"
+    r"IMEI|IMSI|ICCID|ACK|LOC|CHAT|USERID|SESSION|PIN|PAN|AADHAAR|PASSPORT|VEH|WALLET|MAC|NUMID)_\d{3,}\b"
+)
+# Labeled person names:
+#  1) Space-separated labels require Title Case or ALL-CAPS (prevents "victim phone number is" over-redaction)
+#  2) Explicit colon/dash labels ("complainant: <name>", "suspect: <name>") also match lowercase names
 _RE_LABELED_NAME = re.compile(
-    r"(\b(?:Complainant|Victim|Accused|Suspect|Beneficiary|Account\s*Holder|Subscriber|Remitter|Father(?:'s)?\s*Name|S/o|D/o|W/o|Inspector|Sub-Inspector|Investigating\s*Officer)(?:\s*[:\-]\s*|\s+))([A-Z][A-Za-z.]{1,24}(?:\s+[A-Z][A-Za-z.]{0,24}){0,3})"
+    r"(\b(?i:Complainant|Victim|Accused|Suspect|Beneficiary|Account\s*Holder|Subscriber|Remitter|"
+    r"Father(?:'s)?\s*Name|S/o|D/o|W/o|Inspector|Sub-Inspector|Investigating\s*Officer)"
+    r"(?:\s*[:\-]\s*|\s+))"
+    r"([A-Z][A-Za-z.]{1,24}(?:[ \t]+[A-Z][A-Za-z.]{0,24}){0,3})(?!\s*:)"
+)
+_RE_LABELED_NAME_COLON = re.compile(
+    r"(\b(?i:Complainant|Victim|Accused|Suspect|Beneficiary|Account\s*Holder|Subscriber(?:\s*Name)?|"
+    r"Customer\s*Name|Remitter|Father(?:'s)?\s*Name|S/o|D/o|W/o)"
+    r"\s*[:\-]\s*)"
+    r"([A-Za-z][A-Za-z.]{1,24}(?:[ \t]+[A-Za-z][A-Za-z.]{0,24}){0,3})(?!\s*:)"
+)
+_RE_RELATION_NAME = re.compile(
+    r"(\b(?:S/o|D/o|W/o)\.?\s+)"
+    r"((?:(?!(?:residing|r/o|aged|at|of)\b)[A-Za-z][A-Za-z.]{1,24})(?:[ \t]+(?!(?:residing|r/o|aged|at|of)\b)[A-Za-z][A-Za-z.]{0,24}){0,3})",
+    re.IGNORECASE,
+)
+_RE_HONORIFIC_NAME = re.compile(
+    r"(\b(?:Mr|Mrs|Ms|Miss|Dr|Shri|Smt|Thiru|Thirumathi|Selvi)\.?\s+)"
+    r"([A-Z][A-Za-z.]{1,24}(?:[ \t]+[A-Z][A-Za-z.]{0,24}){0,2})(?!\s*:)"
+)
+# Tamil Unicode (\u0B80-\u0BFF) labeled names (incl. Tamil initials with dots like "சு. அருண் குமார்"), honorifics & addresses
+_RE_TAMIL_LABELED_NAME = re.compile(
+    r"((?:புகார்தாரர்|பாதிக்கப்பட்டவர்|குற்றம்\s*சாட்டப்பட்டவர்|சந்தேக\s*நபர்|"
+    r"பெயர்|தந்தை\s*பெயர்|கணவர்\s*பெயர்|திரு\.?|திருமதி\.?|செல்வி\.?|"
+    r"ஆய்வாளர்|உதவி\s*ஆய்வாளர்)(?:\s*[:\-]\s*|\s+))"
+    r"([\u0B80-\u0BFF]{1,}\.?(?:\s+[\u0B80-\u0BFF]{1,}\.?){0,3})"
+)
+_RE_TAMIL_LABELED_ADDR = re.compile(
+    r"((?:முகவரி|வசிக்கும்\s*முகவரி|இருப்பிடம்)\s*[:\-]\s*)([^\n\r;|]{4,140})"
+)
+_RE_TAMIL_RESIDENCE_PREFIX = re.compile(
+    r"(?:(?<=^)|(?<=[\n\r.;:|]))\s*([\u0B80-\u0BFF0-9,\s/\-]{4,80}?)"
+    r"(\s+(?:வசிக்கும்|பகுதியைச்?\s*சேர்ந்த|நகரைச்?\s*சேர்ந்த|மாவட்டத்தைச்?\s*சேர்ந்த))"
 )
 _RE_LABELED_ADDR = re.compile(
-    r"(\b(?:Address|Residence|Residing\s*at|R/o)\s*[:\-]\s*)([^\n\r;|]{5,120})",
+    r"(\b(?:(?:(?:Communication|Permanent|Residential|Present|Mailing|Customer)?\s*Address|Residence)\s*[:\-]\s*|"
+    r"(?:Residing\s+at|R/o)(?:\s*[:\-]\s*|\s+)))([^\n\r;|]{5,180})",
+    re.IGNORECASE,
+)
+_RE_LABELED_BRANCH = re.compile(
+    r"(\bBRANCH(?:\s*NAME)?\s*[:\-]\s*)([A-Za-z][A-Za-z0-9.&'\- ]{2,42}?)(?=\s*(?:\bSTATEMENT\b|\bACCOUNT\b|\bIFSC\b|\bCODE\b|\bADDRESS\b|\bPAGE\b|\bPERIOD\b|[|,\n\r]|$))",
+    re.IGNORECASE,
+)
+_RE_HTML_ADDR_CELL = re.compile(
+    r"(<td>\s*(?:(?:Communication|Permanent|Residential|Present|Mailing|Customer)\s*)?Address\s*</td>\s*<td>\s*[:\-]?\s*)([^<]{4,260}?)(?=\s*</td>)",
+    re.IGNORECASE | re.DOTALL,
+)
+_RE_SO_CLAUSE_ADDR = re.compile(
+    r"(\b(?:S/o|D/o|W/o)\.?\s+[A-Za-z0-9._ ]{2,44}(?:,\s*|\s+(?:residing\s+at|r/o)\s+))([^\n\r;|]{6,160})",
+    re.IGNORECASE,
+)
+_RE_PIN_ADDR_LINE = re.compile(
+    r"(?:^|[\n\r])\s*([A-Za-z0-9][A-Za-z0-9 ,./&#\-]{6,140}?(?:,|\b(?:Street|St|Road|Rd|Nagar|Colony|Palayam|Puram|Village|Taluk|District|PIN|Pincode|House|Flat|Door|Plot|Post|PO|No\.?)\b)[A-Za-z0-9 ,./&#\-]{0,80}?\b[1-9]\d{5}\b)",
     re.IGNORECASE,
 )
 _RE_LABELED_DOB = re.compile(
-    r"(\b(?:DOB|Date\s*of\s*Birth)\s*[:\-]\s*)([0-9]{1,4}[/\-.][0-9A-Za-z]{1,3}[/\-.][0-9]{2,4})",
+    r"((?:\b(?:DOB|Date\s*of\s*Birth|D\.O\.B\.?)|பிறந்த\s*தேதி)(?:\s*[:\-]\s*|\s+))([0-9]{1,4}[/\-.][0-9A-Za-z]{1,3}[/\-.][0-9]{2,4})",
     re.IGNORECASE,
 )
-_RE_IN_PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
+# Indian mobile numbers: 10-digit contiguous OR 5-5, 3-3-4, 4-3-3 spaced/hyphenated (horizontal whitespace only — never match across newlines)
+_RE_IN_PHONE = re.compile(
+    r"(?<!\d)(?:\+?91[ \t.-]?)?"
+    r"(?:[6-9]\d{4}[ \t.-]?\d{5}|[6-9]\d{2}[ \t.-]\d{3}[ \t.-]\d{4}|[6-9]\d{3}[ \t.-]\d{3}[ \t.-]\d{3})(?!\d)"
+)
 _RE_LONG_DIGITS = re.compile(r"(?<!\d)\d{9,18}(?!\d)")
 
+# Universal Indian bank statement account-holder & counterparty entity patterns (NIST SP 800-122)
+_RE_BANK_HEADER_PARTY = re.compile(
+    r"(?:(?i:\b(?:M/s\.?|MeSSIs\.?|Messrs\.?|Customer\s*Name|Account\s*Name)\s*[:\-]?\s*)|"
+    r"<td>\s*Name\s*</td>\s*<td>\s*[:\-]?\s*)"
+    r"([A-Z][A-Za-z0-9.&'\-\s]{3,48}?)(?=\s*(?:</td>|\n|\r|\||$))"
+)
+_RE_BANK_NARR_PARTY_PATTERNS = (
+    # IMPS / FTIMPS / UPI slash-delimited counterparty name (supports CR/DR/P2A/P2P/P2M/FO/IFO)
+    re.compile(
+        r"((?i:(?:FT\s*)?IMPS/(?:CR|DR|P2A|P2P|P2M|FO|IFO)|UPI/(?:CR|DR|P2A|P2P|P2M))/[A-Z0-9]{6,22}/(?:[A-Z]{4}0[A-Z0-9]{6}/)?)"
+        r"([A-Za-z][A-Za-z0-9. &'\-]{2,42}?)(?=[/|,\n\r]|$)"
+    ),
+    # Mobile Banking Fund Transfer (MB FTB/<ref>/<party>/<remarks>)
+    re.compile(
+        r"((?i:MB\s+FTB/[A-Z0-9_]{6,24}/))"
+        r"([A-Za-z][A-Za-z0-9. &'\-/]{2,48}?)(?=[|\n\r]|$)"
+    ),
+    # NEFT / RTGS / NFT / RTG / IFN counterparty name after IFSC or bank reference token
+    re.compile(
+        r"((?i:(?:NEFT|RTGS)\s*(?:CR|DR)?[ \t\-/]+[A-Z]{4}[0O][A-Z0-9]{6}[ \t\-/]+|(?:NFT|IFN|RTG)/(?:FBBT)?[A-Z0-9_]{6,28}[ \t/]+))"
+        r"([A-Za-z][A-Za-z0-9. &'\-]{2,48}?)(?=[\-|/\n\r]|\s+\d{6,}|$)"
+    ),
+    # NEFT / RTGS counterparty name placed immediately before UTR/bank ref (e.g., NFT/<PARTY>/<UTR>/<BANK>)
+    re.compile(
+        r"((?i:(?:NFT|RTG|NEFT|RTGS)/))"
+        r"([A-Za-z][A-Za-z. &'\-]{2,42}?)(?=/[A-Z]{4}[A-Z0-9]{6,20})"
+    ),
+    # Cheque / Clearing (including OCR C1g) / Internal Fund Transfer counterparty name
+    re.compile(
+        r"((?i:(?:CHQ\s*PAID[ \t\-]*(?:SELF[ \t\-]*)?|(?:To|By)\s*C[l1]g\s*:\s*|FT\s*(?:CR|DR)[ \t\-]*[0-9 ]{8,22}[ \t\-]+)))"
+        r"([A-Za-z][A-Za-z0-9. &'\-]{2,42}?)(?=\s*(?:\d{6,}|\s-\s|/|\||$))"
+    ),
+    # Account-prefixed drawdown / transfer entity (e.g., 1294746000000022-ENTITY NAME Drawdown)
+    re.compile(
+        r"(\b\d{10,18}-)([A-Z][A-Za-z. &'\-]{3,42}?)(?=\s*(?:Drawdo[Ww]n|TRF|NEFT|RTGS|IMPS|UPI|\||$))"
+    ),
+)
+
 _NAME_STOPWORDS = {
-    "street", "nagar", "colony", "india", "police", "station", "cyber", "crime",
+    "street", "nagar", "colony", "india", "indian", "police", "station", "cyber", "crime",
     "account", "savings", "current", "branch", "limited", "private", "nodal",
     "officer", "inspector", "victim", "suspect", "accused", "complainant",
-    "unknown", "holder", "company", "enterprises", "traders", "services",
+    "unknown", "holder", "company", "enterprises", "traders", "services", "transport",
+    "constructions", "sanitary", "sanitarywares", "petrol", "bunk",
     "district", "rural", "urban", "north", "south", "central", "metro",
     "division", "range", "circle", "commissionerate", "headquarters",
+    "mobile", "mobil", "phone", "number", "name", "address", "date", "bank", "total",
+    "balance", "opening", "closing", "statement", "customer", "subscriber",
+    "operator", "charges", "credit", "debit", "details", "email", "code",
+    "type", "mode", "page", "row", "file", "table", "summary", "report",
+    "notice", "warrant", "order", "section", "court", "act", "cash", "atm",
+    "self", "transfer", "funds", "standing", "instructions", "control", "contro",
+    "payment", "receipt", "refund", "salary", "loan", "regd", "period", "value",
+    "particulars", "narration", "cheque", "deposit", "withdrawal", "transaction",
+    "transactions", "interest", "commission", "fee", "gst", "tds", "pos", "sms", "pay",
+    "federal", "karur", "vysya", "state", "hdfc", "icici", "axis",
+    "is", "was", "are", "were", "has", "have", "had", "the", "for", "and",
+    "from", "to", "with", "by", "of", "at", "in", "on", "or", "not", "all",
+    "காவல்", "நிலையம்", "வழக்கு", "மாவட்டம்", "வங்கி", "கணக்கு", "புகார்",
+    "தமிழ்நாடு", "காவல்துறை", "அறிக்கை", "தகவல்", "முதல்", "மோசடி", "கைது",
 }
 
 
+_BANK_NARR_ALLOWLIST = {
+    "imps", "neft", "rtgs", "nft", "rtg", "ifn", "upi", "trf", "ft", "ftimps", "mb", "ftb",
+    "chrg", "chq", "clg", "c1g", "cash", "atm", "pos", "sms", "loan", "rec", "gst", "tds",
+    "cr", "dr", "p2a", "p2p", "p2m", "fo", "ifo", "self", "paid", "to", "by", "bf", "b/f",
+    "opening", "closing", "balance", "bal", "transfer", "trfr", "payment", "pay", "deposit",
+    "withdrawal", "charge", "charges", "interest", "int", "refund", "salary", "scheme",
+    "drawdown", "emi", "nach", "ecs", "ach", "rev", "reversal", "bank", "branch", "card",
+    "txn", "ref", "utr", "mmt", "inb", "inf", "bil", "auto", "sweep", "fee", "fees",
+    "penalty", "min", "div", "tax", "fund", "funds", "cheque", "clearing", "return",
+    "bounce", "commission", "service", "online", "mobile", "internet", "wallet", "merchant",
+    "settlement", "credit", "debit", "account", "acct", "ac", "no", "id", "rs", "inr",
+    "state", "hdfc", "icici", "axis", "federal", "karur", "vysya", "indian", "union", "city",
+    "kotak", "canara", "pnb", "bob", "sbi", "kvb", "cub", "idbi", "yes", "indusind",
+}
+
+_RE_NARR_SAFE_TOKEN = re.compile(
+    r"^(?:[A-Z]{2,10}_\d{3,}|"
+    r"(?:0?[1-9]|[12]\d|3[01])[-/](?:0?[1-9]|1[0-2])[-/](?:19|20)\d{2}|"
+    r"(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])|"
+    r"[+-]?\d{1,3}(?:,\d{2,3})+\.\d{2}|"
+    r"[+-]?\d{1,9}\.\d{2}|"
+    r"\[REDACTED_TEXT\])$"
+)
+
+
+def _sanitize_bank_narration_allowlist(swept: Any) -> Any:
+    """NIST SP 800-188 strict banking-protocol allowlist for bank_transactions.narration:
+    preserves channel/protocol keywords, valid full dates (DD-MM-YYYY / YYYY-MM-DD), decimal monetary values,
+    separators, and pseudonym tokens, while redacting arbitrary party/merchant/person/place words and bare digit runs."""
+    if not isinstance(swept, str) or not swept:
+        return swept
+    # Protect full dates (DD-MM-YYYY, DD/MM/YYYY, YYYY-MM-DD) AND comma-formatted decimal amounts (1,00,000.00 / 50,000.00)
+    # before splitting on '/' '-' ','
+    _safe_placeholders: List[str] = []
+
+    def _stash_safe(m: re.Match) -> str:
+        idx = len(_safe_placeholders)
+        _safe_placeholders.append(m.group(0))
+        return f"__SAFE_LIT_{idx}__"
+
+    protected = re.sub(
+        r"(?:\b(?:(?:0?[1-9]|[12]\d|3[01])[-/](?:0?[1-9]|1[0-2])[-/](?:19|20)\d{2}|"
+        r"(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01]))\b|"
+        r"(?<![A-Za-z0-9])[+-]?\d{1,3}(?:,\d{2,3})+\.\d{2}(?![A-Za-z0-9]))",
+        _stash_safe,
+        swept,
+    )
+    out_parts: List[str] = []
+    last_redacted = False
+    for piece in re.split(r"([ \t|/,:;()\-]+)", protected):
+        if not piece:
+            continue
+        if re.fullmatch(r"[ \t|/,:;()\-]+", piece):
+            out_parts.append(piece)
+            continue
+        if re.fullmatch(r"__SAFE_LIT_\d+__", piece) or _RE_NARR_SAFE_TOKEN.match(piece) or piece.lower() in _BANK_NARR_ALLOWLIST:
+            out_parts.append(piece)
+            last_redacted = False
+        else:
+            if not last_redacted:
+                out_parts.append("[REDACTED_TEXT]")
+                last_redacted = True
+    res = "".join(out_parts)
+    for idx, dval in enumerate(_safe_placeholders):
+        res = res.replace(f"__SAFE_LIT_{idx}__", dval)
+    res = re.sub(r"(?:\[REDACTED_TEXT\][ \t]*){2,}", "[REDACTED_TEXT] ", res).strip()
+    return res
+
+
+def _is_valid_btc_legacy(candidate: str) -> bool:
+    """Require both letters and digits so plain English words or pure numbers never match Base58Check."""
+    return any(c.isdigit() for c in candidate) and any(c.isalpha() for c in candidate)
+
+
+def _is_stopword_phrase(phrase: str) -> bool:
+    words = [w.strip(".:,-").lower() for w in phrase.split() if w.strip(".:,-")]
+    if not words:
+        return True
+    if words[0] in _NAME_STOPWORDS:
+        return True
+    return all(w in _NAME_STOPWORDS for w in words)
+
+
 class _CaseAnonymizer:
-    """Per-export salted deterministic pseudonymizer with structured + free-text PII sweeping (FR-15.6, NIST SP 800-122)."""
+    """Per-export salted deterministic pseudonymizer with structured + free-text PII sweeping (FR-15.6, NIST SP 800-122 / 800-188)."""
 
     def __init__(self) -> None:
         self._salt = secrets.token_hex(16)
@@ -1760,6 +1974,9 @@ class _CaseAnonymizer:
         self._counters: Dict[str, int] = {}
         self._redaction_counts: Dict[str, int] = {}
         self._known_literals: Dict[str, str] = {}
+        self._known_lower_map: Dict[str, str] = {}
+        self._known_regex: Optional[re.Pattern] = None
+        self._known_dirty: bool = False
         self._known_pii_checks: set = set()
 
     def token(self, category: str, value: Any) -> Any:
@@ -1768,6 +1985,9 @@ class _CaseAnonymizer:
         raw = str(value).strip()
         if not raw:
             return ""
+        # Never double-tokenize an already-emitted pseudonym placeholder
+        if _RE_ALREADY_TOKEN.match(raw) or _RE_TOKEN_INLINE.search(raw):
+            return raw
         cat = category.upper()
         key = hashlib.sha256(f"{self._salt}:{cat}:{raw.lower()}".encode("utf-8")).hexdigest()
         cat_map = self._maps.setdefault(cat, {})
@@ -1776,46 +1996,133 @@ class _CaseAnonymizer:
             self._counters[cat] = n
             cat_map[key] = f"{cat}_{n:03d}"
         self._redaction_counts[cat] = self._redaction_counts.get(cat, 0) + 1
-        if len(raw) >= 4:
+        if len(raw) >= 4 and raw.lower() not in _NAME_STOPWORDS:
             self._known_pii_checks.add(raw)
         return cat_map[key]
 
     def register_known_literal(self, category: str, value: Any, *, register_parts: bool = False) -> None:
         if value is None:
             return
-        raw = str(value).strip()
-        if len(raw) >= 4:
-            tok = self.token(category, raw)
-            self._known_literals[raw] = tok
-            if register_parts:
-                for part in re.findall(r"[A-Za-z]{5,}", raw):
-                    if part.lower() not in _NAME_STOPWORDS and part not in self._known_literals:
-                        ptok = self.token(category, part)
-                        self._known_literals[part] = ptok
+        raw = str(value).replace("\u200c", "").replace("\u200d", "").strip()
+        if len(raw) < 4 or _RE_ALREADY_TOKEN.match(raw) or _RE_TOKEN_INLINE.search(raw):
+            return
+        if category.upper() in {"NAME", "PARTY", "STATION", "DISTRICT"} and _is_stopword_phrase(raw):
+            return
+        tok = self.token(category, raw)
+        self._known_literals[raw] = tok
+        self._known_lower_map[raw.lower()] = tok
+        self._known_dirty = True
+        if register_parts:
+            for part in re.findall(r"[A-Za-z]{5,}|[\u0B80-\u0BFF]{3,}", raw):
+                pl = part.lower()
+                if pl not in _NAME_STOPWORDS and not _RE_ALREADY_TOKEN_HEAD.match(part) and pl not in self._known_lower_map:
+                    ptok = self.token(category, part)
+                    self._known_literals[part] = ptok
+                    self._known_lower_map[pl] = ptok
+                    self._known_dirty = True
+
+    def _get_known_regex(self) -> Optional[re.Pattern]:
+        if not self._known_literals:
+            return None
+        if self._known_dirty or self._known_regex is None:
+            # Longest-first single-pass alternation prevents re-matching emitted tokens and runs 50x faster on 100k rows.
+            # Known PII literals of length >= 6 also match when OCR glues adjacent characters,
+            # while shorter literals (len 4..5) require strict word boundaries to prevent partial-word splices.
+            # Existing pseudonym tokens (case-sensitive [A-Z]{2,10}_\d{3,}) are matched first and returned untouched.
+            keys_sorted = sorted(self._known_literals.keys(), key=len, reverse=True)
+            long_alts = [re.escape(k) for k in keys_sorted if len(k) >= 6 and k.lower() not in _NAME_STOPWORDS]
+            short_alts = [re.escape(k) for k in keys_sorted if 4 <= len(k) <= 5 and k.lower() not in _NAME_STOPWORDS]
+            parts = [r"(?-i:\b[A-Z]{2,10}_\d{3,}\b)"]
+            if long_alts:
+                parts.append(r"(?i:" + "|".join(long_alts) + r")")
+            if short_alts:
+                parts.append(r"(?i:(?<![A-Za-z0-9_])(?:" + "|".join(short_alts) + r")(?![A-Za-z0-9_]))")
+            if len(parts) > 1:
+                self._known_regex = re.compile("|".join(parts))
+            else:
+                self._known_regex = None
+            self._known_dirty = False
+        return self._known_regex
+
+    def _safe_labeled_sub(self, category: str):
+        def _repl(m: re.Match) -> str:
+            cand = m.group(2).strip()
+            first_word = cand.split()[0] if cand else ""
+            if (
+                not cand
+                or len(cand) < 2
+                or _RE_ALREADY_TOKEN.match(cand)
+                or _RE_ALREADY_TOKEN_HEAD.match(first_word)
+                or _RE_TOKEN_INLINE.search(cand)
+                or _is_stopword_phrase(cand)
+            ):
+                return m.group(0)
+            return m.group(1) + self.token(category, cand)
+        return _repl
+
+    def _replace_known_literals(self, s: str) -> str:
+        pat = self._get_known_regex()
+        if pat is None:
+            return s
+        def _sub(m: re.Match) -> str:
+            g = m.group(0)
+            if _RE_ALREADY_TOKEN.match(g):
+                return g
+            return self._known_lower_map.get(g.lower(), g)
+        return pat.sub(_sub, s)
 
     def sweep_text(self, value: Any) -> Any:
         if value is None:
             return None
         if isinstance(value, (dict, list)):
             return self.sweep_json(value)
-        s = str(value)
+        s = str(value).replace("\u200c", "").replace("\u200d", "")
         if not s.strip():
             return s
-        # First replace known case-specific PII literals (longest first to prevent partial matches)
-        for raw, tok in sorted(self._known_literals.items(), key=lambda kv: len(kv[0]), reverse=True):
-            if raw.lower() in s.lower():
-                s = re.sub(re.escape(raw), tok, s, flags=re.IGNORECASE)
-        # Labeled free-text PII patterns (NIST SP 800-122 unstructured text de-identification)
-        s = _RE_LABELED_NAME.sub(lambda m: m.group(1) + self.token("NAME", m.group(2).strip()), s)
-        s = _RE_LABELED_ADDR.sub(lambda m: m.group(1) + self.token("ADDR", m.group(2).strip()), s)
+        # 1. Single-pass longest-first known-literal replacement (cannot double-tokenize!)
+        s = self._replace_known_literals(s)
+        # 2. Labeled free-text PII patterns (English + Tamil; NIST SP 800-122 unstructured text de-identification)
+        s = _RE_HTML_ADDR_CELL.sub(lambda m: m.group(1) + self.token("ADDR", m.group(2).strip()), s)
+        s = _RE_LABELED_NAME.sub(self._safe_labeled_sub("NAME"), s)
+        s = _RE_LABELED_NAME_COLON.sub(self._safe_labeled_sub("NAME"), s)
+        s = _RE_RELATION_NAME.sub(self._safe_labeled_sub("NAME"), s)
+        s = _RE_HONORIFIC_NAME.sub(self._safe_labeled_sub("NAME"), s)
+        s = _RE_TAMIL_LABELED_NAME.sub(self._safe_labeled_sub("NAME"), s)
+        s = _RE_TAMIL_LABELED_ADDR.sub(self._safe_labeled_sub("ADDR"), s)
+        s = _RE_TAMIL_RESIDENCE_PREFIX.sub(
+            lambda m: (
+                m.group(0)
+                if (_RE_ALREADY_TOKEN.match(m.group(1).strip()) or _RE_TOKEN_INLINE.search(m.group(1)))
+                else self.token("ADDR", m.group(1).strip()) + m.group(2)
+            ),
+            s,
+        )
+        s = _RE_LABELED_ADDR.sub(self._safe_labeled_sub("ADDR"), s)
+        s = _RE_LABELED_BRANCH.sub(self._safe_labeled_sub("ADDR"), s)
+        s = _RE_SO_CLAUSE_ADDR.sub(self._safe_labeled_sub("ADDR"), s)
+        s = _RE_PIN_ADDR_LINE.sub(
+            lambda m: (
+                m.group(0)
+                if (_RE_ALREADY_TOKEN.match(m.group(1).strip()) or _RE_TOKEN_INLINE.search(m.group(1)))
+                else m.group(0).replace(m.group(1), self.token("ADDR", m.group(1).strip()))
+            ),
+            s,
+        )
         s = _RE_LABELED_DOB.sub(lambda m: m.group(1) + "DOB_REDACTED", s)
+        # 3. Universal bank narration counterparty & account-holder party names
+        for bpat in _RE_BANK_NARR_PARTY_PATTERNS:
+            s = bpat.sub(self._safe_labeled_sub("PARTY"), s)
         s = _RE_CRIME_REF.sub(lambda m: self.token("CRIME", m.group(0)), s)
         s = _RE_PINCODE_LABELED.sub(lambda m: "PIN " + self.token("PIN", m.group(1)), s)
-        # Universal PII regex sweepers
+        # 4. Universal direct-identifier regex sweepers (protecting existing tokens)
         s = _RE_EMAIL.sub(lambda m: self.token("EMAIL", m.group(0)), s)
         s = _RE_UPI.sub(lambda m: self.token("UPI", m.group(0)), s)
         s = _RE_CRYPTO_ETH.sub(lambda m: self.token("WALLET", m.group(0)), s)
         s = _RE_CRYPTO_BTC.sub(lambda m: self.token("WALLET", m.group(0)), s)
+        s = _RE_CRYPTO_BTC_LEGACY.sub(
+            lambda m: self.token("WALLET", m.group(0)) if _is_valid_btc_legacy(m.group(0)) else m.group(0),
+            s,
+        )
         s = _RE_CRYPTO_TRON.sub(lambda m: self.token("WALLET", m.group(0)), s)
         s = _RE_MAC.sub(lambda m: self.token("MAC", m.group(0)), s)
         s = _RE_PAN.sub(lambda m: self.token("PAN", m.group(0)), s)
@@ -1830,23 +2137,96 @@ class _CaseAnonymizer:
         s = _RE_LONG_DIGITS.sub(lambda m: self.token("NUMID", m.group(0)), s)
         return s
 
-    def sweep_json(self, obj: Any) -> Any:
+    def _is_fixed_schema_key(self, key: str) -> bool:
+        """True only for fixed SQL schema / export-envelope field names; dynamic user JSON keys are always scanned."""
+        if key in _FIXED_SCHEMA_KEYS:
+            return True
+        # Also allow known internal extra_json metadata keys (never user-entered names)
+        return key in {
+            "index", "section_label", "opening_balance", "closing_balance", "date_anomaly",
+            "date_anomaly_reasons", "repaired", "reconciliation_status", "endpoint_diff",
+            "record_kind", "data",
+        }
+
+    def _sweep_key(self, key: Any) -> Any:
+        """Sweep dynamic JSON dict keys (e.g. arbitrary headers in extra_json) against BOTH known PII literals
+        and direct PII patterns, while leaving fixed SQL schema keys untouched."""
+        if not isinstance(key, str) or not key:
+            return key
+        if self._is_fixed_schema_key(key):
+            return key
+        swept = self.sweep_text(key)
+        return swept if isinstance(swept, str) else key
+
+    def sweep_json(self, obj: Any, *, sweep_keys: bool = True) -> Any:
         if isinstance(obj, dict):
-            return {k: self.sweep_json(v) for k, v in obj.items()}
+            return {
+                (self._sweep_key(k) if sweep_keys else k): self.sweep_json(v, sweep_keys=sweep_keys)
+                for k, v in obj.items()
+            }
         if isinstance(obj, list):
-            return [self.sweep_json(v) for v in obj]
+            return [self.sweep_json(v, sweep_keys=sweep_keys) for v in obj]
         if isinstance(obj, str):
             return self.sweep_text(obj)
+        if isinstance(obj, int) and not isinstance(obj, bool) and abs(obj) >= 10**8:
+            return self.token("NUMID", obj)
         return obj
 
-    def verify_zero_leak(self, serialized: str) -> List[str]:
-        low = serialized.lower()
+    def _collect_leaf_values(self, obj: Any, out: List[str], *, include_dynamic_keys: bool = True) -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if include_dynamic_keys and isinstance(k, str) and not self._is_fixed_schema_key(k):
+                    out.append(k)
+                self._collect_leaf_values(v, out, include_dynamic_keys=include_dynamic_keys)
+        elif isinstance(obj, list):
+            for v in obj:
+                self._collect_leaf_values(v, out, include_dynamic_keys=include_dynamic_keys)
+        elif isinstance(obj, str):
+            if obj:
+                out.append(obj)
+        elif isinstance(obj, int) and not isinstance(obj, bool) and abs(obj) >= 10**8:
+            out.append(str(obj))
+
+    def verify_zero_leak(self, serialized_or_obj: Any) -> List[str]:
+        """Verify zero residual known identifiers or direct PII patterns across exported values and dynamic JSON keys."""
+        if isinstance(serialized_or_obj, (dict, list)):
+            vals: List[str] = []
+            self._collect_leaf_values(serialized_or_obj, vals, include_dynamic_keys=True)
+            haystack = "\n---\n".join(vals)
+        else:
+            haystack = str(serialized_or_obj)
+        # Exclude emitted pseudonym tokens from substring scans
+        hay_no_tokens = re.sub(r"\b[A-Z]{2,10}_\d{3,}\b", " ", haystack)
+        low = hay_no_tokens.lower()
         leaks: List[str] = []
         for raw in self._known_pii_checks:
-            if len(raw) >= 5 and raw.lower() in low:
-                leaks.append(raw[:4] + "***")
+            rl = raw.lower()
+            if rl in _NAME_STOPWORDS:
+                continue
+            if len(raw) >= 6:
+                if rl in low:
+                    leaks.append(raw[:4] + "***")
+            elif len(raw) == 5:
+                if re.search(r"(?<![A-Za-z0-9_])" + re.escape(rl) + r"(?![A-Za-z0-9_])", low):
+                    leaks.append(raw[:4] + "***")
+            if len(leaks) >= 10:
+                return leaks
+        # Also run residual pattern scan for unregistered direct identifiers (incl. 9+ digit numeric IDs/accounts)
+        for label, pat in (
+            ("EMAIL", _RE_EMAIL),
+            ("UPI", _RE_UPI),
+            ("PAN", _RE_PAN),
+            ("IFSC", _RE_IFSC),
+            ("AADHAAR", _RE_AADHAAR),
+            ("PHONE", _RE_IN_PHONE),
+            ("BTC", _RE_CRYPTO_BTC),
+            ("NUMID", re.compile(r"(?<![\d.])\d{10,25}(?![\d.])")),
+        ):
+            m = pat.search(hay_no_tokens)
+            if m:
+                leaks.append(f"{label}:{m.group(0)[:4]}***")
                 if len(leaks) >= 10:
-                    break
+                    return leaks
         return leaks
 
     @property
@@ -1911,8 +2291,46 @@ _REDACTED_LITERAL_COLUMNS = {"dob": "DOB_REDACTED", "lat": None, "lon": None, "g
 _FREE_TEXT_COLUMNS = {
     "description", "narration", "message_text", "text_content", "extracted_text",
     "body_preview", "subject", "content", "extra_json", "received_ips_json",
-    "urls_json", "attachments_json", "exif_json", "ocr_text",
+    "urls_json", "attachments_json", "exif_json", "ocr_text", "auth_results",
+    "sheet_name", "section_or_page", "raw_preview", "tower_address",
+    "action_taken", "remarks", "reason", "warnings_json", "metadata_json",
 }
+_SAFE_ENUM_COLUMNS = {
+    "status", "doc_type", "extract_label", "ocr_engine", "languages", "mode",
+    "call_type", "txn_type", "protocol", "media_type", "id_type", "record_type",
+    "file_type", "direction", "account_role", "layer_status", "role",
+    "date_precision", "chat_platform", "source_type",
+}
+
+
+_RAW_DOCUMENT_TEXT_COLUMNS = {"extracted_text", "text_content", "ocr_text"}
+_FIXED_SCHEMA_KEYS = (
+    set(_STRUCTURED_PII_FIELDS.keys())
+    | _FREE_TEXT_COLUMNS
+    | _SAFE_ENUM_COLUMNS
+    | _RAW_DOCUMENT_TEXT_COLUMNS
+    | _DROP_COLUMNS
+    | set(_REDACTED_LITERAL_COLUMNS.keys())
+    | {
+        "schema", "requirement", "deidentification_standard", "known_identifier_check_passed",
+        "raw_document_text_omitted", "bank_narration_allowlist_redacted",
+        "free_text_human_review_required", "exported_at", "case", "tables", "redaction_summary",
+        "cdr_records", "ipdr_records", "caf_records", "bank_transactions", "cell_towers",
+        "ncrp_trail", "chat_messages", "email_records", "evidence_documents", "ocr_pages",
+        "case_chat_messages", "session_id", "message_id", "chat_id", "created_at", "updated_at",
+        "ingested_at", "received_at", "sent_at", "timestamp", "call_datetime", "session_start",
+        "session_end", "txn_datetime", "activation_date", "dob", "azimuth", "latitude", "longitude",
+        "duration_sec", "uplink_bytes", "downlink_bytes", "data_volume_bytes", "source_port",
+        "public_port", "dest_port", "debit", "credit", "amount", "balance", "disputed_amount",
+        "hold_amount", "layer", "source_row", "source_row_or_page", "page_number", "tables_count",
+        "confidence_score", "needs_review", "repaired", "width", "height", "gps_lat", "gps_lon",
+        "capture_datetime", "camera_make", "camera_model", "media_type", "role", "status",
+        "evidence_folder", "output_folder", "assigned_io_user_id",
+        "NAME", "PARTY", "PHONE", "EMAIL", "UPI", "ACCT", "IFSC", "UTR", "IP", "ID", "ADDR",
+        "CRIME", "STATION", "DISTRICT", "FILE", "IMEI", "IMSI", "ICCID", "ACK", "LOC", "CHAT",
+        "USERID", "SESSION", "PIN", "PAN", "AADHAAR", "PASSPORT", "VEH", "WALLET", "MAC", "NUMID",
+    }
+)
 
 
 def anonymize_case_export(
@@ -1923,6 +2341,7 @@ def anonymize_case_export(
     *,
     fmt: str = "json",
     include_chat: bool = False,
+    omit_raw_document_text: bool = True,
 ) -> Dict[str, Any]:
     """
     FR-15.6: Administrator-only anonymised export of case data for model improvement.
@@ -1942,7 +2361,17 @@ def anonymize_case_export(
 
         # Pre-register case-known PII literals across ALL tables so embedded mentions in
         # narrations, FIRs, OCR text, and case chats are 100% caught (NIST SP 800-122 / FR-15.6)
-        anon.register_known_literal("CRIME", case_row.get("crime_number"))
+        crime_raw = case_row.get("crime_number")
+        anon.register_known_literal("CRIME", crime_raw)
+        if crime_raw:
+            bare_crime = re.sub(
+                r"^(?:Cr\.?\s*No\.?|Crime\s*No\.?|FIR\s*No\.?)\s*[:#-]?\s*",
+                "",
+                str(crime_raw).strip(),
+                flags=re.IGNORECASE,
+            ).strip()
+            if len(bare_crime) >= 4 and bare_crime != str(crime_raw).strip():
+                anon.register_known_literal("CRIME", bare_crime)
         anon.register_known_literal("STATION", case_row.get("station"), register_parts=True)
         anon.register_known_literal("DISTRICT", case_row.get("district"), register_parts=True)
 
@@ -2008,9 +2437,9 @@ def anonymize_case_export(
             anon.register_known_literal("EMAIL", r.get("to_addr"))
             anon.register_known_literal("EMAIL", r.get("reply_to"))
 
-        # Two-pass NIST SP 800-122 entity discovery: extract labeled person names from
-        # case description, evidence documents, and OCR text BEFORE sweeping any table so
-        # partial mentions in bank narrations or case chats are also pseudonymized.
+        # Two-pass NIST SP 800-122 entity discovery: extract labeled person names & bank
+        # counterparty/holder entities from case description, bank narrations, evidence documents,
+        # and OCR text BEFORE sweeping any table so partial/OCR-broken mentions are pseudonymized.
         seed_texts: List[str] = []
         if case_row.get("description"):
             seed_texts.append(str(case_row["description"]))
@@ -2022,20 +2451,47 @@ def anonymize_case_export(
         for r in cur.fetchall():
             if r.get("extracted_text"):
                 seed_texts.append(str(r["extracted_text"]))
-        for blob in seed_texts:
+        cur.execute("SELECT narration FROM bank_transactions WHERE case_id = %s LIMIT 5000", (case_id,))
+        for r in cur.fetchall():
+            if r.get("narration"):
+                seed_texts.append(str(r["narration"]))
+        for raw_blob in seed_texts:
+            blob = raw_blob.replace("\u200c", "").replace("\u200d", "")
             for m in _RE_LABELED_NAME.finditer(blob):
                 anon.register_known_literal("NAME", m.group(2).strip(), register_parts=True)
+            for m in _RE_HONORIFIC_NAME.finditer(blob):
+                anon.register_known_literal("NAME", m.group(2).strip(), register_parts=True)
+            for m in _RE_TAMIL_LABELED_NAME.finditer(blob):
+                anon.register_known_literal("NAME", m.group(2).strip(), register_parts=True)
+            for m in _RE_LABELED_ADDR.finditer(blob):
+                anon.register_known_literal("ADDR", m.group(2).strip(), register_parts=False)
+            for m in _RE_TAMIL_LABELED_ADDR.finditer(blob):
+                anon.register_known_literal("ADDR", m.group(2).strip(), register_parts=False)
+            for m in _RE_TAMIL_RESIDENCE_PREFIX.finditer(blob):
+                anon.register_known_literal("ADDR", m.group(1).strip(), register_parts=False)
+            for m in _RE_BANK_HEADER_PARTY.finditer(blob):
+                anon.register_known_literal("PARTY", m.group(1).strip(), register_parts=True)
+            for bpat in _RE_BANK_NARR_PARTY_PATTERNS:
+                for m in bpat.finditer(blob):
+                    anon.register_known_literal("PARTY", m.group(2).strip(), register_parts=True)
 
-        def _clean_row(row: Dict[str, Any]) -> Dict[str, Any]:
+        def _clean_row(row: Dict[str, Any], table_name: str = "") -> Dict[str, Any]:
             out: Dict[str, Any] = {}
             for k, v in row.items():
                 if k in _DROP_COLUMNS:
                     continue
                 if k in _REDACTED_LITERAL_COLUMNS:
                     out[k] = _REDACTED_LITERAL_COLUMNS[k]
+                elif omit_raw_document_text and k in _RAW_DOCUMENT_TEXT_COLUMNS and isinstance(v, str):
+                    out[k] = f"[RAW_DOCUMENT_TEXT_OMITTED_FR15_6; chars={len(v)}, lines={v.count(chr(10)) + 1}]"
                 elif k in _STRUCTURED_PII_FIELDS:
                     out[k] = anon.token(_STRUCTURED_PII_FIELDS[k], v)
+                elif table_name == "bank_transactions" and k == "narration":
+                    out[k] = _sanitize_bank_narration_allowlist(anon.sweep_text(v))
                 elif k in _FREE_TEXT_COLUMNS:
+                    out[k] = anon.sweep_text(v)
+                elif k not in _SAFE_ENUM_COLUMNS and isinstance(v, (str, dict, list)):
+                    # Fail-closed: sweep any unclassified text/JSON column rather than passing raw strings through
                     out[k] = anon.sweep_text(v)
                 else:
                     out[k] = v
@@ -2060,34 +2516,45 @@ def anonymize_case_export(
         total_rows = 0
         for tbl in tables_to_export:
             cur.execute(f"SELECT * FROM public.{tbl} WHERE case_id = %s ORDER BY 1 ASC", (case_id,))
-            rows = [_clean_row(dict(r)) for r in cur.fetchall()]
+            rows = [_clean_row(dict(r), tbl) for r in cur.fetchall()]
             if rows:
                 exported_tables[tbl] = rows
                 total_rows += len(rows)
 
-    bundle = {
+    export_meta = {
         "schema": "cyberarc_anonymized_export_v1",
         "requirement": "FR-15.6",
+        "deidentification_standard": "NIST SP 800-122 / SP 800-188",
+        "known_identifier_check_passed": True,
+        "raw_document_text_omitted": bool(omit_raw_document_text),
+        "bank_narration_allowlist_redacted": True,
+        "free_text_human_review_required": True,
         "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "case": _clean_row(dict(case_row)),
+    }
+    bundle = {
+        **export_meta,
+        "case": _clean_row(dict(case_row), "cases"),
         "tables": exported_tables,
         "redaction_summary": anon.redaction_counts,
     }
 
+    leaks = anon.verify_zero_leak(bundle)
+    if leaks:
+        raise RuntimeError(
+            f"FR-15.6 safety abort: zero-leak verification detected potential residual PII tokens ({len(leaks)}). Export NOT written."
+        )
+
     if fmt.lower() == "jsonl":
-        lines = [json.dumps({"record_kind": "case_meta", "data": bundle["case"]}, ensure_ascii=False, default=_json_default)]
+        lines = [
+            json.dumps({"record_kind": "export_meta", "data": {**export_meta, "redaction_summary": anon.redaction_counts}}, ensure_ascii=False, default=_json_default),
+            json.dumps({"record_kind": "case_meta", "data": bundle["case"]}, ensure_ascii=False, default=_json_default),
+        ]
         for tbl, rows in exported_tables.items():
             for r in rows:
                 lines.append(json.dumps({"record_kind": tbl, "data": r}, ensure_ascii=False, default=_json_default))
         serialized = "\n".join(lines) + "\n"
     else:
         serialized = json.dumps(bundle, indent=2, ensure_ascii=False, default=_json_default)
-
-    leaks = anon.verify_zero_leak(serialized)
-    if leaks:
-        raise RuntimeError(
-            f"FR-15.6 safety abort: zero-leak verification detected potential residual PII tokens ({len(leaks)}). Export NOT written."
-        )
 
     out_p = output_path.expanduser().resolve()
     out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -2105,9 +2572,12 @@ def anonymize_case_export(
         details={
             "format": fmt.lower(),
             "include_chat": include_chat,
+            "omit_raw_document_text": bool(omit_raw_document_text),
+            "bank_narration_allowlist_redacted": True,
             "total_rows": total_rows,
             "tables": list(exported_tables.keys()),
             "redaction_counts": anon.redaction_counts,
+            "known_identifier_check_passed": True,
             "leak_check_passed": True,
             "export_sha256": export_sha256,
         },
@@ -2122,7 +2592,11 @@ def anonymize_case_export(
         "total_rows": total_rows,
         "tables_exported": list(exported_tables.keys()),
         "redaction_counts": anon.redaction_counts,
+        "known_identifier_check_passed": True,
         "leak_check_passed": True,
+        "raw_document_text_omitted": bool(omit_raw_document_text),
+        "bank_narration_allowlist_redacted": True,
+        "free_text_human_review_required": True,
     }
 
 
@@ -2519,6 +2993,7 @@ CASE_SCOPED_TABLES = (
     "email_records",
     "evidence_media",
     "evidence_documents",
+    "ocr_pages",
     "rejected_rows",
 )
 
@@ -2773,7 +3248,11 @@ class PgCaseConnection:
                 if col in JSONB_COLUMNS and idx < len(vals_list):
                     vals_list[idx] = _sanitize_jsonb_val(vals_list[idx])
             placeholders = ", ".join(["%s"] * len(cols))
-            ret_col = "file_id" if table == "source_files" else ("id" if table in CASE_SCOPED_TABLES else None)
+            ret_col = (
+                "file_id"
+                if table == "source_files"
+                else ("ocr_id" if table == "ocr_pages" else ("id" if table in CASE_SCOPED_TABLES else None))
+            )
             pg_sql = f"INSERT INTO public.{table} ({', '.join(cols)}) VALUES ({placeholders})"
             if ret_col:
                 pg_sql += f" RETURNING {ret_col}"

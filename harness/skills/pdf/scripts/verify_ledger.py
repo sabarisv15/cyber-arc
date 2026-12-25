@@ -52,7 +52,12 @@ INT_CELL_RE = re.compile(
 )
 
 DATE_RE = re.compile(
-    r"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s]\d{2,4})\b",
+    r"(?:"
+    r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2}(?=\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b)"
+    r"|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b"
+    r"|\b\d{4}[/-]\d{1,2}[/-]\d{1,2}\b"
+    r"|\b\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s]\d{2,4}\b"
+    r")(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM))?)?",
     re.I,
 )
 OPENING_RE = re.compile(
@@ -421,20 +426,34 @@ def extract_events_from_tables(section_tables: list[dict]) -> tuple[list[dict], 
                     continue
 
             # Universal cell-scanning extraction (handles bordered, borderless, merged, and OCR tables)
-            non_empty_cells: list[list[tuple[Decimal, str | None]]] = []
+            non_empty_cells: list[tuple[int, list[tuple[Decimal, str | None]]]] = []
             for ci, c in enumerate(norm):
                 # Allow integer cells in dedicated monetary columns OR when the whole table is integer-based
                 cell_allow_int = allow_int and (ci in (bal_col, amt_col, roles.get("debit"), roles.get("credit")) or ci >= max(0, len(norm) - 3))
                 tups = extract_amount_tuples(c, allow_whole_cell_int=cell_allow_int)
                 if tups:
-                    non_empty_cells.append(tups)
+                    non_empty_cells.append((ci, tups))
 
             if not non_empty_cells:
                 continue
 
-            bal_tups = non_empty_cells[-1]
+            # Explicit debit/credit column position hint (used ONLY when opening balance is missing for row 0)
+            col_dir_hint: str | None = None
+            deb_ci = roles.get("debit")
+            cred_ci = roles.get("credit")
+            if deb_ci is not None or cred_ci is not None:
+                amt_cis = [ci for ci, _ in non_empty_cells[:-1]]
+                in_deb = deb_ci is not None and deb_ci in amt_cis
+                in_cred = cred_ci is not None and cred_ci in amt_cis
+                if in_deb and not in_cred:
+                    col_dir_hint = "debit"
+                elif in_cred and not in_deb:
+                    col_dir_hint = "credit"
+
+            amt_col_idx = non_empty_cells[0][0] if len(non_empty_cells) == 2 else None
+            bal_tups = non_empty_cells[-1][1]
             bals = [_apply_balance_sign(v, cd) for v, cd in bal_tups]
-            other_tups = [tup for cell in non_empty_cells[:-1] for tup in cell]
+            other_tups = [tup for _, cell in non_empty_cells[:-1] for tup in cell]
             other = [abs(v) for v, _ in other_tups]
             if dir_hint is None and len(other_tups) == 1 and other_tups[0][1]:
                 dir_hint = "debit" if other_tups[0][1] == "DR" else "credit"
@@ -452,6 +471,8 @@ def extract_events_from_tables(section_tables: list[dict]) -> tuple[list[dict], 
                             "amts": cand,
                             "bal": bals[bi],
                             "dir_hint": dir_hint,
+                            "col_dir_hint": col_dir_hint,
+                            "amt_col_idx": amt_col_idx,
                             "raw": r,
                         })
                 continue
@@ -464,6 +485,8 @@ def extract_events_from_tables(section_tables: list[dict]) -> tuple[list[dict], 
                     "amts": other,
                     "bal": bals[0],
                     "dir_hint": dir_hint,
+                    "col_dir_hint": col_dir_hint,
+                    "amt_col_idx": amt_col_idx,
                     "raw": r,
                 })
             elif len(bals) == 2 and not other:
@@ -474,6 +497,8 @@ def extract_events_from_tables(section_tables: list[dict]) -> tuple[list[dict], 
                     "amts": [abs(bal_tups[0][0])],
                     "bal": bals[1],
                     "dir_hint": dir_hint,
+                    "col_dir_hint": col_dir_hint,
+                    "amt_col_idx": amt_col_idx,
                     "raw": r,
                 })
             else:
@@ -486,27 +511,44 @@ def extract_events_from_tables(section_tables: list[dict]) -> tuple[list[dict], 
                         "amts": cand,
                         "bal": bval,
                         "dir_hint": dir_hint,
+                        "col_dir_hint": col_dir_hint,
+                        "amt_col_idx": amt_col_idx,
                         "raw": r,
                     })
 
-        # Universal discarded-footer transaction check
-        ph = t.get("page_header") or ""
-        if DATE_RE.search(ph):
-            ph_tups = extract_amount_tuples(ph, allow_whole_cell_int=False)
-            if len(ph_tups) >= 2 and events:
-                last_bal = events[-1]["bal"]
-                cand_amt = abs(ph_tups[-2][0])
-                cand_bal = _apply_balance_sign(*ph_tups[-1])
-                if abs(abs(cand_bal - last_bal) - cand_amt) <= Decimal("0.01") and cand_bal != last_bal:
-                    events.append({
-                        "page": page,
-                        "table": t.get("table_index"),
-                        "row": -1,
-                        "amts": [cand_amt],
-                        "bal": cand_bal,
-                        "dir_hint": None,
-                        "raw": [f"[footer-recovered] {ph[:120]}"],
-                    })
+        # Universal discarded-footer transaction check:
+        # ONLY recover a genuine trailing transaction line (starts with a date, excludes statement/page header banners!)
+        ph = (t.get("page_header") or "").strip()
+        if ph and events:
+            _HEADER_BANNER_RE = re.compile(
+                r"\b(?:statement\s+of\s+account|account\s*(?:no|number)|opening\s+balance|"
+                r"closing\s+balance|ifsc|branch|customer\s+id|period|total\s+debit|total\s+credit|page\s+\d)\b",
+                re.IGNORECASE,
+            )
+            for ph_line in ph.splitlines():
+                ph_line = ph_line.strip()
+                if not ph_line or len(ph_line) > 200 or _HEADER_BANNER_RE.search(ph_line):
+                    continue
+                if not re.match(r"^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", ph_line):
+                    continue
+                ph_tups = extract_amount_tuples(ph_line, allow_whole_cell_int=False)
+                if len(ph_tups) >= 2:
+                    last_bal = events[-1]["bal"]
+                    cand_amt = abs(ph_tups[-2][0])
+                    cand_bal = _apply_balance_sign(*ph_tups[-1])
+                    if abs(abs(cand_bal - last_bal) - cand_amt) <= Decimal("0.01") and cand_bal != last_bal:
+                        events.append({
+                            "page": page,
+                            "table": t.get("table_index"),
+                            "row": -1,
+                            "amts": [cand_amt],
+                            "bal": cand_bal,
+                            "dir_hint": None,
+                            "col_dir_hint": None,
+                            "amt_col_idx": None,
+                            "raw": [f"[footer-recovered] {ph_line[:120]}"],
+                        })
+                        break
 
     return events, opening, summaries
 
@@ -519,6 +561,38 @@ def _extract_row_meta(raw: list) -> tuple[str, str]:
     return date_str, joined
 
 
+def _parse_event_ymd(date_str: str) -> tuple[int, int, int] | None:
+    """Parse DD-MM-YYYY / DD/MM/YYYY / YYYY-MM-DD / DD-Mon-YYYY into a comparable (Y, M, D) tuple."""
+    if not date_str:
+        return None
+    s = date_str.strip()
+    m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$", s)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1990 <= y <= 2040 and 1 <= mo <= 12 and 1 <= d <= 31:
+            return (y, mo, d)
+    m = re.match(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$", s)
+    if m:
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if y < 100:
+            y += 2000
+        if 1990 <= y <= 2040 and 1 <= mo <= 12 and 1 <= d <= 31:
+            return (y, mo, d)
+    months = {
+        "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+        "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+    }
+    m = re.match(r"^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{2,4})$", s)
+    if m:
+        d, mo_s, y = int(m.group(1)), m.group(2).lower(), int(m.group(3))
+        if y < 100:
+            y += 2000
+        mo = months.get(mo_s)
+        if mo and 1990 <= y <= 2040 and 1 <= d <= 31:
+            return (y, mo, d)
+    return None
+
+
 def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bridge: int = 8) -> dict:
     """
     Universal running-balance verifier with exact Decimal arithmetic.
@@ -526,17 +600,41 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
     multi-row OCR balance-echo bridging, and single-row amount-slip locking.
     """
     if len(events) < 2:
-        return {"status": "NOT_VERIFIABLE", "reason": "fewer than 2 monetary rows"}
+        unres_one: list[dict] = []
+        if len(events) == 1:
+            ev0 = events[0]
+            d0, desc0 = _extract_row_meta(ev0.get("raw") or [])
+            unres_one.append({
+                "page": ev0.get("page"),
+                "date": d0,
+                "description": desc0[:120],
+                "reason": "SINGLE_ROW_NO_OPENING_BALANCE",
+            })
+        return {
+            "status": "NOT_VERIFIABLE",
+            "reason": "fewer than 2 monetary rows",
+            "unresolved_count": len(unres_one),
+            "unresolved": unres_one,
+        }
 
     debits: list[Decimal] = []
     credits: list[Decimal] = []
     transactions: list[dict] = []
     repaired: list[dict] = []
     unresolved: list[dict] = []
+    col_dir_matches = 0
+    col_dir_contradictions = 0
 
     def _record_txn(ev_item: dict, is_debit: bool, abs_amt: Decimal, ver_bal: Decimal, was_repaired: bool) -> None:
+        nonlocal col_dir_matches, col_dir_contradictions
         date_str, desc_str = _extract_row_meta(ev_item.get("raw") or [])
         amt_f = round(float(abs_amt), 2)
+        col_h = ev_item.get("col_dir_hint")
+        if col_h in ("debit", "credit"):
+            if (col_h == "debit" and is_debit) or (col_h == "credit" and not is_debit):
+                col_dir_matches += 1
+            else:
+                col_dir_contradictions += 1
         transactions.append({
             "index": len(transactions) + 1,
             "page": ev_item.get("page", 0),
@@ -553,19 +651,58 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
 
     start_idx = 0
     if opening_balance is None:
-        # If event[0] has an explicit direction hint + 1 amount, infer opening balance BEFORE event[0]
-        # so event[0] itself is included in the reconciled transaction list!
+        # Never silently drop row 0 when no printed Opening Balance exists!
+        # Step 1: Determine row 0 direction via explicit DR/CR hint, header Debit/Credit column role,
+        #         OR empirical two-column consensus from subsequent exact-balance rows on the same table.
         ev0 = events[0]
-        if ev0.get("dir_hint") in ("debit", "credit") and len(ev0.get("amts") or []) == 1:
-            a0 = ev0["amts"][0]
-            inferred_open = (ev0["bal"] + a0) if ev0["dir_hint"] == "debit" else (ev0["bal"] - a0)
+        ev0_amts = [a for a in (ev0.get("amts") or []) if a > 0]
+        ev0_dir = ev0.get("dir_hint") or ev0.get("col_dir_hint")
+        if ev0_dir is None and len(ev0_amts) == 1 and ev0.get("amt_col_idx") is not None and len(events) >= 3:
+            deb_cols: set[int] = set()
+            cred_cols: set[int] = set()
+            t0 = (ev0.get("page"), ev0.get("table"))
+            for j in range(1, len(events)):
+                ej = events[j]
+                if (ej.get("page"), ej.get("table")) != t0:
+                    continue
+                ci = ej.get("amt_col_idx")
+                if ci is None:
+                    continue
+                d_j = ej["bal"] - events[j - 1]["bal"]
+                if d_j != 0 and any(a > 0 and abs(abs(d_j) - a) <= Decimal("0.01") for a in (ej.get("amts") or [])):
+                    if d_j < 0:
+                        deb_cols.add(ci)
+                    else:
+                        cred_cols.add(ci)
+            c0 = ev0["amt_col_idx"]
+            # Require evidence of TWO DISTINCT, DISJOINT Debit vs Credit columns before consensus!
+            # A single unlabeled 'Amount' column with same-sign rows CANNOT disambiguate row 0.
+            if deb_cols and cred_cols and deb_cols.isdisjoint(cred_cols):
+                if c0 in deb_cols:
+                    ev0_dir = "debit"
+                elif c0 in cred_cols:
+                    ev0_dir = "credit"
+
+        if ev0_dir in ("debit", "credit") and len(ev0_amts) == 1:
+            a0 = ev0_amts[0]
+            inferred_open = (ev0["bal"] + a0) if ev0_dir == "debit" else (ev0["bal"] - a0)
             prev_bal = inferred_open
             opening_used = inferred_open
             start_idx = 0
         else:
+            # Row 0 has no explicit opening-balance label and ambiguous direction:
+            # anchor subsequent rows at ev0["bal"], AND surface ev0 as unresolved if it carries a monetary amount
+            # so a real transaction is NEVER silently dropped while reporting RECONCILED.
             prev_bal = ev0["bal"]
             opening_used = prev_bal
             start_idx = 1
+            if ev0_amts:
+                unresolved.append({
+                    "page": ev0.get("page", 0),
+                    "row": ev0.get("row", 0),
+                    "reason": "FIRST_ROW_AMBIGUOUS_NO_OPENING_BALANCE",
+                    "raw": " | ".join(str(c) for c in (ev0.get("raw") or []) if str(c).strip())[:160],
+                })
     else:
         prev_bal = opening_balance
         opening_used = opening_balance
@@ -652,26 +789,61 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
         if bridged:
             continue
 
-        # 3. Single-row amount OCR slip (ONLY when BOTH prev_bal and b are locked by adjacent verified rows)
+        # 3. Single-row amount OCR slip (ONLY when BOTH prev_bal and b are locked by adjacent verified rows
+        #    AND the verified delta is plausibly an OCR slip of a printed candidate — never bridge unrelated
+        #    bank sections by overwriting a cleanly printed amount like 10,000.00 with 834,105.25!)
         if prev_bal_locked and i + 1 < n and delta != 0:
             nxt = events[i + 1]
             nxt_d = nxt["bal"] - b
             if any(a2 > 0 and abs(abs(nxt_d) - a2) <= Decimal("0.01") for a2 in nxt["amts"]):
-                is_debit = delta < 0
-                (debits if is_debit else credits).append(abs(delta))
-                _record_txn(ev, is_debit, abs(delta), b, True)
-                repaired.append({
-                    "txn_index": i + 1,
-                    "page": ev["page"],
-                    "type": "AMOUNT_OCR_SLIP",
-                    "ocr_amounts": [str(a) for a in cands],
-                    "verified_amount": str(delta),
-                    "balance_step": f"{prev_bal} -> {b}",
-                })
-                prev_bal = b
-                prev_bal_locked = True
-                i += 1
-                continue
+                abs_d = abs(delta)
+                plausible_slip = (not cands)
+                if not plausible_slip:
+                    s_det = f"{abs_d:.2f}".replace(".", "")
+                    for ca in cands:
+                        if ca <= 0:
+                            continue
+                        s_ocr = f"{ca:.2f}".replace(".", "")
+                        # Relative tolerance OR decimal shift (10x/100x OCR missed dot) OR small Levenshtein distance
+                        max_v = max(abs_d, ca)
+                        if max_v > 0 and (abs(abs_d - ca) / max_v) <= Decimal("0.35"):
+                            plausible_slip = True
+                            break
+                        if abs(abs_d - ca * Decimal("10")) <= Decimal("0.01") or abs(abs_d * Decimal("10") - ca) <= Decimal("0.01"):
+                            plausible_slip = True
+                            break
+                        if abs(abs_d - ca * Decimal("100")) <= Decimal("0.01") or abs(abs_d * Decimal("100") - ca) <= Decimal("0.01"):
+                            plausible_slip = True
+                            break
+                        # Fast exact Levenshtein distance on digit strings (pure stdlib)
+                        m_len, n_len = len(s_det), len(s_ocr)
+                        dp = list(range(n_len + 1))
+                        for r_i, ch1 in enumerate(s_det, 1):
+                            prev_d = dp[0]
+                            dp[0] = r_i
+                            for c_j, ch2 in enumerate(s_ocr, 1):
+                                tmp_d = dp[c_j]
+                                dp[c_j] = prev_d if ch1 == ch2 else 1 + min(prev_d, dp[c_j], dp[c_j - 1])
+                                prev_d = tmp_d
+                        if dp[n_len] <= max(2, max(m_len, n_len) // 3):
+                            plausible_slip = True
+                            break
+                if plausible_slip:
+                    is_debit = delta < 0
+                    (debits if is_debit else credits).append(abs_d)
+                    _record_txn(ev, is_debit, abs_d, b, True)
+                    repaired.append({
+                        "txn_index": i + 1,
+                        "page": ev["page"],
+                        "type": "AMOUNT_OCR_SLIP",
+                        "ocr_amounts": [str(a) for a in cands],
+                        "verified_amount": str(delta),
+                        "balance_step": f"{prev_bal} -> {b}",
+                    })
+                    prev_bal = b
+                    prev_bal_locked = True
+                    i += 1
+                    continue
 
         # 4. Unresolved — never guess silently
         unresolved.append({
@@ -701,6 +873,23 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
     if direct_matches == 0 and total_checked > 0:
         return {"status": "NOT_VERIFIABLE", "reason": "no running-balance continuity detected"}
 
+    if col_dir_contradictions > 0:
+        unresolved.append({
+            "reason": "COLUMN_DIRECTION_CONTRADICTION",
+            "contradictions": col_dir_contradictions,
+            "matches": col_dir_matches,
+        })
+
+    # Count chronological date regressions (used to break ties between oldest-first and newest-first order)
+    date_order_violations = 0
+    prev_ymd: tuple[int, int, int] | None = None
+    for tx_item in transactions:
+        ymd = _parse_event_ymd(str(tx_item.get("date") or ""))
+        if ymd is not None:
+            if prev_ymd is not None and ymd < prev_ymd:
+                date_order_violations += 1
+            prev_ymd = ymd
+
     debit_sum = sum(debits, Decimal("0.00"))
     credit_sum = sum(credits, Decimal("0.00"))
     endpoint_diff = (opening_used + credit_sum - debit_sum) - prev_bal
@@ -718,6 +907,9 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
         "endpoint_diff": str(endpoint_diff),
         "direct_exact_matches": direct_matches,
         "math_locked_ocr_repairs": len(repaired),
+        "col_dir_matches": col_dir_matches,
+        "col_dir_contradictions": col_dir_contradictions,
+        "date_order_violations": date_order_violations,
         "unresolved_count": len(unresolved),
         "transactions": transactions,
         "repaired": repaired,
@@ -726,33 +918,86 @@ def reconcile_chain(events: list[dict], opening_balance: Decimal | None, max_bri
 
 
 def _reconcile_with_order_detection(events: list[dict], opening: Decimal | None) -> dict:
-    """Try forward chronological order first; if it fails to reconcile, test reverse (newest-first) order."""
+    """Evaluate BOTH forward (oldest-first) and reverse (newest-first) chronological orders,
+    scoring by reconciliation status, Debit/Credit column consistency, chronological date order,
+    minimal repairs, and exact matches so newest-first statements NEVER invert deposits/withdrawals."""
     fwd = reconcile_chain(events, opening)
-    if fwd.get("status") == "RECONCILED":
-        fwd["order"] = "oldest_first"
-        fwd["chronological_order"] = "forward"
+    fwd["order"] = "oldest_first"
+    fwd["chronological_order"] = "forward"
+
+    if len(events) < 2:
         return fwd
 
-    if len(events) >= 2:
+    def _score(r: dict) -> tuple[int, int, int, int, int, int, int]:
+        st = 2 if r.get("status") == "RECONCILED" else (1 if r.get("status") == "NEEDS_REVIEW" else 0)
+        contra = int(r.get("col_dir_contradictions", 0))
+        date_v = int(r.get("date_order_violations", 0))
+        rep = int(r.get("math_locked_ocr_repairs", 0))
+        direct = int(r.get("direct_exact_matches", 0))
+        unres = int(r.get("unresolved_count", 999999))
+        return (st, 1 if contra == 0 else 0, -contra, -date_v, -rep, direct, -unres)
+
+    # Always test reverse order whenever forward has any contradiction, date regression, repair,
+    # non-RECONCILED status, OR when column direction hints are absent (to detect ambiguous same-day ties).
+    has_col_hints = any(ev.get("col_dir_hint") in ("debit", "credit") for ev in events)
+    needs_reverse_check = (
+        fwd.get("status") != "RECONCILED"
+        or int(fwd.get("col_dir_contradictions", 0)) > 0
+        or int(fwd.get("date_order_violations", 0)) > 0
+        or int(fwd.get("math_locked_ocr_repairs", 0)) > 0
+        or not has_col_hints
+    )
+    chosen = fwd
+    if needs_reverse_check:
         rev_events = list(reversed(events))
-        # Try both with explicit opening balance (if found in header/bottom) and inferred opening balance
         rev_candidates = [reconcile_chain(rev_events, None)]
         if opening is not None:
             rev_candidates.append(reconcile_chain(rev_events, opening))
-
-        def _score(r: dict) -> tuple[int, int, int]:
-            st = 2 if r.get("status") == "RECONCILED" else (1 if r.get("status") == "NEEDS_REVIEW" else 0)
-            return (st, int(r.get("direct_exact_matches", 0)), -int(r.get("unresolved_count", 999999)))
-
         best_rev = max(rev_candidates, key=_score)
-        if _score(best_rev) > _score(fwd):
-            best_rev["order"] = "newest_first"
-            best_rev["chronological_order"] = "reverse_detected"
-            return best_rev
+        best_rev["order"] = "newest_first"
+        best_rev["chronological_order"] = "reverse_detected"
+        s_fwd = _score(fwd)
+        s_rev = _score(best_rev)
+        if s_rev > s_fwd:
+            chosen = best_rev
+        elif (
+            s_rev == s_fwd
+            and fwd.get("status") == "RECONCILED"
+            and best_rev.get("status") == "RECONCILED"
+            and (fwd.get("debit_sum") != best_rev.get("debit_sum") or fwd.get("credit_sum") != best_rev.get("credit_sum"))
+        ):
+            # Forward and reverse orders reconcile identically with different debit/credit totals -> arithmetically ambiguous!
+            chosen["status"] = "NEEDS_REVIEW"
+            unres_amb = list(chosen.get("unresolved") or [])
+            unres_amb.append({
+                "page": events[0].get("page") if events else None,
+                "reason": "ORDER_DIRECTION_AMBIGUOUS",
+                "forward_totals": {"debit": fwd.get("debit_sum"), "credit": fwd.get("credit_sum")},
+                "reverse_totals": {"debit": best_rev.get("debit_sum"), "credit": best_rev.get("credit_sum")},
+            })
+            chosen["unresolved"] = unres_amb
+            chosen["unresolved_count"] = len(unres_amb)
 
-    fwd["order"] = "oldest_first"
-    fwd["chronological_order"] = "forward"
-    return fwd
+    # Never silently override a contradictory printed opening balance: if a printed opening was supplied
+    # and the selected chain's opening balance differs by > 0.01, force NEEDS_REVIEW with OPENING_BALANCE_CONFLICT.
+    if opening is not None and chosen.get("opening_balance") is not None:
+        try:
+            sel_open = Decimal(str(chosen["opening_balance"]))
+            if abs(sel_open - opening) > Decimal("0.01"):
+                chosen["status"] = "NEEDS_REVIEW"
+                unres_oc = list(chosen.get("unresolved") or [])
+                unres_oc.append({
+                    "page": events[0].get("page") if events else None,
+                    "reason": "OPENING_BALANCE_CONFLICT",
+                    "printed_opening": str(opening),
+                    "inferred_opening": str(sel_open),
+                })
+                chosen["unresolved"] = unres_oc
+                chosen["unresolved_count"] = len(unres_oc)
+        except Exception:
+            pass
+
+    return chosen
 
 
 def segment_tables(tables: list[dict]) -> list[dict]:
@@ -782,11 +1027,17 @@ def segment_tables(tables: list[dict]) -> list[dict]:
         elif table_has_opening(t) and cur["tables"]:
             starts_new = True
         else:
-            prev_toks = header_tokens(cur["page_header"])
-            new_toks = header_tokens(t.get("page_header") or "")
+            prev_hdr = cur["page_header"] or ""
+            new_hdr = t.get("page_header") or ""
+            prev_toks = header_tokens(prev_hdr)
+            new_toks = header_tokens(new_hdr)
             if prev_toks and new_toks and len(prev_toks & new_toks) == 0:
                 prev_last = " ".join(str(c) for c in (cur["tables"][-1]["rows"][-1] if cur["tables"][-1].get("rows") else []))
-                if SUMMARY_RE.search(prev_last):
+                both_named_banks = bool(
+                    re.search(r"\b(?:BANK|LTD|LIMITED|CO-OP|CREDIT\s+UNION)\b", prev_hdr, re.I)
+                    and re.search(r"\b(?:BANK|LTD|LIMITED|CO-OP|CREDIT\s+UNION)\b", new_hdr, re.I)
+                )
+                if SUMMARY_RE.search(prev_last) or both_named_banks:
                     starts_new = True
 
         if starts_new:

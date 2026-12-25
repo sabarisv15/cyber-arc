@@ -58,6 +58,8 @@ LEGACY_TAMIL_FONTS = (
     "tsc",
 )
 
+import unicodedata
+
 LIGATURE_MAP = str.maketrans({
     "\ufb00": "ff",
     "\ufb01": "fi",
@@ -66,7 +68,8 @@ LIGATURE_MAP = str.maketrans({
     "\ufb04": "ffl",
     "\ufb05": "st",
     "\ufb06": "st",
-    "\u200c": "",  # Strip invisible ZWNJ artifacts common in Tamil PDFs
+    "\u200c": "",  # Strip invisible ZWNJ artifacts common in Tamil PDFs / Tesseract tam
+    "\u200d": "",  # Strip invisible ZWJ artifacts
 })
 
 TAMIL_UNICODE_RE = re.compile(r"[\u0B80-\u0BFF]")
@@ -76,7 +79,7 @@ READABLE_CHAR_RE = re.compile(r"[A-Za-z0-9\u0900-\u0D7F\u4E00-\u9FFF]")
 def _clean_text_quality(text: str) -> str:
     if not text:
         return ""
-    return text.translate(LIGATURE_MAP)
+    return unicodedata.normalize("NFC", text).translate(LIGATURE_MAP)
 
 
 # ---------------------------------------------------------------------------
@@ -298,15 +301,29 @@ def _inspect_pdf_pages_and_hidden(
         reason = "digital_text"
         warnings: list[str] = []
 
+        has_native_ledger_rows = (
+            len(re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", raw_txt)) >= 3
+            and len(re.findall(r"\b\d[\d,]*\.\d{2}\b", raw_txt)) >= 3
+        )
+
         if legacy_fonts:
             route = "ocr"
             reason = "legacy_tamil_font"
             warnings.append(f"Legacy non-Unicode Tamil font detected ({', '.join(legacy_fonts[:3])}); routed to OCR.")
-        elif img_coverage > 0.70 and (readable_chars < 40 or gibberish_ratio > 0.25):
+        elif img_coverage >= 0.50 and (
+            gibberish_ratio > 0.25
+            or (
+                not has_native_ledger_rows
+                and (
+                    readable_chars < 650
+                    or (img_coverage >= 0.65 and len(re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", raw_txt)) < 3)
+                )
+            )
+        ):
             route = "ocr"
             reason = "fake_digital_or_scanned_image"
             if readable_chars > 0:
-                warnings.append("Full-page scan with weak/garbled hidden text layer; routed to OCR.")
+                warnings.append("Large scanned page image with sparse/stamp or garbled text layer; routed to OCR.")
         elif readable_chars < 20 and drawing_count > 150:
             route = "ocr"
             reason = "vector_drawn_text"
@@ -1277,19 +1294,29 @@ def _extract_scanned_rapiddoc_pages(
                     os.dup2(lf.fileno(), 2)
                     from rapid_doc_rust import RapidDoc
 
+                    # Instantiate RapidDoc ONCE per range (loads ONNX models once) and invoke
+                    # per page via the official start_page_id/end_page_id API so cross-page
+                    # table merging never collapses pages 5-11 onto page 4 and every page keeps
+                    # its own exact table rows, OCR text, and page citation (FR-6 / FR-7).
                     engine = RapidDoc(
                         formula_enable=False,
                         lang=eff_lang,
-                        pdf_pages_batch=16,
+                        pdf_pages_batch=1,
                     )
-                    res = engine(
-                        str(target_pdf),
-                        output_dir=str(range_raw_dir),
-                        start_page_id=start_id,
-                        end_page_id=end_id,
-                        f_dump_content_list=True,
-                        f_dump_middle_json=True,
-                    )
+                    per_page_results = []
+                    for local_pid in range(start_id, end_id + 1):
+                        real_pno = page_map.get(local_pid, local_pid + 1)
+                        p_raw_dir = range_raw_dir / f"p{real_pno}"
+                        p_raw_dir.mkdir(parents=True, exist_ok=True)
+                        p_res = engine(
+                            str(target_pdf),
+                            output_dir=str(p_raw_dir),
+                            start_page_id=local_pid,
+                            end_page_id=local_pid,
+                            f_dump_content_list=True,
+                            f_dump_middle_json=True,
+                        )
+                        per_page_results.append((local_pid, real_pno, p_raw_dir, p_res))
             except Exception:
                 os.dup2(saved_out, 1)
                 os.dup2(saved_err, 2)
@@ -1305,48 +1332,50 @@ def _extract_scanned_rapiddoc_pages(
                 os.close(saved_out)
                 os.close(saved_err)
 
-            item = res[0] if isinstance(res, list) else res
-            content_list = getattr(item, "content_list_json", None)
-            if not content_list:
-                cfiles = sorted(range_raw_dir.rglob("*_content_list.json"))
-                if cfiles:
-                    content_list = json.loads(cfiles[0].read_text(encoding="utf-8"))
+            for local_pid, real_pno, p_raw_dir, p_res in per_page_results:
+                single_page_map = {0: real_pno, local_pid: real_pno}
+                item = p_res[0] if isinstance(p_res, list) else p_res
+                content_list = getattr(item, "content_list_json", None)
+                if not content_list:
+                    cfiles = sorted(p_raw_dir.rglob("*_content_list.json"))
+                    if cfiles:
+                        content_list = json.loads(cfiles[0].read_text(encoding="utf-8"))
 
-            middle_json = getattr(item, "middle_json", None)
-            if not middle_json:
-                mfiles = sorted(range_raw_dir.rglob("*_middle.json"))
-                if mfiles:
-                    middle_json = json.loads(mfiles[0].read_text(encoding="utf-8"))
+                middle_json = getattr(item, "middle_json", None)
+                if not middle_json:
+                    mfiles = sorted(p_raw_dir.rglob("*_middle.json"))
+                    if mfiles:
+                        middle_json = json.loads(mfiles[0].read_text(encoding="utf-8"))
 
-            if middle_json:
-                confs = _extract_confidences_from_middle_json(middle_json, page_map)
-                all_confs.update(confs)
+                if middle_json:
+                    confs = _extract_confidences_from_middle_json(middle_json, single_page_map)
+                    all_confs.update(confs)
 
-            if content_list:
-                pmd, tbls, phdrs = _build_from_content_list(content_list, page_map=page_map)
-                all_page_md.update(pmd)
-                all_tables.extend(tbls)
-                all_headers.update(phdrs)
-            else:
-                md = getattr(item, "markdown", None)
-                if callable(md):
-                    md = md()
-                md = _clean_text_quality(md or "")
-                all_page_md[rng[0]] = f"## Page {rng[0]}\n\n{md}"
-                for m in re.finditer(r"<table\b.*?</table>", md, flags=re.S | re.I):
-                    rows = _parse_html_table(m.group(0))
-                    if rows:
-                        all_tables.append({
-                            "table_index": 0,
-                            "page": rng[0],
-                            "page_header": "",
-                            "section_context": "",
-                            "row_count": len(rows),
-                            "col_count": max(len(r) for r in rows),
-                            "headers": rows[0],
-                            "rows": rows,
-                            "extraction_strategy": "rapiddoc_md_fallback",
-                        })
+                if content_list:
+                    pmd, tbls, phdrs = _build_from_content_list(content_list, page_map=single_page_map)
+                    all_page_md.update(pmd)
+                    all_tables.extend(tbls)
+                    all_headers.update(phdrs)
+                else:
+                    md = getattr(item, "markdown", None)
+                    if callable(md):
+                        md = md()
+                    md = _clean_text_quality(md or "")
+                    all_page_md[real_pno] = f"## Page {real_pno}\n\n{md}"
+                    for m in re.finditer(r"<table\b.*?</table>", md, flags=re.S | re.I):
+                        rows = _parse_html_table(m.group(0))
+                        if rows:
+                            all_tables.append({
+                                "table_index": 0,
+                                "page": real_pno,
+                                "page_header": "",
+                                "section_context": "",
+                                "row_count": len(rows),
+                                "col_count": max(len(r) for r in rows),
+                                "headers": rows[0],
+                                "rows": rows,
+                                "extraction_strategy": "rapiddoc_md_fallback",
+                            })
         gc.collect()
 
     return all_page_md, all_tables, all_headers, all_confs, total_uvdoc_pages, all_rotated
@@ -1548,6 +1577,11 @@ def main() -> None:
         default="auto",
         help="OCR language hint (default: auto -> en, switches to ta on Tamil/legacy Tamil fonts)",
     )
+    parser.add_argument(
+        "--no-ocr",
+        action="store_true",
+        help="Strict FR-6.2 gate: refuse to invoke OCR on any scanned page (digital pages only).",
+    )
     args = parser.parse_args()
 
     in_path = Path(args.input_path).resolve()
@@ -1624,6 +1658,15 @@ def main() -> None:
             page_headers.update(d_hdrs)
             all_tables.extend(d_tbls)
 
+        skipped_ocr_pages: list[int] = []
+        if args.no_ocr and (rapiddoc_ocr_pages or tamil_ocr_pages):
+            skipped_ocr_pages = sorted(set(rapiddoc_ocr_pages + tamil_ocr_pages))
+            for pno in skipped_ocr_pages:
+                page_md[pno] = "[OCR_BLOCKED_PENDING_IO_CONFIRMATION]"
+                extra_warnings.setdefault(pno, []).append("Scanned page skipped because --no-ocr is active (FR-6.2)")
+            rapiddoc_ocr_pages = []
+            tamil_ocr_pages = []
+
         if rapiddoc_ocr_pages:
             eff_lang = "ch" if args.lang == "ch" else "en"
             s_md, s_tbls, s_hdrs, s_confs, uvdoc_pages, rotated_pages = _extract_scanned_rapiddoc_pages(
@@ -1697,6 +1740,7 @@ def main() -> None:
             "num_pages": num_pages,
             "digital_pages": len(digital_pages),
             "ocr_pages": len(rapiddoc_ocr_pages) + len(tamil_ocr_pages),
+            "skipped_ocr_pages": skipped_ocr_pages,
             "uvdoc_unwarped_pages": uvdoc_pages,
             "password_status": inspect_res["password_status"],
             "lang": args.lang,

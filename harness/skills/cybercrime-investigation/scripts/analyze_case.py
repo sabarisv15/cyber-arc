@@ -310,6 +310,7 @@ def build_case_summary(
     has_emails = _table_exists(con, "email_records")
     has_media = _table_exists(con, "evidence_media")
     has_docs = _table_exists(con, "evidence_documents")
+    has_ocr_pages = _table_exists(con, "ocr_pages")
 
     cdr_imei_expr = "COALESCE(imei_tac14, imei)" if has_cdr_tac14 else "imei"
     caf_imei_expr = "COALESCE(c.imei_tac14, c.imei_at_activation)" if has_caf_tac14 else "c.imei_at_activation"
@@ -343,6 +344,8 @@ def build_case_summary(
         counts["evidence_media"] = con.execute("SELECT COUNT(*) FROM evidence_media").fetchone()[0]
     if has_docs:
         counts["evidence_documents"] = con.execute("SELECT COUNT(*) FROM evidence_documents").fetchone()[0]
+    if has_ocr_pages:
+        counts["ocr_pages"] = con.execute("SELECT COUNT(*) FROM ocr_pages").fetchone()[0]
 
     # 2. CDR Analysis (FR-8.2 & FR-8.4)
     cdr_summary: Dict[str, Any] = {"total_records": counts["cdr_records"]}
@@ -1005,6 +1008,26 @@ def build_case_summary(
             ).fetchall()
         ]
         additional_evidence["evidence_documents"] = {"total_sections": counts["evidence_documents"], "samples": doc_rows}
+    ocr_review_pages = 0
+    if has_ocr_pages and counts.get("ocr_pages", 0) > 0:
+        ocr_stats = con.execute(
+            "SELECT SUM(CASE WHEN needs_review THEN 1 ELSE 0 END) AS rev_cnt, "
+            "AVG(confidence_score) AS avg_conf FROM ocr_pages"
+        ).fetchone()
+        ocr_review_pages = int((ocr_stats[0] if ocr_stats else 0) or 0)
+        mean_conf_raw = (ocr_stats[1] if ocr_stats else None)
+        ocr_rows = [
+            dict(r) for r in con.execute(
+                "SELECT source_file, page_number, extract_label, ocr_engine, languages, confidence_score, needs_review, length(COALESCE(extracted_text,'')) AS text_chars "
+                "FROM ocr_pages ORDER BY source_file, page_number LIMIT 50"
+            ).fetchall()
+        ]
+        additional_evidence["ocr_pages"] = {
+            "total_pages": counts["ocr_pages"],
+            "needs_review_count": ocr_review_pages,
+            "mean_confidence": round(float(mean_conf_raw), 2) if mean_conf_raw is not None else None,
+            "pages": ocr_rows,
+        }
 
     # 7. Cross-Record Time-Window Correlation: CDR <-> Bank (FR-8.3)
     cross_corr, cross_corr_stats = _correlate_cdr_and_bank(
@@ -1015,6 +1038,8 @@ def build_case_summary(
     gaps_and_leads: List[str] = []
     if counts["rejected_rows"] > 0:
         gaps_and_leads.append(f"{counts['rejected_rows']} row(s) rejected during parsing; review rejected_rows table before relying on totals.")
+    if ocr_review_pages > 0:
+        gaps_and_leads.append(f"{ocr_review_pages} OCR page(s) flagged for IO review (low OCR confidence, math-repaired ledger rows, date anomalies, or printed-summary conflicts; needs_review=true); verify processed extract (OCR) against original scanned file before citing (FR-6.4, FR-6.5).")
     if missing_caf_numbers:
         gaps_and_leads.append(f"CAF missing for {len(missing_caf_numbers)} top active CDR number(s) (e.g., {', '.join(missing_caf_numbers[:5])}); requisition subscriber CAF from TSP.")
     if cdr_summary.get("shared_imei_multi_sim"):

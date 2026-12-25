@@ -1,6 +1,6 @@
 {
   "benchmark": "Cyber-Arc Section 16 Performance Benchmark",
-  "timestamp_utc": "2026-12-25T12:03:51.861850+00:00",
+  "timestamp_utc": "2026-12-25T14:16:05.358376+00:00",
   "environment": {
     "os": "Linux-6.1.155-x86_64-with-glibc2.43",
     "python": "3.14.8",
@@ -12,8 +12,8 @@
     "cdr_file_size_mb": 12.4,
     "db_cdr_inserted": 99500,
     "db_rejected_rows": 500,
-    "elapsed_sec": 7.868,
-    "throughput_rows_per_sec": 12710.1,
+    "elapsed_sec": 7.942,
+    "throughput_rows_per_sec": 12590.9,
     "job_status": "COMPLETED",
     "target": "<= 180s (a few minutes)",
     "passed": true
@@ -21,16 +21,16 @@
   "companion_dataset": {
     "db_bank_inserted": 5000,
     "db_caf_inserted": 200,
-    "companion_ingest_sec": 0.803,
+    "companion_ingest_sec": 0.83,
     "companion_job_status": "COMPLETED"
   },
   "phase2_structured_queries": [
     {
       "query": "1. Full Case Summary (100k CDR + 5k Bank + 200 CAF)",
-      "cold_sec": 4.797,
-      "cold_ms": 4796.7,
-      "warm_sec": 4.605,
-      "warm_ms": 4605.3,
+      "cold_sec": 4.625,
+      "cold_ms": 4624.5,
+      "warm_sec": 4.733,
+      "warm_ms": 4733.3,
       "result_meta": {
         "cdr_total": 99500,
         "bank_total": 5000,
@@ -39,10 +39,10 @@
     },
     {
       "query": "2. Entity 360 Profile (Hot Suspect Mobile)",
-      "cold_sec": 0.176,
-      "cold_ms": 176.2,
-      "warm_sec": 0.163,
-      "warm_ms": 163.4,
+      "cold_sec": 0.177,
+      "cold_ms": 177.3,
+      "warm_sec": 0.152,
+      "warm_ms": 151.9,
       "result_meta": {
         "cdr_hits": null,
         "caf_hits": 0,
@@ -51,10 +51,10 @@
     },
     {
       "query": "3. CDR <-> Bank 30-Min Window Correlation (100k x 5k)",
-      "cold_sec": 3.25,
-      "cold_ms": 3250.0,
-      "warm_sec": 3.282,
-      "warm_ms": 3281.9,
+      "cold_sec": 3.225,
+      "cold_ms": 3224.7,
+      "warm_sec": 3.244,
+      "warm_ms": 3244.2,
       "result_meta": {
         "matches": 100,
         "txns_matched": 0
@@ -62,8 +62,8 @@
     },
     {
       "query": "4. Full-Text Search (English Vehicle Reg, PG GIN)",
-      "cold_sec": 0.019,
-      "cold_ms": 19.4,
+      "cold_sec": 0.025,
+      "cold_ms": 25.2,
       "warm_sec": 0.018,
       "warm_ms": 18.1,
       "result_meta": {
@@ -72,20 +72,20 @@
     },
     {
       "query": "5. Full-Text Search (Tamil Keyword, PG GIN)",
-      "cold_sec": 0.019,
-      "cold_ms": 19.2,
-      "warm_sec": 0.021,
-      "warm_ms": 20.5,
+      "cold_sec": 0.021,
+      "cold_ms": 21.4,
+      "warm_sec": 0.019,
+      "warm_ms": 18.8,
       "result_meta": {
         "hits": 1
       }
     },
     {
       "query": "6. Cross-Case Entity Matching (FR-2.4)",
-      "cold_sec": 0.2,
-      "cold_ms": 199.8,
+      "cold_sec": 0.217,
+      "cold_ms": 217.0,
       "warm_sec": 0.198,
-      "warm_ms": 197.6,
+      "warm_ms": 197.8,
       "result_meta": {
         "linked_entities": 0
       }
@@ -93,9 +93,9 @@
     {
       "query": "7. Direct SQL Night-Call Aggregation (100k CDR)",
       "cold_sec": 0.026,
-      "cold_ms": 26.0,
+      "cold_ms": 26.2,
       "warm_sec": 0.026,
-      "warm_ms": 25.9,
+      "warm_ms": 26.4,
       "result_meta": {
         "top_night_callers": 10,
         "max_calls": 826
@@ -103,9 +103,9 @@
     }
   ],
   "summary": {
-    "cdr_100k_parse_sec": 7.868,
-    "max_query_cold_sec": 4.797,
-    "max_query_warm_sec": 4.605,
+    "cdr_100k_parse_sec": 7.942,
+    "max_query_cold_sec": 4.625,
+    "max_query_warm_sec": 4.733,
     "overall_passed": true
   }
 }

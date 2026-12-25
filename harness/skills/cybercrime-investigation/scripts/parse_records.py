@@ -1005,18 +1005,26 @@ def parse_datetime_ist(date_val: Any, time_val: Any = None, date_order: str = "D
             if m_iso.group(5):
                 tz_part = m_iso.group(5)
         else:
+            # Split two OCR-concatenated DD/MM/YY dates without whitespace (e.g., "07/04/2507/04/25" -> "07/04/25")
+            m_concat = re.match(
+                r"^(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2})(?=\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}(?:\b|$))",
+                s,
+            )
+            dmy_target = m_concat.group(1) if m_concat else s
             # DD/MM/YYYY or MM/DD/YYYY with optional time + AM/PM + TZ
             m_dmy = re.match(
                 r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})"
                 r"(?:[T,\s]+(\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?))?"
                 r"\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?",
-                s,
+                dmy_target,
                 re.IGNORECASE,
             )
             if m_dmy:
                 p1, p2, yr = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
                 if yr < 100:
                     yr += 2000 if yr < 70 else 1900
+                if yr < 1970 or yr > 2100:
+                    return None
                 if date_order == "MDY":
                     mon, day = p1, p2
                     if mon > 12 and day <= 12:
@@ -1073,23 +1081,45 @@ def parse_datetime_ist(date_val: Any, time_val: Any = None, date_order: str = "D
 
 
 def extract_bank_mode_and_ref(narration: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Extract payment mode (UPI/IMPS/NEFT/RTGS/ATM/...), UTR/ref, and counterparty hint from narration."""
+    """Extract payment mode (UPI/IMPS/NEFT/RTGS/ATM/...), NPCI/RBI UTR/RRN, and counterparty hint from narration."""
     if not narration:
         return None, None, None
     up = narration.upper()
     mode = None
-    for m in ("UPI", "IMPS", "NEFT", "RTGS", "ATM", "POS", "NACH", "ECS", "CHEQUE", "CHQ", "CASH", "INB", "MB"):
+    for m in ("UPI", "FTIMPS", "IMPS", "NEFT", "RTGS", "ATM", "POS", "NACH", "ECS", "CHEQUE", "CHQ", "CASH", "INB", "MB"):
         if re.search(rf"\b{m}\b", up) or f"{m}/" in up or f"{m}-" in up:
-            mode = "CHEQUE" if m == "CHQ" else m
+            if m == "CHQ":
+                mode = "CHEQUE"
+            elif m == "FTIMPS":
+                mode = "IMPS"
+            else:
+                mode = m
             break
     utr = None
-    m_utr = re.search(r"\b((?:IMPS|UPI|NEFT|RTGS|UTR|REF|RRN)[A-Z0-9\-]{6,28})\b", up)
-    if m_utr:
-        utr = m_utr.group(1)
-    else:
-        m_num = re.search(r"(?:UPI|IMPS|NEFT|RTGS)[/\-](\d{9,18})", up)
-        if m_num:
-            utr = m_num.group(1)
+    # NPCI IMPS/UPI 12-digit RRN & RBI NEFT/RTGS 16-22 char UTR inside slash/hyphen bank narrations
+    # e.g., IMPS/CR/631614209812/..., FTIMPS/IFO/510116913067/..., UPI/DR/510116913067/..., NEFT/HDFC123456789012/...
+    m_slash = re.search(
+        r"(?:FTIMPS|IMPS|UPI|NEFT|RTGS|NACH)[/\-](?:[A-Z0-9]{1,8}[/\-])?(\d{12,18}|[A-Z]{4}[A-Z0-9]{12,18})",
+        up,
+    )
+    if m_slash:
+        utr = m_slash.group(1)
+    if not utr:
+        m_lbl = re.search(r"\b(?:UTR|RRN|REF(?:\s*NO\.?)?)[:/\-\s#]+([A-Z0-9]{10,22})\b", up)
+        if m_lbl:
+            utr = m_lbl.group(1)
+    if not utr:
+        m_utr = re.search(r"\b((?:FTIMPS|IMPS|UPI|NEFT|RTGS|UTR|REF|RRN)[A-Z0-9\-]{6,28})\b", up)
+        if m_utr:
+            utr = m_utr.group(1)
+    if not utr and mode in {"NEFT", "RTGS"}:
+        m_rbi = re.search(r"\b([A-Z]{4}[A-Z0-9]\d{11,17})\b", up)
+        if m_rbi:
+            utr = m_rbi.group(1)
+    if not utr and mode in {"IMPS", "UPI"}:
+        m_rrn = re.search(r"(?<!\d)(\d{12})(?!\d)", up)
+        if m_rrn:
+            utr = m_rrn.group(1)
     cp = None
     m_upi = re.search(r"([a-zA-Z0-9._\-]+@[a-zA-Z0-9._\-]+)", narration)
     if m_upi:
@@ -1488,16 +1518,99 @@ def detect_header_and_type(
 # PDF Inspection, CAF Text-Layer PDF & Digital/Scanned PDF Table Parser
 # ---------------------------------------------------------------------------
 def inspect_pdf(path: Path) -> Tuple[str, str, str]:
-    """Return (file_type: NATIVE_PDF|SCANNED_PDF|UNSUPPORTED, record_type, note)."""
+    """Return (file_type: NATIVE_PDF|SCANNED_PDF|UNSUPPORTED, record_type, note).
+    Inspects ALL pages (fast PyMuPDF text check, pdfplumber fallback) so mixed PDFs
+    containing digital cover pages plus scanned interior/trailing pages are ALWAYS flagged
+    as requiring explicit IO OCR confirmation (FR-6.2).
+    """
     try:
-        import pdfplumber
-        with pdfplumber.open(str(path)) as pdf:
-            n_pages = len(pdf.pages)
-            sample_text = ""
-            for p in pdf.pages[:3]:
-                sample_text += "\n" + (p.extract_text() or "")
+        page_texts: List[str] = []
+        scanned_pages: List[int] = []
+        try:
+            import fitz  # PyMuPDF: fast full-document text + raster coverage check (<15ms even for 100+ pages)
+            doc = fitz.open(str(path))
+            try:
+                for i, p in enumerate(doc):
+                    txt = (p.get_text("text") or "").strip()
+                    page_texts.append(txt)
+                    rect = p.rect
+                    page_area = max(float(rect.width * rect.height), 1.0)
+                    img_area = 0.0
+                    try:
+                        for info in p.get_image_info(xrefs=True) or []:
+                            bbox = info.get("bbox")
+                            if bbox:
+                                ir = fitz.Rect(bbox) & rect
+                                if not ir.is_empty:
+                                    img_area += float(ir.width * ir.height)
+                    except Exception:
+                        pass
+                    img_cov = min(1.0, img_area / page_area)
+                    readable_chars = len(re.findall(r"[A-Za-z0-9\u0B80-\u0BFF]", txt))
+                    bad_chars = sum(
+                        1 for ch in txt
+                        if ch == "\ufffd" or (0xE000 <= ord(ch) <= 0xF8FF) or (ord(ch) < 32 and ch not in "\n\r\t")
+                    )
+                    gibberish_ratio = (bad_chars / max(len(txt), 1)) if txt else 0.0
+                    has_native_ledger_rows = (
+                        len(re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", txt)) >= 3
+                        and len(re.findall(r"\b\d[\d,]*\.\d{2}\b", txt)) >= 3
+                    )
+                    # Exact shared classification rules with extract_pdf.py:
+                    # Native digital pages with background watermarks/images AND >=3 ledger date+amount rows stay NATIVE_PDF;
+                    # scanned/stamped/garbled raster pages route to OCR.
+                    if (
+                        readable_chars < 30
+                        or (
+                            img_cov >= 0.50
+                            and (
+                                gibberish_ratio > 0.25
+                                or (
+                                    not has_native_ledger_rows
+                                    and (
+                                        readable_chars < 650
+                                        or (img_cov >= 0.65 and len(re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", txt)) < 3)
+                                    )
+                                )
+                            )
+                        )
+                    ):
+                        scanned_pages.append(i + 1)
+            finally:
+                doc.close()
+        except Exception:
+            import pdfplumber
+            with pdfplumber.open(str(path)) as pdf:
+                for i, p in enumerate(pdf.pages):
+                    txt = (p.extract_text() or "").strip()
+                    page_texts.append(txt)
+                    if len(txt) < 30:
+                        scanned_pages.append(i + 1)
+
+        n_pages = len(page_texts)
+        if n_pages == 0:
+            return "UNSUPPORTED", "OTHER", "Empty PDF (0 pages)"
+        sample_text = "\n".join(t for t in page_texts[:5] if t)
         low = sample_text.lower()
-        if len(sample_text.strip()) < 60:
+
+        # Classify record type from selectable text (if any) + filename fallback
+        caf_hits = sum(1 for k in ("customer application form", "subscriber name", "iccid", "sim number", "father", "activation date", "circle", "imei") if k in low)
+        bank_hits = sum(1 for k in ("statement of account", "account statement", "opening balance", "closing balance", "withdrawal", "deposit", "debit", "credit", "ifsc", "narration") if k in low)
+        cdr_hits = sum(1 for k in ("call detail record", "a-party", "b-party", "calling number", "called number", "cell id", "duration") if k in low)
+        ipdr_hits = sum(1 for k in ("ipdr", "public ip", "source ip", "translated ip", "source port", "session start", "cgnat") if k in low)
+        ncrp_hits = sum(1 for k in ("acknowledgement no", "disputed amount", "put on hold", "layer", "1930", "ncrp") if k in low)
+
+        if ncrp_hits >= 3:
+            rtype = "NCRP_TRAIL"
+        elif ipdr_hits >= 3:
+            rtype = "IPDR"
+        elif caf_hits >= 3 and caf_hits >= bank_hits:
+            rtype = "CAF"
+        elif bank_hits >= 2:
+            rtype = "BANK_STATEMENT"
+        elif cdr_hits >= 2:
+            rtype = "CDR"
+        else:
             fn = path.name.lower()
             if any(k in fn for k in ("caf", "kyc", "subscriber")):
                 rtype = "CAF"
@@ -1509,23 +1622,12 @@ def inspect_pdf(path: Path) -> Tuple[str, str, str]:
                 rtype = "BANK_STATEMENT"
             else:
                 rtype = "OTHER"
-            return "SCANNED_PDF", rtype, f"{n_pages} scanned page(s), needs OCR"
-        caf_hits = sum(1 for k in ("customer application form", "subscriber name", "iccid", "sim number", "father", "activation date", "circle", "imei") if k in low)
-        bank_hits = sum(1 for k in ("statement of account", "opening balance", "closing balance", "withdrawal", "deposit", "debit", "credit", "ifsc", "narration") if k in low)
-        cdr_hits = sum(1 for k in ("call detail record", "a-party", "b-party", "calling number", "called number", "cell id", "duration") if k in low)
-        ipdr_hits = sum(1 for k in ("ipdr", "public ip", "source ip", "translated ip", "source port", "session start", "cgnat") if k in low)
-        ncrp_hits = sum(1 for k in ("acknowledgement no", "disputed amount", "put on hold", "layer", "1930", "ncrp") if k in low)
-        if ncrp_hits >= 3:
-            return "NATIVE_PDF", "NCRP_TRAIL", f"{n_pages} text page(s)"
-        if ipdr_hits >= 3:
-            return "NATIVE_PDF", "IPDR", f"{n_pages} text page(s)"
-        if caf_hits >= 3 and caf_hits >= bank_hits:
-            return "NATIVE_PDF", "CAF", f"{n_pages} text page(s)"
-        if bank_hits >= 2:
-            return "NATIVE_PDF", "BANK_STATEMENT", f"{n_pages} text page(s)"
-        if cdr_hits >= 2:
-            return "NATIVE_PDF", "CDR", f"{n_pages} text page(s)"
-        return "NATIVE_PDF", "OTHER", f"{n_pages} text page(s)"
+
+        if scanned_pages:
+            if len(scanned_pages) == n_pages:
+                return "SCANNED_PDF", rtype, f"{n_pages} scanned page(s), needs OCR"
+            return "SCANNED_PDF", rtype, f"Mixed PDF: {len(scanned_pages)}/{n_pages} scanned page(s), needs OCR (FR-6.2)"
+        return "NATIVE_PDF", rtype, f"{n_pages} text page(s)"
     except Exception as e:
         return "UNSUPPORTED", "OTHER", f"Unreadable PDF: {e}"
 
@@ -1559,14 +1661,51 @@ def _extract_caf_from_text(text: str, page_no: int) -> Optional[Dict[str, Any]]:
     return None
 
 
-def parse_caf_text_pdf(path: Path, allow_ocr: bool = False) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def parse_caf_text_pdf(
+    path: Path,
+    allow_ocr: bool = False,
+    *,
+    con: Any = None,
+    file_id: Optional[int] = None,
+    display_name: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     import pdfplumber
     records, rejected = [], []
+    ocr_lang_used = _resolve_ocr_lang(None) if allow_ocr else None
+    is_pg = con is not None and getattr(con, "backend", "") == "postgresql"
     with pdfplumber.open(str(path)) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
             text = page.extract_text() or ""
             if not text.strip() and allow_ocr:
-                text = _ocr_pdf_page(path, pno - 1)
+                text, p_conf = _ocr_pdf_page_with_confidence(path, pno - 1, ocr_lang=ocr_lang_used)
+                if is_pg and file_id is not None:
+                    needs_rev = bool(p_conf is None or p_conf < _ocr_conf_threshold())
+                    with con._con.cursor() as pg_cur:
+                        pg_cur.execute(
+                            """
+                            INSERT INTO public.ocr_pages
+                                (case_id, file_id, source_file, page_number, extract_label, ocr_engine,
+                                 languages, confidence_score, needs_review, extracted_text)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (file_id, page_number)
+                            DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
+                                          needs_review = EXCLUDED.needs_review,
+                                          extracted_text = EXCLUDED.extracted_text
+                            """,
+                            (
+                                con.case_id,
+                                file_id,
+                                display_name or path.name,
+                                pno,
+                                "processed extract (OCR)",
+                                "tesseract",
+                                ocr_lang_used or _resolve_ocr_lang(None),
+                                p_conf,
+                                needs_rev,
+                                text or "",
+                            ),
+                        )
+                    con.commit()
             if not text.strip():
                 rejected.append({"row": pno, "reason": "Empty text layer on CAF PDF page", "preview": ""})
                 continue
@@ -1602,32 +1741,65 @@ def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
     return _CACHED_OCR_LANG
 
 
+def _ocr_conf_threshold() -> float:
+    """FR-6.4 configurable OCR review confidence threshold (0-100, default 70.0)."""
+    raw = os.environ.get("CYBERARC_OCR_CONF_THRESHOLD", "70.0").strip()
+    try:
+        val = float(raw)
+        if 0.0 <= val <= 100.0:
+            return val
+    except ValueError:
+        pass
+    return 70.0
+
+
+def _ocr_pil_image_with_confidence(
+    img: Any, ocr_lang: Optional[str] = None
+) -> Tuple[str, Optional[float], str]:
+    """Run Tesseract OCR on a Pillow Image, returning (text, mean_confidence_0_100, lang_used).
+
+    Uses pytesseract.image_to_string and pytesseract.image_to_data(Output.DICT) per official
+    pytesseract documentation, applying Pillow ImageOps.exif_transpose for camera orientation.
+    """
+    import pytesseract  # type: ignore
+    from PIL import ImageOps
+
+    oriented = ImageOps.exif_transpose(img)
+    if oriented.mode not in ("RGB", "L"):
+        oriented = oriented.convert("RGB")
+    lang = _resolve_ocr_lang(ocr_lang)
+    # Normalize Unicode NFC and strip Tesseract Tamil stray ZWNJ/ZWJ (\u200c/\u200d) so
+    # PostgreSQL GIN full-text search (@@) and anonymizer regexes match Tamil words cleanly.
+    import unicodedata
+    text = unicodedata.normalize("NFC", pytesseract.image_to_string(oriented, lang=lang) or "")
+    text = text.replace("\u200c", "").replace("\u200d", "")
+    conf_val: Optional[float] = None
+    try:
+        data = pytesseract.image_to_data(oriented, lang=lang, output_type=pytesseract.Output.DICT)
+        confs = [
+            float(c)
+            for c in (data.get("conf") or [])
+            if str(c).strip() not in ("", "-1") and float(c) >= 0.0
+        ]
+        if confs:
+            conf_val = round(sum(confs) / len(confs), 2)
+    except Exception:
+        conf_val = None
+    return text, conf_val, lang
+
+
 def _ocr_pdf_page_with_confidence(
     path: Path, page_idx: int, ocr_lang: Optional[str] = None
 ) -> Tuple[str, Optional[float]]:
     """OCR one scanned PDF page at 300 DPI via pymupdf + pytesseract, returning (text, mean_confidence_0_100)."""
     import pymupdf  # type: ignore
-    import pytesseract  # type: ignore
     from PIL import Image
 
     doc = pymupdf.open(str(path))
     try:
         pix = doc[page_idx].get_pixmap(dpi=300)
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        lang = _resolve_ocr_lang(ocr_lang)
-        text = pytesseract.image_to_string(img, lang=lang) or ""
-        conf_val: Optional[float] = None
-        try:
-            data = pytesseract.image_to_data(img, lang=lang, output_type=pytesseract.Output.DICT)
-            confs = [
-                float(c)
-                for c in (data.get("conf") or [])
-                if str(c).strip() not in ("", "-1") and float(c) >= 0.0
-            ]
-            if confs:
-                conf_val = round(sum(confs) / len(confs), 2)
-        except Exception:
-            conf_val = None
+        text, conf_val, _ = _ocr_pil_image_with_confidence(img, ocr_lang=ocr_lang)
         return text, conf_val
     finally:
         doc.close()
@@ -1879,6 +2051,8 @@ def _ingest_image_file(
     display_name: str,
     path: Path,
     allow_ocr: bool = False,
+    *,
+    existing_media_update: bool = False,
 ) -> Tuple[int, int, int, List[str]]:
     from PIL import ExifTags, Image
     warnings: List[str] = []
@@ -1919,23 +2093,72 @@ def _ingest_image_file(
                 pass
 
         ocr_text: Optional[str] = None
+        ocr_conf: Optional[float] = None
+        ocr_lang_used: Optional[str] = None
         if allow_ocr:
             try:
-                import pytesseract  # type: ignore
-                ocr_text = (pytesseract.image_to_string(img, lang=_resolve_ocr_lang()) or "").strip() or None
+                raw_txt, ocr_conf, ocr_lang_used = _ocr_pil_image_with_confidence(img)
+                ocr_text = raw_txt.strip() or None
             except Exception as e:
                 warnings.append(f"Image OCR unavailable: {e}")
+        else:
+            warnings.append("Image OCR requires explicit IO OCR confirmation (FR-6.2); EXIF/metadata indexed only (status=pending_ocr)")
 
-    con.execute(
-        """INSERT INTO evidence_media
-           (file_id,source_file,media_type,width,height,camera_make,camera_model,
-            capture_datetime,gps_lat,gps_lon,exif_json,ocr_text)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (
-            file_id, display_name, media_type, w, h, camera_make, camera_model,
-            capture_dt, gps_lat, gps_lon, json.dumps(exif_dict), ocr_text,
-        ),
-    )
+    if existing_media_update:
+        con.execute(
+            "UPDATE evidence_media SET ocr_text=? WHERE file_id=?",
+            (ocr_text, file_id),
+        )
+    else:
+        con.execute(
+            """INSERT INTO evidence_media
+               (file_id,source_file,media_type,width,height,camera_make,camera_model,
+                capture_datetime,gps_lat,gps_lon,exif_json,ocr_text)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                file_id, display_name, media_type, w, h, camera_make, camera_model,
+                capture_dt, gps_lat, gps_lon, json.dumps(exif_dict), ocr_text,
+            ),
+        )
+
+    # FR-6.3, FR-6.4, FR-6.5: Store image OCR output in dedicated ocr_pages table
+    # (labelled 'processed extract (OCR)', with confidence_score & needs_review flag)
+    # and index non-empty OCR text in evidence_documents for English/Tamil full-text search.
+    if allow_ocr:
+        conf_threshold = _ocr_conf_threshold()
+        needs_rev = bool(ocr_conf is None or ocr_conf < conf_threshold)
+        if getattr(con, "backend", "") == "postgresql":
+            with con._con.cursor() as pg_cur:
+                pg_cur.execute(
+                    """
+                    INSERT INTO public.ocr_pages
+                        (case_id, file_id, source_file, page_number, extract_label, ocr_engine,
+                         languages, confidence_score, needs_review, extracted_text)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (file_id, page_number)
+                    DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
+                                  needs_review = EXCLUDED.needs_review,
+                                  extracted_text = EXCLUDED.extracted_text
+                    """,
+                    (
+                        con.case_id,
+                        file_id,
+                        display_name,
+                        1,
+                        "processed extract (OCR)",
+                        "tesseract",
+                        ocr_lang_used or _resolve_ocr_lang(None),
+                        ocr_conf,
+                        needs_rev,
+                        ocr_text or "",
+                    ),
+                )
+            con.commit()
+        if ocr_text:
+            con.execute(
+                "INSERT INTO evidence_documents (file_id,source_file,doc_type,section_or_page,text_content,tables_count) VALUES (?,?,?,?,?,?)",
+                (file_id, display_name, "SCANNED_IMAGE_OCR", "processed extract (OCR) page 1", ocr_text[:200000], 0),
+            )
     return 1, 1, 0, warnings
 
 
@@ -2148,8 +2371,8 @@ def _scan_single_file(
         elif ext in IMAGE_EXTS:
             entry["file_type"] = "IMAGE"
             entry["record_type"] = forced or "MEDIA"
-            entry["status"] = "ready"
-            entry["note"] = "Image file (EXIF/GPS metadata + optional OCR)"
+            entry["status"] = "needs_ocr"
+            entry["note"] = "Image file (EXIF/GPS metadata ready; text extraction requires explicit IO OCR confirmation per FR-6.2)"
         elif ext in DOC_EXTS:
             entry["file_type"] = ext.lstrip(".").upper()
             entry["record_type"] = forced or "DOCUMENT"
@@ -2815,16 +3038,17 @@ def _ingest_bank_pdf(
         shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    proc1 = subprocess.run(
-        [sys.executable, str(extract_py), str(path), str(out_dir)],
-        capture_output=True, text=True,
-    )
+    extract_cmd = [sys.executable, str(extract_py), str(path), str(out_dir)]
+    if not allow_ocr:
+        extract_cmd.append("--no-ocr")
+    proc1 = subprocess.run(extract_cmd, capture_output=True, text=True)
     tables_json = out_dir / "tables.json"
     if proc1.returncode != 0 or not tables_json.exists():
         return 0, 0, 0, [f"extract_pdf.py failed: {(proc1.stderr or proc1.stdout).strip()[:200]}"], None
 
     pdf_extract_info: Optional[Dict[str, Any]] = None
     meta_json = out_dir / "metadata.json"
+    meta_obj: Dict[str, Any] = {}
     if meta_json.exists():
         try:
             meta_obj = json.loads(meta_json.read_text(encoding="utf-8"))
@@ -2833,6 +3057,76 @@ def _ingest_bank_pdf(
                 pdf_extract_info = {"file": display_name, "pages": n_pages, "dir": str(out_dir)}
         except Exception:
             pdf_extract_info = None
+            meta_obj = {}
+
+    # FR-6.3, FR-6.4, FR-6.5: Persist per-page OCR extracts & confidence scores from
+    # scanned PDF statements into public.ocr_pages (labelled 'processed extract (OCR)')
+    # alongside the structured rows inserted into bank_transactions.
+    if getattr(con, "backend", "") == "postgresql" and (
+        ftype == "SCANNED_PDF" or int(meta_obj.get("ocr_pages") or 0) > 0
+    ):
+        pages_db_path = out_dir / "pages.db"
+        if pages_db_path.exists():
+            try:
+                pstats = {
+                    int(ps.get("page")): ps
+                    for ps in (meta_obj.get("page_stats") or [])
+                    if ps.get("page") is not None
+                }
+                ocr_engine_name = str(meta_obj.get("mode") or "uvdoc+rapiddoc")
+                ocr_lang_val = str(meta_obj.get("lang") or "auto")
+                conf_thr = _ocr_conf_threshold()
+                pcon = sqlite3.connect(str(pages_db_path))
+                try:
+                    prows = pcon.execute("SELECT page, content FROM pages ORDER BY page ASC").fetchall()
+                finally:
+                    pcon.close()
+                with con._con.cursor() as pg_cur:
+                    for pno_raw, pcontent in prows:
+                        pno = int(pno_raw)
+                        ps = pstats.get(pno, {})
+                        # In mixed digital+scanned PDFs, persist ONLY pages that actually underwent OCR
+                        # (never tag native digital pages as 'processed extract (OCR)').
+                        if str(ps.get("mode") or "").lower() == "digital":
+                            continue
+                        raw_c = ps.get("confidence")
+                        conf_100: Optional[float] = None
+                        if raw_c is not None:
+                            c_f = float(raw_c)
+                            conf_100 = round(c_f * 100.0 if c_f <= 1.0 else c_f, 2)
+                        needs_rev = bool(
+                            ps.get("low_confidence")
+                            or conf_100 is None
+                            or conf_100 < conf_thr
+                        )
+                        pg_cur.execute(
+                            """
+                            INSERT INTO public.ocr_pages
+                                (case_id, file_id, source_file, page_number, extract_label, ocr_engine,
+                                 languages, confidence_score, needs_review, extracted_text)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (file_id, page_number)
+                            DO UPDATE SET ocr_engine = EXCLUDED.ocr_engine,
+                                          confidence_score = EXCLUDED.confidence_score,
+                                          needs_review = EXCLUDED.needs_review,
+                                          extracted_text = EXCLUDED.extracted_text
+                            """,
+                            (
+                                con.case_id,
+                                file_id,
+                                display_name,
+                                pno,
+                                "processed extract (OCR)",
+                                ocr_engine_name,
+                                ocr_lang_val,
+                                conf_100,
+                                needs_rev,
+                                str(pcontent or ""),
+                            ),
+                        )
+                con.commit()
+            except Exception as ocr_persist_exc:
+                warnings.append(f"OCR page provenance save warning: {ocr_persist_exc}")
 
     proc2 = subprocess.run(
         [sys.executable, str(verify_py), str(tables_json)],
@@ -2844,27 +3138,158 @@ def _ingest_bank_pdf(
 
     raw_data = json.loads(verified_json.read_text(encoding="utf-8"))
     sections = raw_data if isinstance(raw_data, list) else raw_data.get("sections", [])
+
+    # Load per-page extracted text from pages.db so we can extract the real numeric Account Number
+    # and RBI 11-char IFSC for each statement section (instead of storing the bank heading string).
+    pages_text_map: Dict[int, str] = {}
+    pages_db_path_meta = out_dir / "pages.db"
+    if pages_db_path_meta.exists():
+        try:
+            pcon_m = sqlite3.connect(str(pages_db_path_meta))
+            try:
+                for pno_raw, pcontent in pcon_m.execute("SELECT page, content FROM pages ORDER BY page ASC").fetchall():
+                    pages_text_map[int(pno_raw)] = str(pcontent or "")
+            finally:
+                pcon_m.close()
+        except Exception:
+            pages_text_map = {}
+
+    def _extract_section_acct_and_ifsc(sec_pages: List[int], sec_label: str) -> Tuple[Optional[str], Optional[str]]:
+        # Slice ONLY the statement header BEFORE the transaction table header (Date/Particulars/Withdrawal/Debit)
+        # so counterparty IFSCs or accounts inside transaction narrations never bleed into section metadata.
+        first_page_txt = ""
+        if sec_pages:
+            first_p = min(int(p) for p in sec_pages if p)
+            first_page_txt = pages_text_map.get(first_p, "")
+        plain_full = re.sub(r"<[^>]+>", " ", first_page_txt)
+        plain_full = re.sub(r"\s+", " ", plain_full)
+        m_tbl_hdr = re.search(
+            r"\b(?:Value\s*Date|Txn\s*Date|Tran(?:saction)?\s*Date|Particulars|Narration|Withdrawal|Chq\.?\s*/?\s*Ref)\b",
+            plain_full,
+            flags=re.IGNORECASE,
+        )
+        header_only = (sec_label + " " + (plain_full[: m_tbl_hdr.start()] if m_tbl_hdr else plain_full[:600])).strip()
+        acct_val: Optional[str] = None
+        for apat in (
+            r"\bAccount\s*(?:No\.?|Number|#)\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
+            r"\bA\s*/\s*c\s*(?:No\.?|Number)?\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
+            r"\bAcct\.?\s*(?:No\.?|Number)?\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
+        ):
+            ma = re.search(apat, header_only, flags=re.IGNORECASE)
+            if ma:
+                digits = re.sub(r"\D+", "", ma.group(1))
+                if 8 <= len(digits) <= 20:
+                    acct_val = digits
+                    break
+        ifsc_val: Optional[str] = None
+        mi = re.search(r"\bIFSC\s*(?:Code)?\s*[:\-]?\s*([A-Z]{4}0[A-Z0-9]{6})\b", header_only, flags=re.IGNORECASE)
+        if mi:
+            ifsc_val = mi.group(1).upper()
+        return acct_val, ifsc_val
+
+    def _parse_iso_day(iso_str: Optional[str]) -> Optional[dt.date]:
+        if not iso_str or len(iso_str) < 10:
+            return None
+        try:
+            return dt.date.fromisoformat(iso_str[:10])
+        except ValueError:
+            return None
+
     rows_read = 0
     rows_loaded = 0
     rows_rejected = 0
     batch = []
+    pages_needing_review: set = set()
     for s_idx, sec in enumerate(sections, 1):
         label = sec.get("label") or sec.get("bank_label") or f"Section_{s_idx}"
         status = sec.get("status", "UNKNOWN")
         diff = sec.get("endpoint_diff", sec.get("balance_diff", "N/A"))
-        warnings.append(f"PDF {label}: {status} ({sec.get('total_entries', 0)} entries, endpoint_diff={diff})")
-        for tx in sec.get("transactions", []):
+        repaired_list = sec.get("repaired") or []
+        repaired_cnt = int(sec.get("math_locked_ocr_repairs") or len(repaired_list))
+        sec_pages = sec.get("pages") or []
+        sec_acct, sec_ifsc = _extract_section_acct_and_ifsc(sec_pages, label)
+        missing_date_cnt = 0
+        date_anomaly_cnt = 0
+        for rp in repaired_list:
+            if isinstance(rp, dict) and rp.get("page"):
+                pages_needing_review.add(int(rp["page"]))
+
+        tx_list = sec.get("transactions") or []
+        parsed_dts = [parse_datetime_ist(tx.get("date")) for tx in tx_list]
+        parsed_days = [_parse_iso_day(d) for d in parsed_dts]
+
+        for idx_tx, tx in enumerate(tx_list):
             rows_read += 1
             narr = tx.get("description") or ""
             mode, utr, cp = extract_bank_mode_and_ref(narr)
-            tx_dt = parse_datetime_ist(tx.get("date"))
+            tx_dt = parsed_dts[idx_tx]
+            tx_day = parsed_days[idx_tx]
+            tx_page = int(tx.get("page") or 0)
+            date_anomaly_reasons: List[str] = []
+            if not tx_dt:
+                missing_date_cnt += 1
+                if tx_page:
+                    pages_needing_review.add(tx_page)
+            elif tx_day is not None:
+                # 1. Value-date contradiction check: compare first two dates in narration (Txn Date | Value Date)
+                ndates = re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", narr[:56])
+                if len(ndates) >= 2:
+                    vd_iso = parse_datetime_ist(ndates[1])
+                    vd_day = _parse_iso_day(vd_iso)
+                    if vd_day is not None and abs((tx_day - vd_day).days) > 10:
+                        date_anomaly_reasons.append(f"value_date_mismatch({tx_day}!={vd_day})")
+                # 2. Multi-date merged OCR cell check (e.g., 3 dates collapsed into the leading date column)
+                first_cell = narr.split("|", 1)[0]
+                first_cell_dates = set(re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", first_cell))
+                if len(first_cell_dates) >= 2:
+                    date_anomaly_reasons.append(f"multi_date_merged_cell({len(first_cell_dates)}_dates)")
+                # 3. Official NPCI IMPS RRN Julian-date cross-check (YDDDHHNNNNNN: 12-digit RRN encodes day-of-year)
+                rrn_confirmed = False
+                if mode == "IMPS" and utr and re.fullmatch(r"\d{12}", utr):
+                    rrn_y = int(utr[0])
+                    rrn_ddd = int(utr[1:4])
+                    if rrn_y == (tx_day.year % 10) and 1 <= rrn_ddd <= 366:
+                        try:
+                            rrn_day = dt.date(tx_day.year, 1, 1) + dt.timedelta(days=rrn_ddd - 1)
+                            if abs((tx_day - rrn_day).days) <= 2:
+                                rrn_confirmed = True
+                            elif abs((tx_day - rrn_day).days) > 7:
+                                date_anomaly_reasons.append(f"imps_rrn_date_mismatch({tx_day}!=rrn:{rrn_day})")
+                        except ValueError:
+                            pass
+                # 4. Rolling local-median chronological outlier check (10-neighbor window [idx-5..idx+5]
+                #    resists multi-row OCR bursts without falsely flagging healthy neighbors!)
+                if not rrn_confirmed:
+                    nbr_days = sorted(
+                        parsed_days[j]
+                        for j in range(max(0, idx_tx - 5), min(len(parsed_days), idx_tx + 6))
+                        if j != idx_tx and parsed_days[j] is not None
+                    )
+                    if len(nbr_days) >= 3:
+                        med_day = nbr_days[len(nbr_days) // 2]
+                        if abs((tx_day - med_day).days) > 35:
+                            date_anomaly_reasons.append(f"out_of_sequence({tx_day} vs local_median={med_day})")
+                if date_anomaly_reasons:
+                    date_anomaly_cnt += 1
+                    if tx_page:
+                        pages_needing_review.add(tx_page)
+
             deb_v = parse_decimal(tx.get("debit"))
             cred_v = parse_decimal(tx.get("credit"))
             amt_v = parse_decimal(tx.get("amount"))
             bal_v = parse_decimal(tx.get("balance"))
+            extra_obj: Dict[str, Any] = {
+                "index": tx.get("index"),
+                "section_label": label,
+                "opening_balance": sec.get("opening_balance"),
+                "closing_balance": sec.get("closing_balance"),
+            }
+            if date_anomaly_reasons:
+                extra_obj["date_anomaly"] = True
+                extra_obj["date_anomaly_reasons"] = date_anomaly_reasons
             batch.append((
-                file_id, display_name, label, int(tx.get("page") or 0),
-                label, None, None, tx_dt, narr,
+                file_id, display_name, label, tx_page,
+                sec_acct, None, sec_ifsc, tx_dt, narr,
                 float(deb_v) if deb_v is not None else None,
                 float(cred_v) if cred_v is not None else None,
                 float(amt_v) if amt_v is not None else None,
@@ -2872,9 +3297,75 @@ def _ingest_bank_pdf(
                 float(bal_v) if bal_v is not None else None,
                 mode, cp, utr, None, None,
                 1 if tx.get("repaired") else 0,
-                json.dumps({"index": tx.get("index"), "opening_balance": sec.get("opening_balance"), "closing_balance": sec.get("closing_balance")}),
+                json.dumps(extra_obj),
             ))
             rows_loaded += 1
+        # Check if any repaired rows occurred on a native digital (non-OCR) page -> flag for review
+        digital_pages = {
+            int(ps.get("page") or 0)
+            for ps in (meta_obj.get("page_stats") or [])
+            if isinstance(ps, dict) and str(ps.get("mode") or "").lower() == "digital"
+        }
+        all_digital_pdf = (
+            str(meta_obj.get("mode") or "").lower() == "digital"
+            or (ftype == "NATIVE_PDF" and int(meta_obj.get("ocr_pages") or 0) == 0)
+        )
+        skipped_ocr_pages = [int(p) for p in (meta_obj.get("skipped_ocr_pages") or []) if p]
+        if skipped_ocr_pages:
+            status = "NEEDS_REVIEW"
+        tx_pages = {int(tx.get("page") or 0) for tx in tx_list if tx.get("page")}
+        if repaired_cnt > 0 and (all_digital_pdf or (tx_pages and tx_pages.issubset(digital_pages))):
+            status = "NEEDS_REVIEW"
+            warn_parts = [f"PDF {label}: {status} ({sec.get('total_entries', 0)} entries, endpoint_diff={diff})", "native_digital_balance_repair_needs_review"]
+        else:
+            warn_parts = [f"PDF {label}: {status} ({sec.get('total_entries', 0)} entries, endpoint_diff={diff})"]
+        if skipped_ocr_pages:
+            warn_parts.append(f"ocr_pages_skipped_pending_io_confirmation={skipped_ocr_pages}")
+        if repaired_cnt > 0:
+            warn_parts.append(f"math_locked_ocr_repairs={repaired_cnt}")
+        if missing_date_cnt > 0:
+            warn_parts.append(f"missing_dates={missing_date_cnt}")
+        if date_anomaly_cnt > 0:
+            warn_parts.append(f"date_anomalies={date_anomaly_cnt}")
+        # Check printed_summaries (verify_ledger.py) against BOTH verified debit AND credit sums (incl. 0.00 and ordered Debit/Credit)
+        ver_deb = parse_decimal(sec.get("debit_sum"))
+        ver_cred = parse_decimal(sec.get("credit_sum"))
+        for es in (sec.get("printed_summaries") or sec.get("extra_summaries") or []):
+            es_txt = str(es.get("text") or "")
+            if not re.search(r"grand\s*total|total|summary", es_txt, re.IGNORECASE):
+                continue
+            raw_amts = es.get("amounts")
+            if isinstance(raw_amts, list) and raw_amts:
+                printed_amts = [parse_decimal(a) for a in raw_amts]
+            else:
+                printed_amts = [parse_decimal(m) for m in re.findall(r"\d[\d,]*\.\d{2}", es_txt)]
+            printed_amts = [a for a in printed_amts if a is not None and a >= Decimal("0")]
+            if printed_amts and ver_deb is not None and ver_cred is not None:
+                if len(printed_amts) == 2:
+                    if re.search(r"\bcredit\b.*\bdebit\b|\bdeposit\b.*\bwithdrawal\b", es_txt, re.IGNORECASE):
+                        # Explicit credit-first column order: [Credit/Deposit, Debit/Withdrawal]
+                        cred_ok = abs(printed_amts[0] - ver_cred) <= Decimal("0.01")
+                        deb_ok = abs(printed_amts[1] - ver_deb) <= Decimal("0.01")
+                    else:
+                        # Standard Indian bank statement column order: [Debit/Withdrawal, Credit/Deposit]
+                        deb_ok = abs(printed_amts[0] - ver_deb) <= Decimal("0.01")
+                        cred_ok = abs(printed_amts[1] - ver_cred) <= Decimal("0.01")
+                else:
+                    deb_ok = any(abs(a - ver_deb) <= Decimal("0.01") for a in printed_amts)
+                    cred_ok = any(abs(a - ver_cred) <= Decimal("0.01") for a in printed_amts)
+                if not (deb_ok and cred_ok):
+                    es_page = int(es.get("page") or 0)
+                    if es_page:
+                        pages_needing_review.add(es_page)
+                    side_notes = []
+                    if not deb_ok:
+                        side_notes.append(f"verified_debit={ver_deb}")
+                    if not cred_ok:
+                        side_notes.append(f"verified_credit={ver_cred}")
+                    warn_parts.append(
+                        f"printed_summary_ocr_conflict(p{es_page}): {', '.join(side_notes)} vs printed={','.join(str(a) for a in printed_amts[:4])}"
+                    )
+        warnings.append(" | ".join(warn_parts))
         for ur in (sec.get("unresolved") or sec.get("unresolved_rows") or []):
             rows_read += 1
             rows_rejected += 1
@@ -2893,6 +3384,24 @@ def _ingest_bank_pdf(
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             batch,
         )
+    # Mark any scanned bank PDF page with math-repaired or missing-date rows as needs_review=true (FR-6.4)
+    if pages_needing_review and getattr(con, "backend", "") == "postgresql":
+        try:
+            with con._con.cursor() as pg_cur:
+                pg_cur.execute(
+                    "UPDATE public.ocr_pages SET needs_review = TRUE WHERE file_id = %s AND page_number = ANY(%s)",
+                    (file_id, sorted(pages_needing_review)),
+                )
+            con.commit()
+        except Exception:
+            pass
+    skipped_ocr_pages_top = [int(p) for p in (meta_obj.get("skipped_ocr_pages") or []) if p]
+    if skipped_ocr_pages_top:
+        warnings.append(f"OCR pages skipped pending IO confirmation (FR-6.2): pages={skipped_ocr_pages_top}")
+        if pdf_extract_info is not None:
+            pdf_extract_info["skipped_ocr_pages"] = skipped_ocr_pages_top
+    if rows_loaded == 0 and not warnings:
+        warnings.append("no_bank_rows_extracted_check_for_scanned_or_stamped_pages")
     return rows_read, rows_loaded, rows_rejected, warnings, pdf_extract_info
 
 
@@ -2930,6 +3439,7 @@ def _ingest_single_item(
         summary_files.append(entry)
         return entry
 
+    pending_media_update = False
     if existing_file_id is not None:
         file_id = existing_file_id
         con.execute("UPDATE source_files SET status='processing' WHERE file_id=?", (file_id,))
@@ -2970,12 +3480,57 @@ def _ingest_single_item(
                 }
                 summary_files.append(entry)
                 return entry
-        cur = con.execute(
-            """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, "processing", now_iso),
-        )
-        file_id = cur.lastrowid
+        # Same-case OCR enrichment: if this file was previously recorded as 'pending_ocr'
+        # (EXIF-only image or unconfirmed scanned PDF):
+        # - when allow_ocr=True: promote the existing file_id cleanly (zero duplicate source_files/evidence_media rows)
+        # - when allow_ocr=False: return idempotent pending_ocr entry without inserting a second row
+        pending_media_update = False
+        if dup_sha:
+            if getattr(con, "backend", "sqlite") == "postgresql":
+                pend_row = con.execute(
+                    "SELECT file_id FROM public.source_files WHERE case_id=? AND sha256=? AND status='pending_ocr' LIMIT 1",
+                    (con.case_id, dup_sha),
+                ).fetchone()
+            else:
+                pend_row = con.execute(
+                    "SELECT file_id FROM source_files WHERE sha256=? AND status='pending_ocr' LIMIT 1",
+                    (dup_sha,),
+                ).fetchone()
+            if pend_row and not allow_ocr:
+                is_map_p = isinstance(pend_row, dict) or hasattr(pend_row, "keys")
+                pid = int(pend_row["file_id"] if is_map_p else pend_row[0])
+                entry = {
+                    "file_id": pid,
+                    "file_name": fname,
+                    "file_type": ftype,
+                    "record_type": rtype,
+                    "status": "pending_ocr",
+                    "rows_read": 0,
+                    "rows_loaded": 0,
+                    "rows_rejected": 0,
+                    "warnings": ["File already awaiting explicit IO OCR confirmation (--ocr)"],
+                }
+                summary_files.append(entry)
+                return entry
+            if pend_row and allow_ocr:
+                is_map_p = isinstance(pend_row, dict) or hasattr(pend_row, "keys")
+                file_id = int(pend_row["file_id"] if is_map_p else pend_row[0])
+                con.execute("UPDATE source_files SET status='processing', ingested_at=? WHERE file_id=?", (now_iso, file_id))
+                pending_media_update = (ftype == "IMAGE")
+            else:
+                cur = con.execute(
+                    """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
+                       VALUES (?,?,?,?,?,?,?,?)""",
+                    (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, "processing", now_iso),
+                )
+                file_id = cur.lastrowid
+        else:
+            cur = con.execute(
+                """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (fname, str(fpath), item["size_bytes"], item["sha256"], ftype, rtype, "processing", now_iso),
+            )
+            file_id = cur.lastrowid
     forced = overrides.get(fname) or overrides.get(fpath.name)
 
     try:
@@ -3006,7 +3561,9 @@ def _ingest_single_item(
                 if ftype == "SCANNED_PDF" and not allow_ocr:
                     warns.append("Scanned CAF PDF requires OCR confirmation; skipped")
                 else:
-                    recs, rejs = parse_caf_text_pdf(fpath, allow_ocr=allow_ocr)
+                    recs, rejs = parse_caf_text_pdf(
+                        fpath, allow_ocr=allow_ocr, con=con, file_id=file_id, display_name=fname
+                    )
                     r_read += len(recs) + len(rejs)
                     r_load += len(recs)
                     r_rej += len(rejs)
@@ -3073,20 +3630,20 @@ def _ingest_single_item(
                         try:
                             p_txt, p_conf = _ocr_pdf_page_with_confidence(fpath, page_idx, ocr_lang=ocr_lang_used)
                             if is_pg_con:
-                                needs_rev = bool(p_conf is not None and p_conf < 70.0)
+                                needs_rev = bool(p_conf is None or p_conf < _ocr_conf_threshold())
                                 with con._con.cursor() as pg_cur:
                                     pg_cur.execute(
                                         """
                                         INSERT INTO public.ocr_pages
-                                            (case_id, file_id, source_file, page_number, ocr_engine,
+                                            (case_id, file_id, source_file, page_number, extract_label, ocr_engine,
                                              languages, confidence_score, needs_review, extracted_text)
-                                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                                         ON CONFLICT (file_id, page_number)
                                         DO UPDATE SET confidence_score = EXCLUDED.confidence_score,
                                                       needs_review = EXCLUDED.needs_review,
                                                       extracted_text = EXCLUDED.extracted_text
                                         """,
-                                        (con.case_id, file_id, fname, pno, "tesseract", ocr_lang_used, p_conf, needs_rev, p_txt),
+                                        (con.case_id, file_id, fname, pno, "processed extract (OCR)", "tesseract", ocr_lang_used, p_conf, needs_rev, p_txt),
                                     )
                                 con.commit()
                             if p_txt.strip():
@@ -3118,10 +3675,75 @@ def _ingest_single_item(
                     if joined.strip():
                         con.execute(
                             "INSERT INTO evidence_documents (file_id,source_file,doc_type,section_or_page,text_content,tables_count) VALUES (?,?,?,?,?,?)",
-                            (file_id, fname, "SCANNED_PDF_OCR", f"{n_pages} pages", joined[:200000], 0),
+                            (file_id, fname, "SCANNED_PDF_OCR", f"processed extract (OCR) ({n_pages} pages)", joined[:200000], 0),
                         )
+                        # Post-OCR content re-classification for generic-filename scans (e.g. scan001.pdf):
+                        # if OCR reveals bank statement or CAF evidence, promote record_type and parse structured rows!
+                        if rtype == "OTHER" and not forced:
+                            jlow = joined.lower()
+                            post_bank_hits = sum(
+                                1 for k in (
+                                    "statement of account", "account statement", "opening balance",
+                                    "closing balance", "withdrawal", "deposit", "debit", "credit",
+                                    "ifsc", "narration", "particulars", "account number", "account no",
+                                )
+                                if k in jlow
+                            )
+                            post_caf_hits = sum(
+                                1 for k in (
+                                    "customer application form", "subscriber name", "iccid",
+                                    "sim number", "activation date", "circle", "imei",
+                                )
+                                if k in jlow
+                            )
+                            if post_bank_hits >= 3 and post_bank_hits >= post_caf_hits:
+                                rtype = "BANK_STATEMENT"
+                                con.execute(
+                                    "UPDATE source_files SET record_type = ? WHERE file_id = ?",
+                                    (rtype, file_id),
+                                )
+                                b_read, b_load, b_rej, b_warns, pdf_extract_info = _ingest_bank_pdf(
+                                    con, file_id, fname, fpath, allow_ocr=True, sha256_hex=item["sha256"],
+                                )
+                                r_read = max(r_read, b_read)
+                                r_load = b_load
+                                r_rej += b_rej
+                                warns.extend(b_warns)
+                                warns.append("post_ocr_reclassified_as_bank_statement")
+                            elif post_caf_hits >= 3:
+                                rtype = "CAF"
+                                con.execute(
+                                    "UPDATE source_files SET record_type = ? WHERE file_id = ?",
+                                    (rtype, file_id),
+                                )
+                                recs, rejs = parse_caf_text_pdf(
+                                    fpath, allow_ocr=True, con=con, file_id=file_id, display_name=fname,
+                                )
+                                for rec in recs:
+                                    act_imei = norm_digits(rec.get("imei_at_activation"))
+                                    con.execute(
+                                        """INSERT INTO caf_records
+                                           (file_id,source_file,sheet_name,source_row_or_page,mobile_raw,mobile_norm,subscriber_name,
+                                            father_spouse_name,dob,address,id_type,id_number,activation_date,circle,operator,
+                                            sim_iccid,imei_at_activation,extra_json)
+                                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                        (
+                                            file_id, fname, "PDF_OCR_CAF", rec.get("page", 1),
+                                            rec.get("mobile_raw"), rec.get("mobile_norm"), rec.get("subscriber_name"),
+                                            rec.get("father_spouse_name"), rec.get("dob"), rec.get("address"),
+                                            rec.get("id_type"), rec.get("id_number"), rec.get("activation_date"),
+                                            rec.get("circle"), rec.get("operator"), rec.get("sim_iccid"),
+                                            act_imei, json.dumps({"source": "post_ocr_reclassified_caf"}),
+                                        ),
+                                    )
+                                r_read = max(r_read, len(recs) + len(rejs))
+                                r_load = max(r_load, len(recs))
+                                r_rej += len(rejs)
+                                warns.append("post_ocr_reclassified_as_caf")
         elif ftype == "IMAGE":
-            r_read, r_load, r_rej, warns = _ingest_image_file(con, file_id, fname, fpath, allow_ocr=allow_ocr)
+            r_read, r_load, r_rej, warns = _ingest_image_file(
+                con, file_id, fname, fpath, allow_ocr=allow_ocr, existing_media_update=pending_media_update
+            )
         elif ftype in {"DOCX", "PPTX", "DOC", "PPT"}:
             r_read, r_load, r_rej, warns = _ingest_office_doc(con, file_id, fname, fpath, forced_type=forced)
         elif ftype == "EML":
@@ -3133,7 +3755,12 @@ def _ingest_single_item(
         else:
             warns = [f"No parser registered for {ftype}/{rtype}"]
 
-        status = "ingested" if r_load > 0 else "warning_empty"
+        if (not allow_ocr and ftype in {"IMAGE", "SCANNED_PDF"}) or (
+            isinstance(pdf_extract_info, dict) and bool(pdf_extract_info.get("skipped_ocr_pages"))
+        ):
+            status = "pending_ocr"
+        else:
+            status = "ingested" if r_load > 0 else "warning_empty"
         con.execute(
             """UPDATE source_files
                SET status=?, header_row=?, rows_read=?, rows_loaded=?, rows_rejected=?, warnings_json=?, metadata_json=?
@@ -3214,7 +3841,7 @@ def ingest_records(
     db_path: Optional[Path] = None,
     selected_files: Optional[List[str]] = None,
     overrides: Optional[Dict[str, str]] = None,
-    allow_ocr: bool = True,
+    allow_ocr: bool = False,
     password: Optional[str] = None,
     *,
     case_id: Optional[int] = None,
@@ -3547,7 +4174,8 @@ def main() -> None:
         if getattr(args, "ocr_lang", "auto") != "auto":
             _CACHED_OCR_LANG = args.ocr_lang
         sel = [x.strip() for x in args.files.split(",") if x.strip()] if args.files else None
-        allow_ocr = True if args.ocr else (not args.no_pdf_ocr)
+        # FR-6.2 fail-closed gate: OCR runs ONLY when explicitly confirmed via --ocr
+        allow_ocr = bool(args.ocr) and not bool(args.no_pdf_ocr)
         use_pg = _should_use_postgres(args.db, args.case_id, args.pg_dsn)
         pg_dsn_val = args.pg_dsn
         if args.db and args.db.lower().startswith(("postgresql://", "postgres://")):
