@@ -207,6 +207,9 @@ PGPASSWORD="${CYBERARC_PG_OWNER_PASSWORD}" psql \
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${PG_APP}";
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${PG_APP}";
 
+-- PostgreSQL 18 (Sec 14.4.8): allow app role to run ANALYZE on evidence tables after bulk ingestion
+GRANT MAINTAIN ON TABLE source_files, cdr_records, bank_transactions, caf_records, ipdr_records TO "${PG_APP}";
+
 -- FR-13.2: Strictly append-only audit_log for application role
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_log FROM "${PG_APP}";
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_log FROM PUBLIC;

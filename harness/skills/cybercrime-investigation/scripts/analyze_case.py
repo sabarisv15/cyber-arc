@@ -1092,6 +1092,190 @@ def _balance_per_txn(matches: List[Dict[str, Any]], max_per_txn: int) -> List[Di
     return [tup[3] for tup in ranked]
 
 
+def _correlate_cdr_and_bank_pg(
+    con: Any,
+    window_mins: int = 30,
+    limit: int = 100,
+    max_per_txn: int = 5,
+    return_stats: bool = False,
+) -> Any:
+    """
+    PostgreSQL 18 single-query indexed time-window correlation using multicolumn B-tree
+    index idx_cdr_case_dt(case_id, call_datetime) and window-function balancing (FR-8.3, Sec 16).
+    Eliminates N+1 per-transaction queries while preserving identical ranking & output schema.
+    """
+    empty_stats = {
+        "window_mins": window_mins,
+        "total_linked": 0,
+        "total_unlinked": 0,
+        "total_matches": 0,
+        "returned": 0,
+        "max_per_txn": max_per_txn,
+        "truncated": False,
+    }
+    case_id = int(con.case_id)
+    sql = """
+        WITH caf AS MATERIALIZED (
+            SELECT DISTINCT mobile_norm
+            FROM public.caf_records
+            WHERE case_id = %s AND mobile_norm IS NOT NULL AND mobile_norm <> ''
+        ),
+        bank_valid AS MATERIALIZED (
+            SELECT
+                b.id AS bank_id,
+                COALESCE(b.amount, b.debit, b.credit) AS amt,
+                b.kyc_mobile_norm,
+                b.sms_alert_mobile_norm,
+                to_char(
+                    replace(substring(trim(b.txn_datetime), 1, 19), 'T', ' ')::timestamp
+                    - make_interval(mins => %s),
+                    'YYYY-MM-DD HH24:MI:SS'
+                ) AS lo_dt,
+                to_char(
+                    replace(substring(trim(b.txn_datetime), 1, 19), 'T', ' ')::timestamp
+                    + make_interval(mins => %s),
+                    'YYYY-MM-DD HH24:MI:SS'
+                ) AS hi_dt,
+                replace(substring(trim(b.txn_datetime), 1, 19), 'T', ' ')::timestamp AS bank_ts
+            FROM public.bank_transactions b
+            WHERE b.case_id = %s
+              AND b.txn_datetime IS NOT NULL
+              AND length(trim(b.txn_datetime)) >= 16
+              AND trim(b.txn_datetime) ~ '^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}'
+              AND trim(b.txn_datetime) NOT LIKE '%% 00:00:00'
+              AND trim(b.txn_datetime) NOT LIKE '%%T00:00:00'
+        ),
+        narrow AS MATERIALIZED (
+            SELECT
+                b.bank_id,
+                c.id AS cdr_id,
+                b.amt AS bank_amount,
+                ROUND(
+                    EXTRACT(
+                        EPOCH FROM (
+                            replace(substring(c.call_datetime, 1, 19), 'T', ' ')::timestamp
+                            - b.bank_ts
+                        )
+                    ) / 60.0,
+                    2
+                )::float8 AS delta_minutes,
+                CASE
+                    WHEN (c.calling_norm IS NOT NULL AND c.calling_norm IN (b.kyc_mobile_norm, b.sms_alert_mobile_norm))
+                      OR (c.called_norm  IS NOT NULL AND c.called_norm  IN (b.kyc_mobile_norm, b.sms_alert_mobile_norm))
+                    THEN 1
+                    WHEN c1.mobile_norm IS NOT NULL OR c2.mobile_norm IS NOT NULL
+                    THEN 2
+                    ELSE 0
+                END AS link_code
+            FROM bank_valid b
+            JOIN public.cdr_records c
+              ON c.case_id = %s
+             AND c.call_datetime BETWEEN b.lo_dt AND b.hi_dt
+            LEFT JOIN caf c1 ON c1.mobile_norm = c.calling_norm
+            LEFT JOIN caf c2 ON c2.mobile_norm = c.called_norm
+            WHERE length(c.call_datetime) >= 16
+              AND c.call_datetime ~ '^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}'
+              AND c.call_datetime NOT LIKE '%% 00:00:00'
+              AND c.call_datetime NOT LIKE '%%T00:00:00'
+        ),
+        counts AS (
+            SELECT
+                COUNT(*) FILTER (WHERE link_code > 0) AS total_linked,
+                COUNT(*) FILTER (WHERE link_code = 0) AS total_unlinked
+            FROM narrow
+        ),
+        ranked AS (
+            SELECT
+                n.bank_id,
+                n.cdr_id,
+                n.bank_amount,
+                n.delta_minutes,
+                n.link_code,
+                (n.link_code > 0) AS subscriber_linked,
+                ROW_NUMBER() OVER (
+                    PARTITION BY (n.link_code > 0), n.bank_id
+                    ORDER BY ABS(n.delta_minutes) ASC, COALESCE(n.bank_amount, 0) DESC
+                ) AS rn
+            FROM narrow n
+        ),
+        selected AS (
+            SELECT *
+            FROM ranked
+            WHERE (%s <= 0 OR rn <= %s)
+            ORDER BY subscriber_linked DESC, rn ASC, ABS(delta_minutes) ASC, COALESCE(bank_amount, 0) DESC
+            LIMIT %s
+        )
+        SELECT
+            s.subscriber_linked,
+            CASE s.link_code
+                WHEN 1 THEN 'bank_kyc_or_sms_mobile'
+                WHEN 2 THEN 'caf_subscriber_mobile'
+                ELSE NULL
+            END AS link_basis,
+            b.account_no,
+            b.bank_ifsc,
+            b.source_file AS bank_source_file,
+            b.source_row_or_page AS bank_row,
+            b.counterparty_account,
+            s.bank_amount,
+            b.txn_datetime AS bank_dt,
+            c.calling_norm,
+            c.called_norm,
+            c.call_datetime,
+            c.duration_sec,
+            c.source_file AS call_source_file,
+            c.source_row AS call_row,
+            s.delta_minutes,
+            cnt.total_linked,
+            cnt.total_unlinked
+        FROM selected s
+        JOIN public.bank_transactions b ON b.id = s.bank_id
+        JOIN public.cdr_records c ON c.id = s.cdr_id
+        CROSS JOIN counts cnt
+        ORDER BY s.subscriber_linked DESC, s.rn ASC, ABS(s.delta_minutes) ASC, COALESCE(s.bank_amount, 0) DESC
+    """
+    pg_limit = limit if limit > 0 else None
+    with con._con.cursor() as cur:
+        cur.execute("SET LOCAL work_mem = '64MB'")
+        cur.execute(sql, (case_id, window_mins, window_mins, case_id, case_id, max_per_txn, max_per_txn, pg_limit))
+        rows = cur.fetchall()
+
+    if not rows:
+        return ([], empty_stats) if return_stats else []
+
+    total_linked = int(rows[0]["total_linked"] or 0)
+    total_unlinked = int(rows[0]["total_unlinked"] or 0)
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        amt = float(r["bank_amount"]) if r["bank_amount"] is not None else None
+        out.append({
+            "subscriber_linked": bool(r["subscriber_linked"]),
+            "link_basis": r["link_basis"],
+            "bank_account": r["account_no"],
+            "bank_name": _extract_bank_name(r["account_no"], r["bank_source_file"], bank_ifsc=r["bank_ifsc"]),
+            "counterparty": r["counterparty_account"],
+            "bank_amount": amt,
+            "bank_dt": r["bank_dt"],
+            "bank_source": _fmt_citation(r["bank_source_file"], r["bank_row"]),
+            "calling": r["calling_norm"],
+            "called": r["called_norm"],
+            "call_dt": r["call_datetime"],
+            "duration_sec": r["duration_sec"],
+            "call_source": _fmt_citation(r["call_source_file"], r["call_row"]),
+            "delta_minutes": float(r["delta_minutes"]) if r["delta_minutes"] is not None else None,
+        })
+    stats = {
+        "window_mins": window_mins,
+        "total_linked": total_linked,
+        "total_unlinked": total_unlinked,
+        "total_matches": total_linked + total_unlinked,
+        "returned": len(out),
+        "max_per_txn": max_per_txn,
+        "truncated": len(out) < (total_linked + total_unlinked),
+    }
+    return (out, stats) if return_stats else out
+
+
 def _correlate_cdr_and_bank(
     con: sqlite3.Connection,
     window_mins: int = 30,
@@ -1105,6 +1289,14 @@ def _correlate_cdr_and_bank(
     correlations ahead of unlinked noise, and balances results per transaction so mid-window
     coordination calls (e.g. 5-25 min) are not crowded out by close-delta routine calls.
     """
+    if getattr(con, "backend", "sqlite") == "postgresql":
+        return _correlate_cdr_and_bank_pg(
+            con,
+            window_mins=window_mins,
+            limit=limit,
+            max_per_txn=max_per_txn,
+            return_stats=return_stats,
+        )
     empty_stats = {
         "window_mins": window_mins,
         "total_linked": 0,

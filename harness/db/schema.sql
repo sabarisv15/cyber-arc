@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS source_files (
 
 CREATE INDEX IF NOT EXISTS idx_source_files_case ON source_files(case_id);
 CREATE INDEX IF NOT EXISTS idx_source_files_sha256 ON source_files(case_id, sha256);
+-- PostgreSQL 18 partial unique index: guarantees identical evidence files (same SHA-256)
+-- cannot be double-ingested into the same case while allowing failed/password-locked retries.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_source_files_case_sha256_ingested
+    ON source_files(case_id, sha256)
+    WHERE status = 'ingested';
 
 -- -----------------------------------------------------------------------------
 -- FR-5.1: Telecom CDR Records
@@ -139,7 +144,7 @@ CREATE INDEX IF NOT EXISTS idx_cdr_case_called  ON cdr_records(case_id, called_n
 CREATE INDEX IF NOT EXISTS idx_cdr_case_imei    ON cdr_records(case_id, imei);
 CREATE INDEX IF NOT EXISTS idx_cdr_case_imei14  ON cdr_records(case_id, imei_tac14);
 CREATE INDEX IF NOT EXISTS idx_cdr_case_cgi     ON cdr_records(case_id, cell_cgi);
-CREATE INDEX IF NOT EXISTS idx_cdr_case_dt      ON cdr_records(case_id, call_datetime);
+CREATE INDEX IF NOT EXISTS idx_cdr_case_dt      ON cdr_records(case_id, call_datetime) INCLUDE (id, calling_norm, called_norm);
 -- Cross-case entity lookup indexes (FR-2.4)
 CREATE INDEX IF NOT EXISTS idx_cdr_xcase_calling ON cdr_records(calling_norm) WHERE calling_norm IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_cdr_xcase_called  ON cdr_records(called_norm)  WHERE called_norm  IS NOT NULL;

@@ -2934,6 +2934,42 @@ def _ingest_single_item(
         file_id = existing_file_id
         con.execute("UPDATE source_files SET status='processing' WHERE file_id=?", (file_id,))
     else:
+        # Universal idempotent duplicate-ingestion guard (PostgreSQL & SQLite):
+        # Skip files whose exact SHA-256 is already ingested in this case so repeated
+        # runs never duplicate CDR/bank/CAF rows.
+        dup_sha = item.get("sha256")
+        if dup_sha:
+            if getattr(con, "backend", "sqlite") == "postgresql":
+                dup_row = con.execute(
+                    "SELECT file_id, file_name, rows_loaded FROM public.source_files WHERE case_id=? AND sha256=? AND status='ingested' LIMIT 1",
+                    (con.case_id, dup_sha),
+                ).fetchone()
+            else:
+                dup_row = con.execute(
+                    "SELECT file_id, file_name, rows_loaded FROM source_files WHERE sha256=? AND status='ingested' LIMIT 1",
+                    (dup_sha,),
+                ).fetchone()
+            if dup_row:
+                is_map = isinstance(dup_row, dict) or hasattr(dup_row, "keys")
+                dup_file_id = int(dup_row["file_id"] if is_map else dup_row[0])
+                dup_file_name = dup_row["file_name"] if is_map else dup_row[1]
+                dup_rows_loaded = int((dup_row["rows_loaded"] if is_map else dup_row[2]) or 0)
+                totals["files_skipped"] += 1
+                totals["files_skipped_duplicate"] = totals.get("files_skipped_duplicate", 0) + 1
+                entry = {
+                    "file_id": dup_file_id,
+                    "file_name": fname,
+                    "sha256": dup_sha,
+                    "file_type": ftype,
+                    "record_type": rtype,
+                    "status": "already_ingested",
+                    "existing_file_name": dup_file_name,
+                    "rows_loaded": 0,
+                    "existing_rows_loaded": dup_rows_loaded,
+                    "reason": "Identical SHA-256 already ingested in this case (skipped to prevent duplicate rows)",
+                }
+                summary_files.append(entry)
+                return entry
         cur = con.execute(
             """INSERT INTO source_files (file_name,file_path,size_bytes,sha256,file_type,record_type,status,ingested_at)
                VALUES (?,?,?,?,?,?,?,?)""",
@@ -3321,7 +3357,7 @@ def ingest_records(
                     if item_id is not None:
                         st = str(entry.get("status") or "")
                         reason_txt = str(entry.get("reason") or "")
-                        if st in ("ingested", "warning_empty"):
+                        if st in ("ingested", "warning_empty", "already_ingested"):
                             item_st = "COMPLETED"
                         elif st == "password_required" or (st == "skipped" and not reason_txt.lower().startswith("unreadable")):
                             item_st = "SKIPPED"
@@ -3403,6 +3439,21 @@ def ingest_records(
             },
         )
     con.commit()
+    if use_pg and totals["rows_loaded"] > 0:
+        # Per PostgreSQL 18 Documentation (Section 14.4.8, Populating a Database):
+        # refresh planner statistics immediately after bulk ingestion so the first
+        # cold query uses accurate row estimates and indexes.
+        try:
+            raw_pg = getattr(con, "_con", None)
+            if raw_pg is not None:
+                with raw_pg.cursor() as acur:
+                    acur.execute(
+                        "ANALYZE public.source_files, public.cdr_records, public.bank_transactions, "
+                        "public.caf_records, public.ipdr_records"
+                    )
+                raw_pg.commit()
+        except Exception:
+            pass
     con.close()
 
     elapsed = round(time.perf_counter() - t0, 3)

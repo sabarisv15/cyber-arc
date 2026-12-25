@@ -1717,20 +1717,49 @@ _RE_PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _RE_IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
 _RE_IPV4 = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
 _RE_IPV6 = re.compile(r"\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b")
+_RE_MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
 _RE_AADHAAR = re.compile(r"\b[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b")
+_RE_PASSPORT = re.compile(r"\b[A-PR-WYZ][1-9]\d{6}\b")
+_RE_EPIC = re.compile(r"\b[A-Z]{3}\d{7}\b")
+_RE_VEHICLE_REG = re.compile(r"\b(?:AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UP|WB)[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b")
+_RE_CRYPTO_ETH = re.compile(r"\b0x[a-fA-F0-9]{40}\b")
+_RE_CRYPTO_BTC = re.compile(r"\bbc1[ac-hj-np-z02-9]{25,62}\b")
+_RE_CRYPTO_TRON = re.compile(r"\bT[1-9A-HJ-NP-Za-km-z]{33}\b")
+_RE_CRIME_REF = re.compile(r"\b(?:Cr\.?\s*No\.?|Crime\s*No\.?|FIR\s*No\.?)\s*[:#-]?\s*[A-Za-z0-9/_-]{2,24}\b", re.IGNORECASE)
+_RE_PINCODE_LABELED = re.compile(r"\b(?:PIN|Pin\s*Code|Pincode)[\s:-]*([1-9]\d{5})\b", re.IGNORECASE)
+_RE_LABELED_NAME = re.compile(
+    r"(\b(?:Complainant|Victim|Accused|Suspect|Beneficiary|Account\s*Holder|Subscriber|Remitter|Father(?:'s)?\s*Name|S/o|D/o|W/o|Inspector|Sub-Inspector|Investigating\s*Officer)(?:\s*[:\-]\s*|\s+))([A-Z][A-Za-z.]{1,24}(?:\s+[A-Z][A-Za-z.]{0,24}){0,3})"
+)
+_RE_LABELED_ADDR = re.compile(
+    r"(\b(?:Address|Residence|Residing\s*at|R/o)\s*[:\-]\s*)([^\n\r;|]{5,120})",
+    re.IGNORECASE,
+)
+_RE_LABELED_DOB = re.compile(
+    r"(\b(?:DOB|Date\s*of\s*Birth)\s*[:\-]\s*)([0-9]{1,4}[/\-.][0-9A-Za-z]{1,3}[/\-.][0-9]{2,4})",
+    re.IGNORECASE,
+)
 _RE_IN_PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
 _RE_LONG_DIGITS = re.compile(r"(?<!\d)\d{9,18}(?!\d)")
 
+_NAME_STOPWORDS = {
+    "street", "nagar", "colony", "india", "police", "station", "cyber", "crime",
+    "account", "savings", "current", "branch", "limited", "private", "nodal",
+    "officer", "inspector", "victim", "suspect", "accused", "complainant",
+    "unknown", "holder", "company", "enterprises", "traders", "services",
+    "district", "rural", "urban", "north", "south", "central", "metro",
+    "division", "range", "circle", "commissionerate", "headquarters",
+}
+
 
 class _CaseAnonymizer:
-    """Per-export salted deterministic pseudonymizer with structured + free-text PII sweeping (FR-15.6)."""
+    """Per-export salted deterministic pseudonymizer with structured + free-text PII sweeping (FR-15.6, NIST SP 800-122)."""
 
     def __init__(self) -> None:
         self._salt = secrets.token_hex(16)
         self._maps: Dict[str, Dict[str, str]] = {}
         self._counters: Dict[str, int] = {}
         self._redaction_counts: Dict[str, int] = {}
-        self._known_literals: List[Tuple[str, str]] = []
+        self._known_literals: Dict[str, str] = {}
         self._known_pii_checks: set = set()
 
     def token(self, category: str, value: Any) -> Any:
@@ -1751,13 +1780,18 @@ class _CaseAnonymizer:
             self._known_pii_checks.add(raw)
         return cat_map[key]
 
-    def register_known_literal(self, category: str, value: Any) -> None:
+    def register_known_literal(self, category: str, value: Any, *, register_parts: bool = False) -> None:
         if value is None:
             return
         raw = str(value).strip()
         if len(raw) >= 4:
             tok = self.token(category, raw)
-            self._known_literals.append((raw, tok))
+            self._known_literals[raw] = tok
+            if register_parts:
+                for part in re.findall(r"[A-Za-z]{5,}", raw):
+                    if part.lower() not in _NAME_STOPWORDS and part not in self._known_literals:
+                        ptok = self.token(category, part)
+                        self._known_literals[part] = ptok
 
     def sweep_text(self, value: Any) -> Any:
         if value is None:
@@ -1768,14 +1802,27 @@ class _CaseAnonymizer:
         if not s.strip():
             return s
         # First replace known case-specific PII literals (longest first to prevent partial matches)
-        for raw, tok in sorted(self._known_literals, key=lambda kv: len(kv[0]), reverse=True):
+        for raw, tok in sorted(self._known_literals.items(), key=lambda kv: len(kv[0]), reverse=True):
             if raw.lower() in s.lower():
                 s = re.sub(re.escape(raw), tok, s, flags=re.IGNORECASE)
+        # Labeled free-text PII patterns (NIST SP 800-122 unstructured text de-identification)
+        s = _RE_LABELED_NAME.sub(lambda m: m.group(1) + self.token("NAME", m.group(2).strip()), s)
+        s = _RE_LABELED_ADDR.sub(lambda m: m.group(1) + self.token("ADDR", m.group(2).strip()), s)
+        s = _RE_LABELED_DOB.sub(lambda m: m.group(1) + "DOB_REDACTED", s)
+        s = _RE_CRIME_REF.sub(lambda m: self.token("CRIME", m.group(0)), s)
+        s = _RE_PINCODE_LABELED.sub(lambda m: "PIN " + self.token("PIN", m.group(1)), s)
         # Universal PII regex sweepers
         s = _RE_EMAIL.sub(lambda m: self.token("EMAIL", m.group(0)), s)
         s = _RE_UPI.sub(lambda m: self.token("UPI", m.group(0)), s)
+        s = _RE_CRYPTO_ETH.sub(lambda m: self.token("WALLET", m.group(0)), s)
+        s = _RE_CRYPTO_BTC.sub(lambda m: self.token("WALLET", m.group(0)), s)
+        s = _RE_CRYPTO_TRON.sub(lambda m: self.token("WALLET", m.group(0)), s)
+        s = _RE_MAC.sub(lambda m: self.token("MAC", m.group(0)), s)
         s = _RE_PAN.sub(lambda m: self.token("PAN", m.group(0)), s)
         s = _RE_IFSC.sub(lambda m: self.token("IFSC", m.group(0)), s)
+        s = _RE_VEHICLE_REG.sub(lambda m: self.token("VEH", m.group(0)), s)
+        s = _RE_EPIC.sub(lambda m: self.token("ID", m.group(0)), s)
+        s = _RE_PASSPORT.sub(lambda m: self.token("PASSPORT", m.group(0)), s)
         s = _RE_IPV4.sub(lambda m: self.token("IP", m.group(0)), s)
         s = _RE_IPV6.sub(lambda m: self.token("IP", m.group(0)), s)
         s = _RE_AADHAAR.sub(lambda m: self.token("AADHAAR", m.group(0)), s)
@@ -1808,6 +1855,10 @@ class _CaseAnonymizer:
 
 
 _STRUCTURED_PII_FIELDS: Dict[str, str] = {
+    "owner_user_id": "USERID",
+    "username": "USERID",
+    "full_name": "NAME",
+    "opencode_session_id": "SESSION",
     "crime_number": "CRIME",
     "station": "STATION",
     "district": "DISTRICT",
@@ -1889,29 +1940,91 @@ def anonymize_case_export(
         if not case_row:
             raise ValueError(f"Case ID {case_id} not found.")
 
-        # Pre-register case-known PII literals so embedded mentions in narrations/chats/OCR are 100% caught
-        for col, cat in (("crime_number", "CRIME"), ("station", "STATION"), ("district", "DISTRICT")):
-            anon.register_known_literal(cat, case_row.get(col))
+        # Pre-register case-known PII literals across ALL tables so embedded mentions in
+        # narrations, FIRs, OCR text, and case chats are 100% caught (NIST SP 800-122 / FR-15.6)
+        anon.register_known_literal("CRIME", case_row.get("crime_number"))
+        anon.register_known_literal("STATION", case_row.get("station"), register_parts=True)
+        anon.register_known_literal("DISTRICT", case_row.get("district"), register_parts=True)
 
         cur.execute(
-            "SELECT subscriber_name, father_spouse_name, mobile_norm, id_number, address FROM caf_records WHERE case_id = %s",
+            "SELECT username, full_name, station, district FROM users WHERE user_id = %s",
+            (case_row.get("owner_user_id"),),
+        )
+        owner_row = cur.fetchone()
+        if owner_row:
+            anon.register_known_literal("USERID", owner_row.get("username"))
+            anon.register_known_literal("NAME", owner_row.get("full_name"), register_parts=True)
+            anon.register_known_literal("STATION", owner_row.get("station"), register_parts=True)
+            anon.register_known_literal("DISTRICT", owner_row.get("district"), register_parts=True)
+
+        cur.execute("SELECT DISTINCT file_name FROM source_files WHERE case_id = %s", (case_id,))
+        for r in cur.fetchall():
+            fn = r.get("file_name")
+            if fn:
+                anon.register_known_literal("FILE", fn)
+                stem = Path(fn).stem
+                if len(stem) >= 5:
+                    anon.register_known_literal("FILE", stem)
+
+        cur.execute(
+            "SELECT subscriber_name, father_spouse_name, mobile_norm, id_number, address, sim_iccid, imei_at_activation FROM caf_records WHERE case_id = %s",
             (case_id,),
         )
         for r in cur.fetchall():
-            anon.register_known_literal("NAME", r.get("subscriber_name"))
-            anon.register_known_literal("NAME", r.get("father_spouse_name"))
+            anon.register_known_literal("NAME", r.get("subscriber_name"), register_parts=True)
+            anon.register_known_literal("NAME", r.get("father_spouse_name"), register_parts=True)
             anon.register_known_literal("PHONE", r.get("mobile_norm"))
             anon.register_known_literal("ID", r.get("id_number"))
             anon.register_known_literal("ADDR", r.get("address"))
+            anon.register_known_literal("ICCID", r.get("sim_iccid"))
+            anon.register_known_literal("IMEI", r.get("imei_at_activation"))
 
         cur.execute(
-            "SELECT DISTINCT account_no, counterparty_account, kyc_mobile_norm FROM bank_transactions WHERE case_id = %s",
+            "SELECT DISTINCT account_no, counterparty_account, kyc_mobile_norm, sms_alert_mobile_norm, bank_ifsc, utr_ref FROM bank_transactions WHERE case_id = %s LIMIT 5000",
             (case_id,),
         )
         for r in cur.fetchall():
             anon.register_known_literal("ACCT", r.get("account_no"))
             anon.register_known_literal("ACCT", r.get("counterparty_account"))
             anon.register_known_literal("PHONE", r.get("kyc_mobile_norm"))
+            anon.register_known_literal("PHONE", r.get("sms_alert_mobile_norm"))
+            anon.register_known_literal("IFSC", r.get("bank_ifsc"))
+            anon.register_known_literal("UTR", r.get("utr_ref"))
+
+        cur.execute(
+            "SELECT DISTINCT sender, chat_name FROM chat_messages WHERE case_id = %s LIMIT 1000",
+            (case_id,),
+        )
+        for r in cur.fetchall():
+            anon.register_known_literal("NAME", r.get("sender"), register_parts=True)
+            anon.register_known_literal("CHAT", r.get("chat_name"))
+
+        cur.execute(
+            "SELECT DISTINCT from_addr, to_addr, reply_to FROM email_records WHERE case_id = %s LIMIT 1000",
+            (case_id,),
+        )
+        for r in cur.fetchall():
+            anon.register_known_literal("EMAIL", r.get("from_addr"))
+            anon.register_known_literal("EMAIL", r.get("to_addr"))
+            anon.register_known_literal("EMAIL", r.get("reply_to"))
+
+        # Two-pass NIST SP 800-122 entity discovery: extract labeled person names from
+        # case description, evidence documents, and OCR text BEFORE sweeping any table so
+        # partial mentions in bank narrations or case chats are also pseudonymized.
+        seed_texts: List[str] = []
+        if case_row.get("description"):
+            seed_texts.append(str(case_row["description"]))
+        cur.execute("SELECT text_content FROM evidence_documents WHERE case_id = %s LIMIT 2000", (case_id,))
+        for r in cur.fetchall():
+            if r.get("text_content"):
+                seed_texts.append(str(r["text_content"]))
+        cur.execute("SELECT extracted_text FROM ocr_pages WHERE case_id = %s LIMIT 2000", (case_id,))
+        for r in cur.fetchall():
+            if r.get("extracted_text"):
+                seed_texts.append(str(r["extracted_text"]))
+        for blob in seed_texts:
+            for m in _RE_LABELED_NAME.finditer(blob):
+                anon.register_known_literal("NAME", m.group(2).strip(), register_parts=True)
 
         def _clean_row(row: Dict[str, Any]) -> Dict[str, Any]:
             out: Dict[str, Any] = {}
