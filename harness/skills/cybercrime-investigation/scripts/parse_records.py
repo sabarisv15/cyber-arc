@@ -403,8 +403,10 @@ CDR_SYNONYMS: Dict[str, List[str]] = {
         "call initiation time", "call time", "time", "ctt", "start time ist",
     ],
     "duration": [
-        "call duration", "call duration second", "duration sec", "duration seconds",
-        "duration", "bill duration", "dur", "talk time",
+        "call duration", "call duration second", "call duration in seconds",
+        "duration sec", "duration seconds", "duration in sec", "duration in seconds",
+        "duration s", "dur sec", "dur s", "dur secs", "call dur", "call dur sec",
+        "duration", "bill duration", "billsec", "conversation duration", "dur", "talk time",
     ],
     "call_type": [
         "call type", "call direction", "direction", "type", "typ",
@@ -834,6 +836,44 @@ def parse_int(val: Any) -> Optional[int]:
         return None
 
 
+def parse_duration_sec(val: Any) -> Optional[int]:
+    """Parse telecom duration in seconds from int/float, HH:MM:SS, MM:SS, Excel time, or unit text."""
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, dt.time):
+        return val.hour * 3600 + val.minute * 60 + val.second
+    if isinstance(val, (int, float)):
+        try:
+            if val != val:
+                return None
+            return int(round(val))
+        except Exception:
+            return None
+    s = str(val).strip().replace(",", "")
+    if not s or s.lower() in {"none", "null", "nan", "-", "na"}:
+        return None
+    m_hms = re.fullmatch(r"(\d+):(\d{1,2}):(\d{1,2})(?:\.\d+)?", s)
+    if m_hms:
+        return int(m_hms.group(1)) * 3600 + int(m_hms.group(2)) * 60 + int(m_hms.group(3))
+    m_ms = re.fullmatch(r"(\d+):(\d{1,2})(?:\.\d+)?", s)
+    if m_ms:
+        return int(m_ms.group(1)) * 60 + int(m_ms.group(2))
+    m_unit = re.fullmatch(
+        r"(?:(\d+)\s*h(?:r|rs|our|ours)?)?\s*(?:(\d+)\s*m(?:in|ins|inute|inutes)?)?\s*(?:(\d+(?:\.\d+)?)\s*s(?:ec|ecs|econd|econds)?)?",
+        s,
+        re.IGNORECASE,
+    )
+    if m_unit and any(m_unit.groups()):
+        h = int(m_unit.group(1) or 0)
+        mn = int(m_unit.group(2) or 0)
+        sc = int(round(float(m_unit.group(3) or 0)))
+        return h * 3600 + mn * 60 + sc
+    try:
+        return int(round(float(s)))
+    except ValueError:
+        return None
+
+
 def parse_float(val: Any) -> Optional[float]:
     if val is None or isinstance(val, bool):
         return None
@@ -983,9 +1023,9 @@ def parse_datetime_ist(date_val: Any, time_val: Any = None, date_order: str = "D
                 return dt.datetime.fromtimestamp(int(s), IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
             except Exception:
                 pass
-        # Fast ISO path: YYYY-MM-DD[T ]HH:MM:SS[.fff][ AM/PM][Z|+/-HH:MM|UTC]
+        # Fast ISO path: YYYY[-/]MM[-/]DD[T ]HH:MM:SS[.fff][ AM/PM][Z|+/-HH:MM|UTC]
         m_iso = re.match(
-            r"^(\d{4})-(\d{1,2})-(\d{1,2})"
+            r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})"
             r"(?:[T\s]+(\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?))?"
             r"\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?",
             s,
@@ -1552,8 +1592,9 @@ def inspect_pdf(path: Path) -> Tuple[str, str, str]:
                         if ch == "\ufffd" or (0xE000 <= ord(ch) <= 0xF8FF) or (ord(ch) < 32 and ch not in "\n\r\t")
                     )
                     gibberish_ratio = (bad_chars / max(len(txt), 1)) if txt else 0.0
+                    _iso_or_dmy = r"\b(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\b"
                     has_native_ledger_rows = (
-                        len(re.findall(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", txt)) >= 3
+                        len(re.findall(_iso_or_dmy, txt)) >= 3
                         and len(re.findall(r"\b\d[\d,]*\.\d{2}\b", txt)) >= 3
                     )
                     # Exact shared classification rules with extract_pdf.py:
@@ -1673,48 +1714,67 @@ def parse_caf_text_pdf(
     records, rejected = [], []
     is_pg = con is not None and getattr(con, "backend", "") == "postgresql"
     with pdfplumber.open(str(path)) as pdf:
-        for pno, page in enumerate(pdf.pages, 1):
-            text = page.extract_text() or ""
-            if not text.strip() and allow_ocr:
-                text, p_conf, p_lang, p_engine = _ocr_pdf_page_auto(path, pno - 1, ocr_lang=None)
-                if is_pg and file_id is not None:
-                    needs_rev = bool(p_conf is None or p_conf < _ocr_conf_threshold())
-                    with con._con.cursor() as pg_cur:
-                        pg_cur.execute(
-                            """
-                            INSERT INTO public.ocr_pages
-                                (case_id, file_id, source_file, page_number, extract_label, ocr_engine,
-                                 languages, confidence_score, needs_review, extracted_text)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (file_id, page_number)
-                            DO UPDATE SET ocr_engine = EXCLUDED.ocr_engine,
-                                          languages = EXCLUDED.languages,
-                                          confidence_score = EXCLUDED.confidence_score,
-                                          needs_review = EXCLUDED.needs_review,
-                                          extracted_text = EXCLUDED.extracted_text
-                            """,
-                            (
-                                con.case_id,
-                                file_id,
-                                display_name or path.name,
-                                pno,
-                                "processed extract (OCR)",
-                                p_engine,
-                                p_lang,
-                                p_conf,
-                                needs_rev,
-                                text or "",
-                            ),
-                        )
-                    con.commit()
-            if not text.strip():
-                rejected.append({"row": pno, "reason": "Empty text layer on CAF PDF page", "preview": ""})
-                continue
-            rec = _extract_caf_from_text(text, pno)
-            if rec:
-                records.append(rec)
-            else:
-                rejected.append({"row": pno, "reason": "No CAF subscriber fields detected on page", "preview": text[:120]})
+        raw_page_texts = [(pno, page.extract_text() or "") for pno, page in enumerate(pdf.pages, 1)]
+
+    # Universal parallel OCR for multi-page scanned PDFs (official Tesseract OMP_THREAD_LIMIT=1 guidance)
+    ocr_results: Dict[int, Tuple[str, Optional[float], str, str]] = {}
+    scanned_pnos = [pno for pno, txt in raw_page_texts if not txt.strip() and allow_ocr]
+    if len(scanned_pnos) >= 2:
+        from concurrent.futures import ThreadPoolExecutor
+        os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+        max_w = _ocr_worker_count(len(scanned_pnos))
+        with ThreadPoolExecutor(max_workers=max_w) as pool:
+            futs = {pool.submit(_ocr_pdf_page_auto, path, pno - 1, None): pno for pno in scanned_pnos}
+            for fut, pno in futs.items():
+                try:
+                    ocr_results[pno] = fut.result()
+                except Exception:
+                    ocr_results[pno] = ("", None, "en", "error")
+    elif len(scanned_pnos) == 1:
+        pno = scanned_pnos[0]
+        ocr_results[pno] = _ocr_pdf_page_auto(path, pno - 1, ocr_lang=None)
+
+    for pno, text in raw_page_texts:
+        if not text.strip() and allow_ocr:
+            text, p_conf, p_lang, p_engine = ocr_results.get(pno, ("", None, "en", "error"))
+            if is_pg and file_id is not None:
+                needs_rev = bool(p_conf is None or p_conf < _ocr_conf_threshold())
+                with con._con.cursor() as pg_cur:
+                    pg_cur.execute(
+                        """
+                        INSERT INTO public.ocr_pages
+                            (case_id, file_id, source_file, page_number, extract_label, ocr_engine,
+                             languages, confidence_score, needs_review, extracted_text)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (file_id, page_number)
+                        DO UPDATE SET ocr_engine = EXCLUDED.ocr_engine,
+                                      languages = EXCLUDED.languages,
+                                      confidence_score = EXCLUDED.confidence_score,
+                                      needs_review = EXCLUDED.needs_review,
+                                      extracted_text = EXCLUDED.extracted_text
+                        """,
+                        (
+                            con.case_id,
+                            file_id,
+                            display_name or path.name,
+                            pno,
+                            "processed extract (OCR)",
+                            p_engine,
+                            p_lang,
+                            p_conf,
+                            needs_rev,
+                            text or "",
+                        ),
+                    )
+                con.commit()
+        if not text.strip():
+            rejected.append({"row": pno, "reason": "Empty text layer on CAF PDF page", "preview": ""})
+            continue
+        rec = _extract_caf_from_text(text, pno)
+        if rec:
+            records.append(rec)
+        else:
+            rejected.append({"row": pno, "reason": "No CAF subscriber fields detected on page", "preview": text[:120]})
     return records, rejected
 
 
@@ -1724,28 +1784,63 @@ _CACHED_RAPIDOCR_ENGINE: Any = None
 _RAPIDOCR_INIT_FAILED: bool = False
 
 
+def _ocr_worker_count(n_items: int) -> int:
+    """Compute bounded parallel worker count for multi-page/multi-file OCR."""
+    env_w = os.environ.get("CYBERARC_OCR_WORKERS", "").strip()
+    if env_w.isdigit() and int(env_w) >= 1:
+        return max(1, min(int(env_w), n_items))
+    cpus = os.cpu_count() or 2
+    default_w = max(1, min(8, cpus // 2 if cpus >= 4 else cpus))
+    return max(1, min(default_w, n_items))
+
+
 def _installed_tesseract_langs() -> set:
     global _CACHED_TESS_LANGS
     if _CACHED_TESS_LANGS is not None:
         return _CACHED_TESS_LANGS
+    langs: set = set()
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
     try:
         import pytesseract  # type: ignore
-        _CACHED_TESS_LANGS = set(pytesseract.get_languages(config="") or [])
+        langs.update(pytesseract.get_languages(config="") or [])
     except Exception:
-        _CACHED_TESS_LANGS = set()
+        pass
+    # pytesseract.get_languages() strips subdirectory scripts like 'script/Tamil'; read CLI directly too.
+    try:
+        import subprocess
+        out = subprocess.check_output(["tesseract", "--list-langs"], stderr=subprocess.STDOUT, text=True, timeout=5)
+        for ln in out.splitlines():
+            s = ln.strip()
+            if s and not s.lower().startswith("list of available"):
+                langs.add(s)
+    except Exception:
+        pass
+    _CACHED_TESS_LANGS = langs
     return _CACHED_TESS_LANGS
 
 
+def _preferred_tamil_tess_lang(avail: set) -> Optional[str]:
+    """Official tessdata_best priority: script/Tamil (single bilingual Tamil+English model) > tam+eng > tam."""
+    if "script/Tamil" in avail:
+        return "script/Tamil"
+    if "tam" in avail and "eng" in avail:
+        return "tam+eng"
+    if "tam" in avail:
+        return "tam"
+    return None
+
+
 def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
-    """Resolve Tesseract language string using installed traineddata (defaults to tam+eng if available, else eng)."""
+    """Resolve Tesseract language string using installed traineddata."""
     global _CACHED_OCR_LANG
     if explicit_lang and explicit_lang.lower() != "auto":
         return explicit_lang
     if _CACHED_OCR_LANG is not None:
         return _CACHED_OCR_LANG
     avail = _installed_tesseract_langs()
-    if "tam" in avail and "eng" in avail:
-        _CACHED_OCR_LANG = "tam+eng"
+    tam_lang = _preferred_tamil_tess_lang(avail)
+    if tam_lang:
+        _CACHED_OCR_LANG = tam_lang
     elif "eng" in avail:
         _CACHED_OCR_LANG = "eng"
     else:
@@ -1754,28 +1849,327 @@ def _resolve_ocr_lang(explicit_lang: Optional[str] = None) -> str:
 
 
 def _get_rapidocr_engine() -> Any:
-    """Lazy-cached RapidOCR (PP-OCRv6) engine with bounded ONNX threads per official RapidOCR docs."""
+    """Lazy-cached RapidOCR (PP-OCRv6 medium with fallback to default) with bounded ONNX threads."""
     global _CACHED_RAPIDOCR_ENGINE, _RAPIDOCR_INIT_FAILED
     if _CACHED_RAPIDOCR_ENGINE is not None:
         return _CACHED_RAPIDOCR_ENGINE
     if _RAPIDOCR_INIT_FAILED:
         return None
     try:
-        from rapidocr import RapidOCR  # type: ignore
-        n_threads = min(4, max(1, os.cpu_count() or 2))
-        _CACHED_RAPIDOCR_ENGINE = RapidOCR(params={
-            "Global.text_score": 0.3,
-            "EngineConfig.onnxruntime.intra_op_num_threads": n_threads,
-            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-        })
+        from rapidocr import ModelType, OCRVersion, RapidOCR  # type: ignore
+        os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+        n_threads = min(2, max(1, os.cpu_count() or 2))
+        try:
+            _CACHED_RAPIDOCR_ENGINE = RapidOCR(params={
+                "Global.text_score": 0.3,
+                "Det.ocr_version": OCRVersion.PPOCRV6,
+                "Det.model_type": ModelType.MEDIUM,
+                "Cls.ocr_version": OCRVersion.PPOCRV5,
+                "Cls.model_type": ModelType.MOBILE,
+                "Rec.ocr_version": OCRVersion.PPOCRV6,
+                "Rec.model_type": ModelType.MEDIUM,
+                "EngineConfig.onnxruntime.intra_op_num_threads": n_threads,
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            })
+        except Exception:
+            _CACHED_RAPIDOCR_ENGINE = RapidOCR(params={
+                "Global.text_score": 0.3,
+                "Det.model_type": ModelType.MEDIUM,
+                "Rec.model_type": ModelType.MEDIUM,
+                "EngineConfig.onnxruntime.intra_op_num_threads": n_threads,
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            })
         return _CACHED_RAPIDOCR_ENGINE
     except Exception:
         _RAPIDOCR_INIT_FAILED = True
         return None
 
 
+_PR_UVDOC_SESSION: Any = None
+_PR_UVDOC_INP: Optional[str] = None
+_PR_UVDOC_CHECKED = False
+
+
+def _maybe_uvdoc_unwarp_pil(img: Any) -> Any:
+    """Apply cached official UVDoc (uvdoc.onnx) ONLY on genuinely curved/tilted camera paper photos.
+
+    Skips compact crops, flat scans, and dark-mode UI screenshots so crisp flat images are never blurred.
+    """
+    global _PR_UVDOC_SESSION, _PR_UVDOC_INP, _PR_UVDOC_CHECKED
+    try:
+        w, h = img.size
+        if min(w, h) < 400:
+            return img
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+        from PIL import Image
+
+        rgb = np.asarray(img.convert("RGB"))
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        m = max(h, w)
+        small = (
+            cv2.resize(bgr, (max(1, int(w * 1000 / m)), max(1, int(h * 1000 / m))), interpolation=cv2.INTER_AREA)
+            if m > 1000
+            else bgr
+        )
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        sh, sw = gray.shape
+        rim = max(4, int(0.03 * min(sh, sw)))
+        border_px = np.concatenate([
+            gray[:rim, :].ravel(),
+            gray[-rim:, :].ravel(),
+            gray[:, :rim].ravel(),
+            gray[:, -rim:].ravel(),
+        ])
+        center_med = float(np.median(gray[rim:-rim, rim:-rim]))
+        needs_unwarp = False
+
+        # 1. Dark camera background framing bright photographed paper
+        if center_med >= 175.0:
+            border_dark_frac = float(np.mean(border_px < min(155.0, center_med - 40.0)))
+            if border_dark_frac > 0.20:
+                needs_unwarp = True
+
+        # 2. Strong illumination gradient across bright paper
+        if not needs_unwarp and center_med >= 150.0:
+            q1 = float(np.median(gray[: sh // 2, : sw // 2]))
+            q2 = float(np.median(gray[: sh // 2, sw // 2 :]))
+            q3 = float(np.median(gray[sh // 2 :, : sw // 2]))
+            q4 = float(np.median(gray[sh // 2 :, sw // 2 :]))
+            if (max(q1, q2, q3, q4) - min(q1, q2, q3, q4)) > 22.0:
+                needs_unwarp = True
+
+        # 3. Noticeable camera skew (>1.5 deg) on bright document pages
+        if not needs_unwarp and center_med >= 150.0:
+            edges = cv2.Canny(gray, 50, 150)
+            lines = cv2.HoughLinesP(
+                edges, 1, np.pi / 180.0, threshold=80, minLineLength=max(40, sw // 6), maxLineGap=10
+            )
+            if lines is not None and len(lines) >= 6:
+                angles = []
+                for ln in lines[:80]:
+                    x1, y1, x2, y2 = ln.reshape(-1)[:4]
+                    ang = abs(float(np.degrees(np.arctan2(y2 - y1, x2 - x1))))
+                    if ang > 45:
+                        ang = abs(90.0 - ang)
+                    angles.append(ang)
+                if angles and float(np.median(angles)) > 1.5:
+                    needs_unwarp = True
+
+        if not needs_unwarp:
+            return img
+
+        if not _PR_UVDOC_CHECKED:
+            _PR_UVDOC_CHECKED = True
+            cache_root = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+            for cand in (
+                cache_root / "rapid_doc" / "models" / "uvdoc.onnx",
+                Path.home() / ".cache" / "rapid_doc" / "models" / "uvdoc.onnx",
+            ):
+                if cand.is_file() and cand.stat().st_size > 100_000:
+                    try:
+                        import onnxruntime as ort  # type: ignore
+                        so = ort.SessionOptions()
+                        so.intra_op_num_threads = min(2, max(1, os.cpu_count() or 2))
+                        so.inter_op_num_threads = 1
+                        _PR_UVDOC_SESSION = ort.InferenceSession(
+                            str(cand), sess_options=so, providers=["CPUExecutionProvider"]
+                        )
+                        _PR_UVDOC_INP = _PR_UVDOC_SESSION.get_inputs()[0].name
+                    except Exception:
+                        _PR_UVDOC_SESSION = None
+                    break
+
+        if _PR_UVDOC_SESSION is None or not _PR_UVDOC_INP:
+            return img
+
+        x = (bgr.astype(np.float32) / 255.0).transpose(2, 0, 1)[None, ...]
+        out = _PR_UVDOC_SESSION.run(None, {_PR_UVDOC_INP: x})[0]
+        unwarped_bgr = np.clip(out[0].transpose(1, 2, 0) * 255.0, 0, 255).astype(np.uint8)
+        return Image.fromarray(cv2.cvtColor(unwarped_bgr, cv2.COLOR_BGR2RGB))
+    except Exception:
+        return img
+
+
+_PR_ORI_SESSION: Any = None
+_PR_ORI_CHECKED = False
+
+
+def _detect_neural_rotation_cw(img: Any) -> Optional[int]:
+    """Use official RapidDoc/PaddleOCR PP-LCNet_x1_0_doc_ori (rapid_orientation.onnx) when cached.
+
+    Returns CW degrees (0/90/180/270) needed to restore upright, or None if unavailable.
+    """
+    global _PR_ORI_SESSION, _PR_ORI_CHECKED
+    w, h = img.size
+    # Skip document-page orientation classifier on compact single/two-line strip crops
+    if min(w, h) < 120:
+        return 0
+    if not _PR_ORI_CHECKED:
+        _PR_ORI_CHECKED = True
+        for cand in (
+            Path.home() / ".cache" / "rapid_doc" / "models" / "rapid_orientation.onnx",
+            Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "rapid_doc" / "models" / "rapid_orientation.onnx",
+        ):
+            if cand.is_file() and cand.stat().st_size > 100_000:
+                try:
+                    import onnxruntime as ort  # type: ignore
+
+                    so = ort.SessionOptions()
+                    so.intra_op_num_threads = 2
+                    so.inter_op_num_threads = 1
+                    _PR_ORI_SESSION = ort.InferenceSession(
+                        str(cand), sess_options=so, providers=["CPUExecutionProvider"]
+                    )
+                    break
+                except Exception:
+                    _PR_ORI_SESSION = None
+    if _PR_ORI_SESSION is None:
+        return None
+    try:
+        import numpy as np  # type: ignore
+        from PIL import Image
+
+        im224 = img.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
+        arr = np.asarray(im224, dtype=np.float32) / 255.0
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        arr = ((arr - mean) / std).transpose(2, 0, 1)[None, ...]
+        inp = _PR_ORI_SESSION.get_inputs()[0].name
+        out = _PR_ORI_SESSION.run(None, {inp: arr})[0][0]
+        if float(np.min(out)) < 0.0 or float(np.max(out)) > 1.01:
+            ex = np.exp(out - np.max(out))
+            probs = ex / np.sum(ex)
+        else:
+            probs = out
+        idx = int(np.argmax(probs))
+        pred_cw = (0, 90, 180, 270)[idx]
+        if pred_cw in (90, 180, 270) and float(probs[idx]) >= 0.75:
+            return (360 - pred_cw) % 360
+        return 0
+    except Exception:
+        return None
+
+
+def _prepare_compact_crop(img: Any, *, upscale_strips: bool = False) -> Any:
+    """Official Tesseract ImproveQuality preprocessing for compact/cropped images:
+    - Upscale low-height text strips (h < 96, w > h * 2) via Lanczos to ~96px for optimal LSTM x-height.
+    - Add a clean 16px edge-matched border on compact crops (min(w, h) < 220) to prevent edge glyph clipping.
+    """
+    import numpy as np  # type: ignore
+    from PIL import Image, ImageOps
+
+    out = img.convert("RGB") if img.mode != "RGB" else img
+    w, h = out.size
+    if upscale_strips and h < 96 and w > h * 2.0:
+        scale = min(3.0, 96.0 / float(max(1, h)))
+        out = out.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+        w, h = out.size
+    if min(w, h) < 220:
+        arr = np.asarray(out)
+        edges = np.vstack([arr[0, :, :], arr[-1, :, :], arr[:, 0, :], arr[:, -1, :]])
+        bg = tuple(int(v) for v in np.median(edges, axis=0))
+        out = ImageOps.expand(out, border=16, fill=bg)
+    return out
+
+
+import threading
+
+_PSI_SESSION: Any = None
+_PSI_CFG: Optional[Dict[str, Any]] = None
+_PSI_CHECKED = False
+_PSI_LOCK = threading.Lock()
+
+
+def _find_page_script_id_model() -> Optional[Tuple[Path, Path]]:
+    """Locate official davanstrien/page-script-id ONNX model + config.json (Apache-2.0, 10.1 MB)."""
+    cache_root = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    dirs = [
+        cache_root / "rapid_doc" / "models" / "page_script_id",
+        Path.home() / ".cache" / "rapid_doc" / "models" / "page_script_id",
+    ]
+    for d in dirs:
+        mp = d / "model.onnx"
+        cp = d / "config.json"
+        if mp.is_file() and mp.stat().st_size > 1_000_000 and cp.is_file():
+            return mp, cp
+    return None
+
+
+def _detect_page_scripts_pil(img: Any) -> Optional[Dict[str, float]]:
+    """Run official davanstrien/page-script-id ONNX classifier on a PIL Image (33 ms/page CPU).
+
+    Follows official config.json + example.py preprocessing verbatim:
+    - Greyscale; pad wide/compact crops onto a white square (--pad) before bilinear 640x640 resize.
+    - Returns dict mapping ISO-15924 script code ('Taml', 'Latn', ...) -> calibrated probability.
+    """
+    global _PSI_SESSION, _PSI_CFG, _PSI_CHECKED
+    if not _PSI_CHECKED:
+        with _PSI_LOCK:
+            if not _PSI_CHECKED:
+                _PSI_CHECKED = True
+                found = _find_page_script_id_model()
+                if found is not None:
+                    try:
+                        import onnxruntime as ort  # type: ignore
+
+                        mp, cp = found
+                        cfg_all = json.loads(cp.read_text(encoding="utf-8"))
+                        _PSI_CFG = cfg_all.get("inference") or {}
+                        so = ort.SessionOptions()
+                        so.intra_op_num_threads = min(4, max(1, os.cpu_count() or 2))
+                        so.inter_op_num_threads = 1
+                        _PSI_SESSION = ort.InferenceSession(
+                            str(mp), sess_options=so, providers=["CPUExecutionProvider"]
+                        )
+                    except Exception:
+                        _PSI_SESSION = None
+                        _PSI_CFG = None
+    if _PSI_SESSION is None or not _PSI_CFG:
+        return None
+    try:
+        import numpy as np  # type: ignore
+        from PIL import Image
+
+        pil_g = img.convert("L")
+        w, h = pil_g.size
+        size = int(_PSI_CFG.get("input_size", 640))
+        if (max(w, h) / max(1, min(w, h)) > 1.8) or (min(w, h) < 350):
+            s = max(w, h)
+            canvas = Image.new("L", (s, s), 255)
+            canvas.paste(pil_g, ((s - w) // 2, (s - h) // 2))
+            pil_g = canvas
+        pil_g = pil_g.resize((size, size), Image.Resampling.BILINEAR)
+        x = np.asarray(pil_g, dtype=np.float32)[None]
+        out_name = str(_PSI_CFG.get("onnx_output_name", "probabilities"))
+        in_name = str(_PSI_CFG.get("onnx_input_name", "grey"))
+        probs = _PSI_SESSION.run([out_name], {in_name: x})[0][0]
+        scripts = list(_PSI_CFG.get("scripts") or [])
+        return {scripts[i]: float(probs[i]) for i in range(min(len(scripts), len(probs)))}
+    except Exception:
+        return None
+
+
+def _doxapy_wolf_binarize_pil(pil_img: Any) -> Any:
+    """Adaptive Wolf binarization via DoxaPy (C++ SIMD) for faded/shadowed low-confidence scans."""
+    try:
+        import doxapy  # type: ignore
+        import numpy as np  # type: ignore
+        from PIL import Image
+
+        gray = np.array(pil_img.convert("L"), dtype=np.uint8, copy=True)
+        h, w = gray.shape[:2]
+        if min(h, w) < 20:
+            return None
+        win = int(min(75, max(15, (min(h, w) // 4) | 1)))
+        binary = doxapy.to_binary(doxapy.Binarization.Algorithms.WOLF, gray, {"window": win, "k": 0.2})
+        return Image.fromarray(np.asarray(binary, dtype=np.uint8))
+    except Exception:
+        return None
+
+
 def _detect_osd_script_and_rotation(img: Any) -> Tuple[str, float, int, float]:
-    """Run official Tesseract --psm 0 OSD (image_to_osd) to detect dominant script and page rotation.
+    """Run official Tesseract --psm 0 OSD (image_to_osd) with timeout to detect script and rotation.
     Returns (script_name, script_conf, rotate_deg, orientation_conf)."""
     avail = _installed_tesseract_langs()
     if "osd" not in avail:
@@ -1783,13 +2177,17 @@ def _detect_osd_script_and_rotation(img: Any) -> Tuple[str, float, int, float]:
     try:
         import pytesseract  # type: ignore
         from PIL import Image
+        os.environ.setdefault("OMP_THREAD_LIMIT", "1")
         w, h = img.size
+        # Official Tesseract docs: OSD needs multi-line text; skip OSD on tiny single-line crops
+        if min(w, h) < 90:
+            return "", 0.0, 0, 0.0
         max_side = max(w, h)
         probe = img
         if max_side > 1600:
             scale = 1600.0 / max_side
             probe = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.BILINEAR)
-        osd = pytesseract.image_to_osd(probe, output_type=pytesseract.Output.DICT)
+        osd = pytesseract.image_to_osd(probe, output_type=pytesseract.Output.DICT, timeout=10)
         script = str(osd.get("script") or "").strip()
         script_conf = float(osd.get("script_conf") or 0.0)
         rotate = int(osd.get("rotate") or 0)
@@ -1799,30 +2197,263 @@ def _detect_osd_script_and_rotation(img: Any) -> Tuple[str, float, int, float]:
         return "", 0.0, 0, 0.0
 
 
-def _run_tesseract_pil(oriented: Any, lang: str) -> Tuple[str, Optional[float]]:
-    """Run Tesseract OCR on an already-oriented Pillow Image with Unicode NFC & ZWNJ normalization."""
-    import pytesseract  # type: ignore
+def _reconstruct_text_from_tess_data(data: Dict[str, Any]) -> Tuple[str, Optional[float]]:
+    """Single-pass reconstruction of lines + mean confidence from pytesseract.image_to_data."""
     import unicodedata
 
-    text = unicodedata.normalize("NFC", pytesseract.image_to_string(oriented, lang=lang) or "")
+    texts = data.get("text") or []
+    confs_raw = data.get("conf") or []
+    blocks = data.get("block_num") or []
+    pars = data.get("par_num") or []
+    lines = data.get("line_num") or []
+
+    confs: List[float] = []
+    line_groups: Dict[Tuple[int, int, int], List[str]] = {}
+    line_order: List[Tuple[int, int, int]] = []
+    for i in range(len(texts)):
+        word = str(texts[i] or "").strip()
+        c_raw = confs_raw[i] if i < len(confs_raw) else -1
+        try:
+            c_val = float(c_raw)
+        except Exception:
+            c_val = -1.0
+        if word:
+            if c_val >= 0.0:
+                confs.append(c_val)
+            key = (
+                int(blocks[i]) if i < len(blocks) else 0,
+                int(pars[i]) if i < len(pars) else 0,
+                int(lines[i]) if i < len(lines) else 0,
+            )
+            if key not in line_groups:
+                line_groups[key] = []
+                line_order.append(key)
+            line_groups[key].append(word)
+
+    out_lines: List[str] = []
+    prev_bp: Optional[Tuple[int, int]] = None
+    for key in line_order:
+        bp = (key[0], key[1])
+        if prev_bp is not None and bp != prev_bp:
+            out_lines.append("")
+        out_lines.append(" ".join(line_groups[key]))
+        prev_bp = bp
+
+    text = unicodedata.normalize("NFC", "\n".join(out_lines))
     text = text.replace("\u200c", "").replace("\u200d", "")
-    conf_val: Optional[float] = None
-    try:
-        data = pytesseract.image_to_data(oriented, lang=lang, output_type=pytesseract.Output.DICT)
-        confs = [
-            float(c)
-            for c in (data.get("conf") or [])
-            if str(c).strip() not in ("", "-1") and float(c) >= 0.0
-        ]
-        if confs:
-            conf_val = round(sum(confs) / len(confs), 2)
-    except Exception:
-        conf_val = None
+    conf_val = round(sum(confs) / len(confs), 2) if confs else None
     return text, conf_val
 
 
+def _run_tesseract_pil(
+    oriented: Any,
+    lang: str,
+    *,
+    timeout: float = 30.0,
+    psm: Optional[int] = None,
+) -> Tuple[str, Optional[float]]:
+    """Single-pass Tesseract OCR via image_to_data with OMP_THREAD_LIMIT=1 and mandatory timeout."""
+    import pytesseract  # type: ignore
+
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+    w, h = oriented.size
+    eff_psm = psm
+    if eff_psm is None:
+        # Official Tesseract ImproveQuality guidance: compact single-line/strip crops use --psm 6
+        eff_psm = 6 if (h < 140 and w > h * 2.5) else 3
+    img_tess = _prepare_compact_crop(oriented, upscale_strips=True)
+    cfg = f"--oem 1 --psm {eff_psm}"
+    try:
+        data = pytesseract.image_to_data(
+            img_tess,
+            lang=lang,
+            config=cfg,
+            output_type=pytesseract.Output.DICT,
+            timeout=timeout,
+        )
+        text, conf_val = _reconstruct_text_from_tess_data(data)
+        if not text.strip() and eff_psm == 3:
+            data2 = pytesseract.image_to_data(
+                img_tess,
+                lang=lang,
+                config="--oem 1 --psm 6",
+                output_type=pytesseract.Output.DICT,
+                timeout=timeout,
+            )
+            text, conf_val = _reconstruct_text_from_tess_data(data2)
+            eff_psm = 6
+
+        # Adaptive binarization retry on low-confidence/shadowed/faded scans:
+        # 1) DoxaPy Wolf (C++ SIMD, preserves faded ink where Sauvola collapses to 0 words)
+        # 2) Official Tesseract 5.5 Sauvola (-c thresholding_method=2) if still low confidence
+        if (not text.strip()) or (conf_val is not None and conf_val < 72.0):
+            wolf_img = _doxapy_wolf_binarize_pil(img_tess)
+            if wolf_img is not None:
+                try:
+                    data_w = pytesseract.image_to_data(
+                        wolf_img,
+                        lang=lang,
+                        config=f"--oem 1 --psm {eff_psm}",
+                        output_type=pytesseract.Output.DICT,
+                        timeout=timeout,
+                    )
+                    txt_w, conf_w = _reconstruct_text_from_tess_data(data_w)
+                    if txt_w.strip():
+                        if (not text.strip()) or (
+                            conf_w is not None and (conf_val is None or conf_w > conf_val + 1.0)
+                        ):
+                            text, conf_val = txt_w, conf_w
+                except Exception:
+                    pass
+        if (not text.strip()) or (conf_val is not None and conf_val < 72.0):
+            try:
+                data_s = pytesseract.image_to_data(
+                    img_tess,
+                    lang=lang,
+                    config=f"--oem 1 --psm {eff_psm} -c thresholding_method=2",
+                    output_type=pytesseract.Output.DICT,
+                    timeout=timeout,
+                )
+                txt_s, conf_s = _reconstruct_text_from_tess_data(data_s)
+                if txt_s.strip():
+                    if (not text.strip()) or (
+                        conf_s is not None and (conf_val is None or conf_s > conf_val + 1.0)
+                    ):
+                        text, conf_val = txt_s, conf_s
+            except Exception:
+                pass
+        return text, conf_val
+    except Exception:
+        return "", None
+
+
+def _looks_like_clean_latin_text(text: str, conf: Optional[float]) -> bool:
+    """Universal check: True when RapidOCR output is high-confidence readable Latin/numeric prose."""
+    if not text or not text.strip():
+        return False
+    if conf is not None and conf < 78.0:
+        return False
+    tokens = [tok for tok in re.split(r"\s+", text.strip()) if tok]
+    if not tokens:
+        return False
+    # Count normal alphabetic/numeric words (>=2 chars, mostly ASCII letters/digits/basic punct)
+    normal_words = 0
+    for tok in tokens:
+        cleaned = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", tok)
+        if len(cleaned) >= 2 and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9'&.,:/%-]*", cleaned):
+            # Reject runs of random mixed symbols/caps like "J|e|L" or "1l0O"
+            if re.search(r"[A-Za-z]{2,}", cleaned) or re.fullmatch(r"\d+(?:[.,:/%-]\d+)*", cleaned):
+                normal_words += 1
+    ratio = normal_words / max(1, len(tokens))
+    # Short text needs high cleanliness; full pages need >=65% normal Latin/numeric words
+    return ratio >= 0.72 if len(tokens) < 12 else ratio >= 0.65
+
+
+def _has_genuine_tamil_text(text: str, conf: Optional[float]) -> bool:
+    """Universal script check: True when Tamil OCR produced genuine Tamil Unicode words."""
+    if not text or not text.strip():
+        return False
+    non_space = re.sub(r"\s+", "", text)
+    if not non_space:
+        return False
+    tamil_chars = re.findall(r"[\u0B80-\u0BFF]", non_space)
+    tamil_words = re.findall(r"[\u0B80-\u0BFF]{2,}", text)
+    if len(tamil_chars) < 3 or len(tamil_words) < 1:
+        return False
+    tamil_ratio = len(tamil_chars) / max(1, len(non_space))
+    if tamil_ratio >= 0.20:
+        return True
+    if len(tamil_words) >= 2 and (conf is None or conf >= 45.0):
+        return True
+    return False
+
+
+def _vlm_fallback_ocr_pil(
+    oriented: Any,
+    ocr_lang: Optional[str] = None,
+) -> Tuple[str, Optional[float]]:
+    """Optional universal low-confidence Vision LLM fallback (e.g. local Muse Glimmer 1.5 Q8_0).
+
+    Activates ONLY when CYBERARC_VLM_FALLBACK_URL is explicitly configured and reachable.
+    """
+    vlm_url = os.environ.get("CYBERARC_VLM_FALLBACK_URL", "").strip()
+    if not vlm_url:
+        return "", None
+    try:
+        import base64
+        import io
+        import urllib.request
+        import unicodedata
+        from PIL import Image
+
+        img_send = oriented.convert("RGB") if oriented.mode != "RGB" else oriented
+        w, h = img_send.size
+        max_side = int(os.environ.get("CYBERARC_VLM_MAX_DIM", "2048") or "2048")
+        if max(w, h) > max_side:
+            sc = max_side / float(max(w, h))
+            img_send = img_send.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img_send.save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        model = os.environ.get("CYBERARC_VLM_FALLBACK_MODEL", "muse-glimmer-1.5").strip()
+        api_key = os.environ.get("CYBERARC_VLM_FALLBACK_KEY", "arcnave-local").strip()
+        timeout_s = float(os.environ.get("CYBERARC_VLM_TIMEOUT", "90") or "90")
+
+        prompt = (
+            "Transcribe every readable word, number, table, and equation in this document image faithfully "
+            "in its exact original language (English, Tamil, or mixed) and natural reading order. "
+            "Preserve exact Tamil spelling and vowel signs. Use LaTeX ($...$) for math equations "
+            "and Markdown tables for tables. Omit decorative blank fill-in lines or repeating underscores. "
+            "Output ONLY the transcribed text with no commentary, code fences, or preamble."
+        )
+        payload = {
+            "model": model,
+            "temperature": 0.0,
+            "max_tokens": 4096,
+            "reasoning_effort": "low",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ],
+        }
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        req = urllib.request.Request(
+            vlm_url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        choices = body.get("choices") or []
+        if not choices:
+            return "", None
+        msg = choices[0].get("message") or {}
+        content = str(msg.get("content") or "").strip()
+        if content.startswith("```") and content.endswith("```"):
+            inner_lines = content.splitlines()
+            if len(inner_lines) >= 3:
+                content = "\n".join(inner_lines[1:-1]).strip()
+        if not content:
+            return "", None
+        content = unicodedata.normalize("NFC", content).replace("\u200c", "").replace("\u200d", "")
+        content = re.sub(r"(?m)^\s*_{6,}\s*$", "", content)
+        content = re.sub(r"\n{3,}", "\n\n", content).strip()
+        return content, 88.0
+    except Exception:
+        return "", None
+
+
 def _run_rapidocr_pil(oriented: Any) -> Tuple[str, Optional[float]]:
-    """Run RapidOCR (PP-OCRv6) on an oriented Pillow Image and assemble reading-order text lines."""
+    """Run RapidOCR (PP-OCRv6 medium) on an oriented Pillow Image and assemble reading-order text lines."""
     engine = _get_rapidocr_engine()
     if engine is None:
         return "", None
@@ -1830,7 +2461,7 @@ def _run_rapidocr_pil(oriented: Any) -> Tuple[str, Optional[float]]:
     from PIL import Image
     import unicodedata
 
-    img_in = oriented.convert("RGB") if oriented.mode != "RGB" else oriented
+    img_in = _prepare_compact_crop(oriented, upscale_strips=False)
     w, h = img_in.size
     if max(w, h) > 2200:
         scale = 2200.0 / max(w, h)
@@ -1905,21 +2536,178 @@ def _ocr_conf_threshold() -> float:
     return 70.0
 
 
+_PR_PVL_HEALTH_CACHE: Dict[str, bool] = {}
+_PR_TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
+
+
+def _pr_paddleocr_vl_service_url() -> str:
+    url = os.environ.get("CYBERARC_PADDLEOCRVL_SERVICE_URL", "").strip().rstrip("/")
+    if not url:
+        return ""
+    if url in _PR_PVL_HEALTH_CACHE:
+        return url if _PR_PVL_HEALTH_CACHE[url] else ""
+    try:
+        import urllib.request
+
+        req = urllib.request.Request(f"{url}/health", method="GET")
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            ok = (resp.status == 200)
+    except Exception:
+        ok = False
+    _PR_PVL_HEALTH_CACHE[url] = ok
+    return url if ok else ""
+
+
+def _pr_text_has_vlm_degeneration(txt: str) -> bool:
+    """Universal VLM repetition / counting-loop / collapse guard (HTML-table safe)."""
+    s = (txt or "").strip()
+    if len(s) < 2:
+        return True
+    s_no_tags = re.sub(r"<[^>]+>", " ", s)
+    s_clean = re.sub(r"[|\-=_~*.\u2026\s]{6,}", " ", s_no_tags)
+    if len(s_clean.strip()) < 2:
+        return False
+    if re.search(r"([^\s|\-=_~*.\u2026<>].{3,40}?)\1{5,}", s_clean, flags=re.S):
+        return True
+    for m_run in re.finditer(r"(?:\b\d{1,4}\b[\s,;:/|-]+){24,}\b\d{1,4}\b", s_no_tags):
+        nums = [int(x) for x in re.findall(r"\d+", m_run.group(0))]
+        inc = 1
+        for i in range(1, len(nums)):
+            if nums[i] == nums[i - 1] + 1:
+                inc += 1
+                if inc >= 25:
+                    return True
+            else:
+                inc = 1
+    words = s_clean.split()
+    if len(words) >= 30:
+        shingles = [tuple(words[i : i + 3]) for i in range(len(words) - 2)]
+        if shingles and (len(set(shingles)) / float(len(shingles))) < 0.28:
+            return True
+    return False
+
+
+_PR_UNEXPECTED_SCRIPTS: Tuple[Tuple[str, str, re.Pattern[str]], ...] = (
+    ("Thai", "Thai", re.compile(r"[\u0E00-\u0E7F]")),
+    ("Mlym", "Malayalam", re.compile(r"[\u0D00-\u0D7F]")),
+    ("Knda", "Kannada", re.compile(r"[\u0C80-\u0CFF]")),
+    ("Telu", "Telugu", re.compile(r"[\u0C00-\u0C7F]")),
+    ("Sinh", "Sinhala", re.compile(r"[\u0D80-\u0DFF]")),
+    ("Mymr", "Myanmar", re.compile(r"[\u1000-\u109F]")),
+    ("Khmr", "Khmer", re.compile(r"[\u1780-\u17FF]")),
+    ("Laoo", "Lao", re.compile(r"[\u0E80-\u0EFF]")),
+    ("Tibt", "Tibetan", re.compile(r"[\u0F00-\u0FFF]")),
+    ("Hani", "CJK", re.compile(r"[\u4E00-\u9FFF]")),
+    ("Hang", "Hangul", re.compile(r"[\uAC00-\uD7AF]")),
+    ("Cyrl", "Cyrillic", re.compile(r"[\u0400-\u04FF]")),
+    ("Arab", "Arabic", re.compile(r"[\u0600-\u06FF]")),
+    ("Deva", "Devanagari", re.compile(r"[\u0900-\u097F]")),
+)
+_PR_IMPOSSIBLE_TAMIL_NUM_RE = re.compile(r"[\u0BE6-\u0BFA][\u0BBE-\u0BCD]")
+_PR_TAMIL_ARCHAIC_NUM_RE = re.compile(r"[\u0BE6-\u0BFA]")
+
+
+def _pr_has_unexpected_script_hallucination(
+    txt: str,
+    psi_probs: Optional[Dict[str, float]],
+    script: str,
+) -> bool:
+    """Universal cross-script hallucination detector backed by official page-script-id probabilities.
+
+    Flags output when a compact VLM hallucinates characters from a script NOT supported by the image's
+    visual script probabilities (e.g. Thai or Malayalam glyphs emitted on a Tamil/Latin image), or when
+    mathematically impossible Tamil Unicode combinations or runaway archaic Tamil numeral symbols appear.
+    """
+    if not txt:
+        return False
+    if len(_PR_IMPOSSIBLE_TAMIL_NUM_RE.findall(txt)) >= 2:
+        return True
+    archaic_hits = len(_PR_TAMIL_ARCHAIC_NUM_RE.findall(txt))
+    if archaic_hits >= 4:
+        ta_total = max(1, len(_PR_TAMIL_RE.findall(txt)))
+        if (archaic_hits / float(ta_total)) >= 0.25:
+            return True
+    ns_chars = len(re.sub(r"\s+", "", txt))
+    if ns_chars < 4:
+        return False
+    # Check foreign-script contamination only when image is likely Tamil/Latin or classifier is active
+    p_taml = float((psi_probs or {}).get("Taml", 0.0))
+    p_latn = float((psi_probs or {}).get("Latn", 0.0))
+    expect_ta_or_la = (script in ("Tamil", "Latin")) or (p_taml >= 0.18) or (p_latn >= 0.30)
+    if not expect_ta_or_la and psi_probs is None:
+        return False
+    for code, _name, pat in _PR_UNEXPECTED_SCRIPTS:
+        # Never flag a script that page-script-id actually detected (official >= 0.50 presence threshold)
+        if psi_probs is not None and float(psi_probs.get(code, 0.0)) >= 0.50:
+            continue
+        hits = len(pat.findall(txt))
+        if hits >= 3 and (hits / float(ns_chars)) >= 0.04:
+            return True
+    return False
+
+
+def _pr_paddleocr_vl_predict_pil(
+    img: Any,
+    use_layout_detection: bool = True,
+    use_layout_deform: bool = True,
+    use_ocr_for_image_block: Any = "auto",
+    timeout_s: float = 90.0,
+) -> str:
+    """Call local offline PaddleOCR-VL-1.8 HTTP service on a Pillow Image."""
+    svc_url = _pr_paddleocr_vl_service_url()
+    if not svc_url:
+        return ""
+    import base64
+    import io
+    import unicodedata
+    import urllib.request
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    payload = {
+        "image_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
+        "use_layout_detection": bool(use_layout_detection),
+        "use_layout_deform": bool(use_layout_deform),
+        "use_ocr_for_image_block": (
+            "auto"
+            if isinstance(use_ocr_for_image_block, str) and use_ocr_for_image_block.strip().lower() == "auto"
+            else bool(use_ocr_for_image_block)
+        ),
+    }
+    req = urllib.request.Request(
+        f"{svc_url}/predict",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    if not body.get("ok"):
+        raise RuntimeError(body.get("error") or "PaddleOCR-VL service error")
+    pages = body.get("pages") or []
+    raw_md = str(pages[0].get("markdown") or "") if pages else ""
+    raw_md = re.sub(r"<div[^>]*>\s*<img\b[^>]*>\s*</div>", "", raw_md, flags=re.I | re.S)
+    raw_md = re.sub(r"<img\b[^>]*>", "", raw_md, flags=re.I)
+    # Strip presentational <div> wrappers around plain text while keeping real <table> blocks intact
+    if "<table" not in raw_md.lower():
+        raw_md = re.sub(r"</?div\b[^>]*>", "", raw_md, flags=re.I)
+    raw_md = re.sub(r"\n{3,}", "\n\n", raw_md)
+    return unicodedata.normalize("NFC", raw_md).strip()
+
+
 def _ocr_pil_image_auto(
     img: Any, ocr_lang: Optional[str] = None
 ) -> Tuple[str, Optional[float], str, str]:
     """Universal script-aware OCR on a Pillow Image, returning (text, mean_conf_0_100, lang_used, engine_used).
 
-    Follows official Tesseract ImproveQuality / OSD (--psm 0) guidance and OCRmyPDF 17 RapidOCR architecture:
-    - Explicit ocr_lang (e.g. 'tam+eng', 'eng') runs Tesseract directly with that language.
-    - Automatic mode runs Tesseract OSD to detect page orientation and dominant script:
-      * Tamil script -> Tesseract 'tam+eng' (preserves Tamil Unicode + GIN FTS).
-      * Non-Tamil (Latin / English / mixed symbols / photographed scans) -> RapidOCR (PP-OCRv6),
-        avoiding multi-script Tamil-junk injection while reading camera photos, handwriting & speckled xerox cleanly.
-      * Fallback to Tesseract 'eng' if RapidOCR unavailable, or probe 'tam+eng' only if OSD failed / low conf.
+    Tier-2 Primary Engine: Official PaddleOCR-VL-1.8 (when CYBERARC_PADDLEOCRVL_SERVICE_URL is active),
+    with universal degeneration / Tamil script-drop cross-check via Tesseract script/Tamil or RapidOCR
+    and optional local Vision LLM fallback (CYBERARC_VLM_FALLBACK_URL, e.g. Muse Glimmer 1.5 Q8_0).
+    Dormant CPU Fallback: RapidOCR PP-OCRv6 medium + Tesseract tessdata_best script/Tamil.
     """
     from PIL import ImageOps
 
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
     oriented = ImageOps.exif_transpose(img)
     if oriented.mode not in ("RGB", "L"):
         oriented = oriented.convert("RGB")
@@ -1929,34 +2717,163 @@ def _ocr_pil_image_auto(
         txt, conf = _run_tesseract_pil(oriented, ocr_lang.strip())
         return txt, conf, ocr_lang.strip(), "tesseract"
 
-    # Official Tesseract --psm 0 OSD: detect rotation & script
-    script, _script_conf, rotate_deg, orient_conf = _detect_osd_script_and_rotation(oriented)
-    if rotate_deg in (90, 180, 270) and orient_conf >= 2.0:
-        # Tesseract OSD 'rotate' is clockwise degrees needed to make text upright; PIL rotate is CCW
-        oriented = oriented.rotate(-rotate_deg, expand=True)
+    # Primary orientation via PP-LCNet neural classifier (rapid_orientation.onnx); fallback to Tesseract OSD (>= 5.0)
+    neural_rot = _detect_neural_rotation_cw(oriented)
+    if neural_rot in (90, 180, 270):
+        oriented = oriented.rotate(-neural_rot, expand=True)
+
+    # Primary script identification via official davanstrien/page-script-id ONNX (multi-label 21 scripts, 33 ms).
+    # Avoids Tesseract OSD's 1.8s latency and ~45% error rate on Indic/compact pages; falls back to OSD if unavailable.
+    script = ""
+    _script_conf = 0.0
+    psi_probs = _detect_page_scripts_pil(oriented)
+    if psi_probs is not None:
+        p_taml = float(psi_probs.get("Taml", 0.0))
+        p_latn = float(psi_probs.get("Latn", 0.0))
+        if p_taml >= 0.50:
+            script = "Tamil"
+            _script_conf = p_taml * 10.0
+        elif p_latn >= 0.7038 and p_taml < 0.15:
+            script = "Latin"
+            _script_conf = p_latn * 10.0
+        else:
+            script = ""
+            _script_conf = 0.0
+        if neural_rot is None:
+            _s_osd, _sc_osd, rotate_deg, orient_conf = _detect_osd_script_and_rotation(oriented)
+            if rotate_deg in (90, 180, 270) and orient_conf >= 5.0:
+                oriented = oriented.rotate(-rotate_deg, expand=True)
+    else:
+        script, _script_conf, rotate_deg, orient_conf = _detect_osd_script_and_rotation(oriented)
+        if neural_rot is None and rotate_deg in (90, 180, 270) and orient_conf >= 5.0:
+            oriented = oriented.rotate(-rotate_deg, expand=True)
 
     avail = _installed_tesseract_langs()
-    if script == "Tamil" and "tam" in avail:
-        lang = "tam+eng" if "eng" in avail else "tam"
-        txt, conf = _run_tesseract_pil(oriented, lang)
-        return txt, conf, lang, "tesseract"
+    tam_lang = _preferred_tamil_tess_lang(avail)
 
-    # Primary non-Tamil OCR: RapidOCR (PP-OCRv6) — handles camera skew, noise, stamps & handwriting cleanly
-    r_txt, r_conf = _run_rapidocr_pil(oriented)
-    if r_txt.strip():
-        # Safety probe for bilingual/Tamil pages where OSD could not detect script or RapidOCR struggled
-        if (not script or (r_conf is not None and r_conf < 65.0)) and "tam" in avail:
-            t_lang = "tam+eng" if "eng" in avail else "tam"
-            t_txt, t_conf = _run_tesseract_pil(oriented, t_lang)
-            tamil_words = re.findall(r"[\u0B80-\u0BFF]{3,}", t_txt)
-            if len(tamil_words) >= 5 and (t_conf or 0.0) > (r_conf or 0.0):
-                return t_txt, t_conf, t_lang, "tesseract"
-        return r_txt, r_conf, "en", "rapidocr"
+    # Tier-2 Primary Engine: Official PaddleOCR-VL-1.8 (109 languages incl. English & Tamil, native layout_deform)
+    # Runs on crisp oriented image WITHOUT destructive UVDoc resampling.
+    if _pr_paddleocr_vl_service_url():
+        try:
+            from PIL import Image as _PILImage
 
-    # Fallback if RapidOCR unavailable or produced empty text: Tesseract 'eng' (never blind tam+eng on Latin)
-    fallback_lang = "eng" if "eng" in avail else _resolve_ocr_lang(None)
-    txt, conf = _run_tesseract_pil(oriented, fallback_lang)
-    return txt, conf, fallback_lang, "tesseract"
+            ow, oh = oriented.size
+            pvl_img = oriented
+            # Official resolution preservation: cleanly 2x Lanczos upscale tiny low-res crops (<300px)
+            # so small Indic/Latin glyphs remain legible to dynamic-resolution visual encoders.
+            if min(ow, oh) < 300 and max(ow, oh) <= 2000:
+                pvl_img = oriented.resize((ow * 2, oh * 2), _PILImage.Resampling.LANCZOS)
+            use_layout = (min(ow, oh) >= 260)
+            p_txt = _pr_paddleocr_vl_predict_pil(
+                pvl_img,
+                use_layout_detection=use_layout,
+                use_layout_deform=True,
+                use_ocr_for_image_block="auto",
+            )
+            if (not p_txt) and use_layout:
+                p_txt = _pr_paddleocr_vl_predict_pil(
+                    pvl_img,
+                    use_layout_detection=False,
+                    use_layout_deform=True,
+                    use_ocr_for_image_block="auto",
+                )
+
+            degen = _pr_text_has_vlm_degeneration(p_txt)
+            # Small-crop runaway hallucination check (e.g. single line crop producing >1500 chars)
+            if min(ow, oh) < 180 and len(p_txt) > 1500:
+                degen = True
+            script_halluc = _pr_has_unexpected_script_hallucination(p_txt, psi_probs, script)
+            vlm_ready = bool(os.environ.get("CYBERARC_VLM_FALLBACK_URL", "").strip())
+
+            if script == "Tamil":
+                ta_chars = len(_PR_TAMIL_RE.findall(p_txt))
+                ns_chars = len(re.sub(r"\s+", "", p_txt))
+                tamil_drop = (ns_chars == 0) or ((ta_chars / float(ns_chars)) < 0.15)
+                if degen or tamil_drop or script_halluc:
+                    if vlm_ready:
+                        v_txt, v_conf = _vlm_fallback_ocr_pil(oriented, ocr_lang=tam_lang or "ta")
+                        if v_txt.strip() and not _pr_text_has_vlm_degeneration(v_txt):
+                            return v_txt, v_conf, tam_lang or "ta", "vlm_fallback"
+                    if tam_lang:
+                        t_txt, t_conf = _run_tesseract_pil(oriented, tam_lang, timeout=25.0)
+                        if t_txt.strip() and not _pr_text_has_vlm_degeneration(t_txt):
+                            return t_txt, t_conf, tam_lang, "tesseract_rescue"
+                if p_txt.strip() and not degen and not script_halluc:
+                    return p_txt, 92.0, "ta", "paddleocr_vl18"
+            else:
+                if degen or script_halluc:
+                    if vlm_ready and script_halluc:
+                        v_txt, v_conf = _vlm_fallback_ocr_pil(oriented, ocr_lang=tam_lang or "auto")
+                        if v_txt.strip() and not _pr_text_has_vlm_degeneration(v_txt):
+                            lang_tag = "ta" if len(_PR_TAMIL_RE.findall(v_txt)) >= 5 else "en"
+                            return v_txt, v_conf, lang_tag, "vlm_fallback"
+                    r_txt, r_conf = _run_rapidocr_pil(oriented)
+                    if r_txt.strip():
+                        return r_txt, r_conf, "en", "rapidocr_rescue"
+                if p_txt.strip() and not degen and not script_halluc:
+                    lang_tag = "ta" if len(_PR_TAMIL_RE.findall(p_txt)) >= 5 else "en"
+                    return p_txt, 92.0, lang_tag, "paddleocr_vl18"
+        except Exception:
+            pass
+
+    # Dormant CPU Fallback: apply cached UVDoc geometric unwarping ONLY on curved/tilted camera paper photos
+    oriented = _maybe_uvdoc_unwarp_pil(oriented)
+
+    chosen_txt, chosen_conf, chosen_lang, chosen_engine = "", None, "en", "rapidocr"
+
+    if script == "Tamil" and tam_lang:
+        chosen_txt, chosen_conf = _run_tesseract_pil(oriented, tam_lang)
+        chosen_lang, chosen_engine = tam_lang, "tesseract"
+    else:
+        r_txt, r_conf = _run_rapidocr_pil(oriented)
+        clean_latin = _looks_like_clean_latin_text(r_txt, r_conf)
+        # Probe Tamil when OSD did not confidently confirm Latin (script != "Latin" or script_conf < 3.0),
+        # OR Latin OCR looks noisy, OR Latin-only OCR returned sparse text on a sizable page,
+        # OR RapidOCR confidence is below 88% without strong Latin OSD (bilingual Tamil+English pages
+        # where English OCR reads headers/numbers while skipping or misreading the Tamil body).
+        r_word_cnt = len(r_txt.split()) if r_txt else 0
+        sparse_on_large_img = (r_word_cnt < 12 and min(oriented.size) >= 180)
+        bilingual_uncertain = (r_conf is not None and r_conf < 88.0 and _script_conf < 6.0)
+        should_probe_tamil = bool(tam_lang) and (
+            (script != "Latin")
+            or (_script_conf < 3.0)
+            or (not clean_latin)
+            or sparse_on_large_img
+            or bilingual_uncertain
+        )
+        if should_probe_tamil and tam_lang:
+            t_txt, t_conf = _run_tesseract_pil(oriented, tam_lang, timeout=25.0)
+            if _has_genuine_tamil_text(t_txt, t_conf):
+                chosen_txt, chosen_conf = t_txt, t_conf
+                chosen_lang, chosen_engine = tam_lang, "tesseract"
+            elif r_txt.strip():
+                chosen_txt, chosen_conf = r_txt, r_conf
+                chosen_lang, chosen_engine = "en", "rapidocr"
+            elif t_txt.strip():
+                chosen_txt, chosen_conf = t_txt, t_conf
+                chosen_lang, chosen_engine = tam_lang, "tesseract"
+        elif r_txt.strip():
+            chosen_txt, chosen_conf = r_txt, r_conf
+            chosen_lang, chosen_engine = "en", "rapidocr"
+
+        if not chosen_txt.strip():
+            fallback_lang = "eng" if "eng" in avail else _resolve_ocr_lang(None)
+            chosen_txt, chosen_conf = _run_tesseract_pil(oriented, fallback_lang, timeout=25.0)
+            chosen_lang, chosen_engine = fallback_lang, "tesseract"
+
+    # Universal low-confidence Vision LLM fallback (only active when CYBERARC_VLM_FALLBACK_URL is set)
+    base_vlm_thresh = float(os.environ.get("CYBERARC_VLM_CONF_THRESHOLD", "65.0") or "65.0")
+    is_tamil_chosen = ("tamil" in chosen_lang.lower()) or (chosen_lang.lower().startswith("tam"))
+    # Complex Indic vowel-sign scripts degrade noticeably below ~72% mean Tesseract confidence
+    vlm_thresh = max(base_vlm_thresh, 72.0) if is_tamil_chosen else base_vlm_thresh
+    if os.environ.get("CYBERARC_VLM_FALLBACK_URL", "").strip():
+        needs_vlm = (not chosen_txt.strip()) or (chosen_conf is not None and chosen_conf < vlm_thresh)
+        if needs_vlm:
+            v_txt, v_conf = _vlm_fallback_ocr_pil(oriented, ocr_lang=chosen_lang)
+            if v_txt.strip():
+                return v_txt, v_conf, chosen_lang, "vlm_fallback"
+
+    return chosen_txt, chosen_conf, chosen_lang, chosen_engine
 
 
 def _ocr_pil_image_with_confidence(
@@ -2315,6 +3232,9 @@ def _ingest_image_file(
     if allow_ocr:
         conf_threshold = _ocr_conf_threshold()
         needs_rev = bool(ocr_conf is None or ocr_conf < conf_threshold)
+        _norm_lang = (ocr_lang_used or "en")
+        if _norm_lang == "script/Tamil":
+            _norm_lang = "tam+eng"
         if getattr(con, "backend", "") == "postgresql":
             with con._con.cursor() as pg_cur:
                 pg_cur.execute(
@@ -2337,7 +3257,7 @@ def _ingest_image_file(
                         1,
                         "processed extract (OCR)",
                         ocr_engine_used,
-                        ocr_lang_used or "en",
+                        _norm_lang,
                         ocr_conf,
                         needs_rev,
                         ocr_text or "",
@@ -2863,14 +3783,54 @@ def _ingest_sheet_stream(
         ]
         header_len = len(header_cells)
 
+        # Universal split-date/time disambiguation (DoT CDR/IPDR exports with separate Date + Start Time):
+        # If both a date column and a datetime column matched (and no time column matched), check whether
+        # the datetime column actually carries time-only values (e.g., "23:55:00" or Excel dt.time) and
+        # re-classify it as the paired time column so date + time combine cleanly.
+        def _looks_time_only(vals: List[Any]) -> bool:
+            checked = 0
+            time_hits = 0
+            for v in vals:
+                if v is None:
+                    continue
+                if isinstance(v, dt.time) and not isinstance(v, dt.datetime):
+                    checked += 1
+                    time_hits += 1
+                    continue
+                sv = str(v).strip()
+                if not sv or sv.lower() in {"none", "null", "nan", "-"}:
+                    continue
+                checked += 1
+                if re.fullmatch(r"\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?", sv, re.IGNORECASE):
+                    time_hits += 1
+                if checked >= 15:
+                    break
+            return checked > 0 and time_hits * 2 >= checked
+
+        for _d_key, _dt_key, _t_key in (
+            ("call_date", "call_datetime", "call_time"),
+            ("session_start_date", "session_start", "session_start_time"),
+        ):
+            if _d_key in col_map and _dt_key in col_map and _t_key not in col_map:
+                _samples = [_get(r, col_map[_dt_key]) for rn, r in head_buf if rn > hdr_rno]
+                if _looks_time_only(_samples):
+                    col_map[_t_key] = col_map.pop(_dt_key)
+
         # Column-wide date order inference on buffered data rows
-        date_col_idx = (
-            col_map.get("call_datetime")
-            or col_map.get("call_date")
-            or col_map.get("session_start_date")
-            or col_map.get("session_start")
-            or col_map.get("txn_datetime")
-            or col_map.get("activation_date")
+        date_col_idx = next(
+            (
+                col_map[k]
+                for k in (
+                    "call_datetime",
+                    "call_date",
+                    "session_start_date",
+                    "session_start",
+                    "txn_datetime",
+                    "activation_date",
+                )
+                if k in col_map
+            ),
+            None,
         )
         date_samples = [_get(r, date_col_idx) for rn, r in head_buf if rn > hdr_rno] if date_col_idx is not None else []
         date_order = infer_date_order(date_samples)
@@ -2916,7 +3876,7 @@ def _ingest_sheet_stream(
                     rows_rejected += 1
                     rej_batch.append((file_id, fname, sheet_name, rno, f"Invalid or unparseable call date/time: {raw_dt_clean[:40]}", str(row[:8])[:220]))
                     continue
-                dur = parse_int(_get(row, col_map.get("duration")))
+                dur = parse_duration_sec(_get(row, col_map.get("duration")))
                 if dur is not None and dur < 0:
                     rows_rejected += 1
                     rej_batch.append((file_id, fname, sheet_name, rno, f"Negative call duration: {dur}", str(row[:8])[:220]))
@@ -3200,7 +4160,11 @@ def _ingest_bank_pdf(
     sha256_hex: str = "",
 ) -> Tuple[int, int, int, List[str], Optional[Dict[str, Any]]]:
     """Route Bank PDFs to verified extract_pdf.py + verify_ledger.py without modifying original file."""
-    pdf_scripts = Path.home() / ".config" / "opencode" / "skills" / "pdf" / "scripts"
+    _sibling_pdf_scripts = Path(__file__).resolve().parents[2] / "pdf" / "scripts"
+    if (_sibling_pdf_scripts / "extract_pdf.py").exists() and (_sibling_pdf_scripts / "verify_ledger.py").exists():
+        pdf_scripts = _sibling_pdf_scripts
+    else:
+        pdf_scripts = Path.home() / ".config" / "opencode" / "skills" / "pdf" / "scripts"
     extract_py = pdf_scripts / "extract_pdf.py"
     verify_py = pdf_scripts / "verify_ledger.py"
     warnings: List[str] = []
@@ -3276,8 +4240,8 @@ def _ingest_bank_pdf(
                         pno = int(pno_raw)
                         ps = pstats.get(pno, {})
                         # In mixed digital+scanned PDFs, persist ONLY pages that actually underwent OCR
-                        # (never tag native digital pages as 'processed extract (OCR)').
-                        if str(ps.get("mode") or "").lower() == "digital":
+                        # (never tag native digital or digital_layout pages as 'processed extract (OCR)').
+                        if str(ps.get("mode") or "").lower() in ("digital", "digital_layout"):
                             continue
                         raw_c = ps.get("confidence")
                         conf_100: Optional[float] = None
@@ -3361,9 +4325,9 @@ def _ingest_bank_pdf(
         header_only = (sec_label + " " + (plain_full[: m_tbl_hdr.start()] if m_tbl_hdr else plain_full[:600])).strip()
         acct_val: Optional[str] = None
         for apat in (
-            r"\bAccount\s*(?:No\.?|Number|#)\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
-            r"\bA\s*/\s*c\s*(?:No\.?|Number)?\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
-            r"\bAcct\.?\s*(?:No\.?|Number)?\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
+            r"\bAccount\s*(?:No\.?|Numb[a-z0-9]{1,3}|#)\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
+            r"\bA\s*/\s*c\s*(?:No\.?|Numb[a-z0-9]{1,3})?\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
+            r"\bAcct\.?\s*(?:No\.?|Numb[a-z0-9]{1,3})?\s*[:\-]?\s*([0-9][0-9\s\-]{7,22})",
         ):
             ma = re.search(apat, header_only, flags=re.IGNORECASE)
             if ma:
@@ -3494,7 +4458,7 @@ def _ingest_bank_pdf(
         digital_pages = {
             int(ps.get("page") or 0)
             for ps in (meta_obj.get("page_stats") or [])
-            if isinstance(ps, dict) and str(ps.get("mode") or "").lower() == "digital"
+            if isinstance(ps, dict) and str(ps.get("mode") or "").lower() in ("digital", "digital_layout")
         }
         all_digital_pdf = (
             str(meta_obj.get("mode") or "").lower() == "digital"

@@ -1,0 +1,4820 @@
+{
+  "suite": "sarvam_indic_ocr_official_full",
+  "total_pages": 599,
+  "wall_s": 529.45,
+  "metrics": {
+    "English": {
+      "count": 300,
+      "char_acc_pct": 98.67,
+      "word_acc_pct": 95.62,
+      "cer": 0.0133,
+      "wer": 0.0438
+    },
+    "Tamil": {
+      "count": 299,
+      "char_acc_pct": 88.26,
+      "word_acc_pct": 73.39,
+      "cer": 0.1174,
+      "wer": 0.2661
+    },
+    "overall_ta_en": {
+      "count": 599,
+      "char_acc_pct": 93.47,
+      "word_acc_pct": 84.52
+    }
+  },
+  "items": [
+    {
+      "id": "Tamil_0000_indic_ocr_bench_test_tam_229",
+      "language": "Tamil",
+      "cer": 0.75,
+      "wer": 0.7143,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 4.259
+    },
+    {
+      "id": "Tamil_0001_indic_ocr_bench_test_tam_228",
+      "language": "Tamil",
+      "cer": 0.1039,
+      "wer": 0.7143,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.88
+    },
+    {
+      "id": "Tamil_0002_indic_ocr_bench_test_tam_176",
+      "language": "Tamil",
+      "cer": 0.0385,
+      "wer": 0.5,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.45
+    },
+    {
+      "id": "Tamil_0003_indic_ocr_bench_test_tam_56",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.518
+    },
+    {
+      "id": "Tamil_0004_indic_ocr_bench_test_tam_214",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.211
+    },
+    {
+      "id": "Tamil_0005_indic_ocr_bench_test_tam_22",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.194
+    },
+    {
+      "id": "Tamil_0006_indic_ocr_bench_test_tam_277",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.041
+    },
+    {
+      "id": "Tamil_0007_indic_ocr_bench_test_tam_178",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.422
+    },
+    {
+      "id": "Tamil_0008_indic_ocr_bench_test_tam_36",
+      "language": "Tamil",
+      "cer": 0.382,
+      "wer": 0.35,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.5
+    },
+    {
+      "id": "Tamil_0009_indic_ocr_bench_test_tam_30",
+      "language": "Tamil",
+      "cer": 0.2646,
+      "wer": 0.3684,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.048
+    },
+    {
+      "id": "Tamil_0010_indic_ocr_bench_test_tam_240",
+      "language": "Tamil",
+      "cer": 0.0741,
+      "wer": 0.375,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.695
+    },
+    {
+      "id": "Tamil_0011_indic_ocr_bench_test_tam_61",
+      "language": "Tamil",
+      "cer": 0.1136,
+      "wer": 0.2712,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.772
+    },
+    {
+      "id": "Tamil_0012_indic_ocr_bench_test_tam_23",
+      "language": "Tamil",
+      "cer": 0.3263,
+      "wer": 0.4615,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.858
+    },
+    {
+      "id": "Tamil_0013_indic_ocr_bench_test_tam_210",
+      "language": "Tamil",
+      "cer": 0.059,
+      "wer": 0.1944,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.895
+    },
+    {
+      "id": "Tamil_0014_indic_ocr_bench_test_tam_199",
+      "language": "Tamil",
+      "cer": 0.0305,
+      "wer": 0.125,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 17.992
+    },
+    {
+      "id": "Tamil_0015_indic_ocr_bench_test_tam_222",
+      "language": "Tamil",
+      "cer": 0.0635,
+      "wer": 0.2254,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.581
+    },
+    {
+      "id": "Tamil_0016_indic_ocr_bench_test_tam_239",
+      "language": "Tamil",
+      "cer": 0.047,
+      "wer": 0.1795,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.572
+    },
+    {
+      "id": "Tamil_0017_indic_ocr_bench_test_tam_290",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.908
+    },
+    {
+      "id": "Tamil_0018_indic_ocr_bench_test_tam_207",
+      "language": "Tamil",
+      "cer": 0.0104,
+      "wer": 0.1,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.598
+    },
+    {
+      "id": "Tamil_0019_indic_ocr_bench_test_tam_250",
+      "language": "Tamil",
+      "cer": 0.0275,
+      "wer": 0.2273,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.136
+    },
+    {
+      "id": "Tamil_0020_indic_ocr_bench_test_tam_38",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.345
+    },
+    {
+      "id": "Tamil_0021_indic_ocr_bench_test_tam_213",
+      "language": "Tamil",
+      "cer": 0.032,
+      "wer": 0.1667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.293
+    },
+    {
+      "id": "Tamil_0022_indic_ocr_bench_test_tam_173",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.263
+    },
+    {
+      "id": "Tamil_0023_indic_ocr_bench_test_tam_288",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.18
+    },
+    {
+      "id": "Tamil_0024_indic_ocr_bench_test_tam_217",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.288
+    },
+    {
+      "id": "Tamil_0025_indic_ocr_bench_test_tam_48",
+      "language": "Tamil",
+      "cer": 0.0475,
+      "wer": 0.1273,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.252
+    },
+    {
+      "id": "Tamil_0026_indic_ocr_bench_test_tam_50",
+      "language": "Tamil",
+      "cer": 0.0066,
+      "wer": 0.0427,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 19.009
+    },
+    {
+      "id": "Tamil_0027_indic_ocr_bench_test_tam_170",
+      "language": "Tamil",
+      "cer": 0.0292,
+      "wer": 0.0465,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.164
+    },
+    {
+      "id": "Tamil_0028_indic_ocr_bench_test_tam_197",
+      "language": "Tamil",
+      "cer": 0.0068,
+      "wer": 0.1538,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.933
+    },
+    {
+      "id": "Tamil_0029_indic_ocr_bench_test_tam_218",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 25.226
+    },
+    {
+      "id": "Tamil_0030_indic_ocr_bench_test_tam_3",
+      "language": "Tamil",
+      "cer": 0.0183,
+      "wer": 0.0769,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.938
+    },
+    {
+      "id": "Tamil_0031_indic_ocr_bench_test_tam_55",
+      "language": "Tamil",
+      "cer": 0.0296,
+      "wer": 0.0625,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.893
+    },
+    {
+      "id": "Tamil_0032_indic_ocr_bench_test_tam_1",
+      "language": "Tamil",
+      "cer": 0.0178,
+      "wer": 0.1132,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.568
+    },
+    {
+      "id": "Tamil_0033_indic_ocr_bench_test_tam_258",
+      "language": "Tamil",
+      "cer": 0.0462,
+      "wer": 0.2333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.727
+    },
+    {
+      "id": "Tamil_0034_indic_ocr_bench_test_tam_225",
+      "language": "Tamil",
+      "cer": 0.0159,
+      "wer": 0.0652,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.74
+    },
+    {
+      "id": "Tamil_0035_indic_ocr_bench_test_tam_189",
+      "language": "Tamil",
+      "cer": 0.435,
+      "wer": 0.8462,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 10.605
+    },
+    {
+      "id": "Tamil_0036_indic_ocr_bench_test_tam_226",
+      "language": "Tamil",
+      "cer": 0.0469,
+      "wer": 0.3333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.45
+    },
+    {
+      "id": "Tamil_0037_indic_ocr_bench_test_tam_263",
+      "language": "Tamil",
+      "cer": 0.0062,
+      "wer": 0.0625,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.111
+    },
+    {
+      "id": "Tamil_0038_indic_ocr_bench_test_tam_279",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 33.735
+    },
+    {
+      "id": "Tamil_0039_indic_ocr_bench_test_tam_254",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.185
+    },
+    {
+      "id": "Tamil_0040_indic_ocr_bench_test_tam_46",
+      "language": "Tamil",
+      "cer": 0.0074,
+      "wer": 0.0588,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.171
+    },
+    {
+      "id": "Tamil_0041_indic_ocr_bench_test_tam_200",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.931
+    },
+    {
+      "id": "Tamil_0042_indic_ocr_bench_test_tam_270",
+      "language": "Tamil",
+      "cer": 0.0331,
+      "wer": 0.1579,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.92
+    },
+    {
+      "id": "Tamil_0043_indic_ocr_bench_test_tam_12",
+      "language": "Tamil",
+      "cer": 0.0313,
+      "wer": 0.1186,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.515
+    },
+    {
+      "id": "Tamil_0044_indic_ocr_bench_test_tam_297",
+      "language": "Tamil",
+      "cer": 0.0448,
+      "wer": 0.1053,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.174
+    },
+    {
+      "id": "Tamil_0045_indic_ocr_bench_test_tam_2",
+      "language": "Tamil",
+      "cer": 0.0141,
+      "wer": 0.0877,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.463
+    },
+    {
+      "id": "Tamil_0046_indic_ocr_bench_test_tam_237",
+      "language": "Tamil",
+      "cer": 0.0292,
+      "wer": 0.2632,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.193
+    },
+    {
+      "id": "Tamil_0047_indic_ocr_bench_test_tam_212",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.369
+    },
+    {
+      "id": "Tamil_0048_indic_ocr_bench_test_tam_247",
+      "language": "Tamil",
+      "cer": 0.0147,
+      "wer": 0.0517,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.057
+    },
+    {
+      "id": "Tamil_0049_indic_ocr_bench_test_tam_251",
+      "language": "Tamil",
+      "cer": 0.0053,
+      "wer": 0.025,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.684
+    },
+    {
+      "id": "Tamil_0050_indic_ocr_bench_test_tam_20",
+      "language": "Tamil",
+      "cer": 0.1139,
+      "wer": 0.4091,
+      "engine": "tesseract",
+      "elapsed_s": 90.366
+    },
+    {
+      "id": "Tamil_0051_indic_ocr_bench_test_tam_293",
+      "language": "Tamil",
+      "cer": 0.0096,
+      "wer": 0.05,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.915
+    },
+    {
+      "id": "Tamil_0052_indic_ocr_bench_test_tam_255",
+      "language": "Tamil",
+      "cer": 0.0105,
+      "wer": 0.05,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.694
+    },
+    {
+      "id": "Tamil_0053_indic_ocr_bench_test_tam_269",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.944
+    },
+    {
+      "id": "Tamil_0054_indic_ocr_bench_test_tam_193",
+      "language": "Tamil",
+      "cer": 0.0103,
+      "wer": 0.0952,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.323
+    },
+    {
+      "id": "Tamil_0055_indic_ocr_bench_test_tam_241",
+      "language": "Tamil",
+      "cer": 0.0931,
+      "wer": 0.3605,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 21.716
+    },
+    {
+      "id": "Tamil_0056_indic_ocr_bench_test_tam_51",
+      "language": "Tamil",
+      "cer": 0.0132,
+      "wer": 0.0417,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 17.671
+    },
+    {
+      "id": "Tamil_0057_indic_ocr_bench_test_tam_62",
+      "language": "Tamil",
+      "cer": 0.0317,
+      "wer": 0.087,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.223
+    },
+    {
+      "id": "Tamil_0058_indic_ocr_bench_test_tam_59",
+      "language": "Tamil",
+      "cer": 0.0242,
+      "wer": 0.25,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.642
+    },
+    {
+      "id": "Tamil_0059_indic_ocr_bench_test_tam_232",
+      "language": "Tamil",
+      "cer": 0.0521,
+      "wer": 0.2767,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.19
+    },
+    {
+      "id": "Tamil_0060_indic_ocr_bench_test_tam_259",
+      "language": "Tamil",
+      "cer": 0.0148,
+      "wer": 0.0625,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.218
+    },
+    {
+      "id": "Tamil_0061_indic_ocr_bench_test_tam_13",
+      "language": "Tamil",
+      "cer": 0.0067,
+      "wer": 0.0909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.329
+    },
+    {
+      "id": "Tamil_0062_indic_ocr_bench_test_tam_8",
+      "language": "Tamil",
+      "cer": 0.0313,
+      "wer": 0.193,
+      "engine": "tesseract",
+      "elapsed_s": 90.803
+    },
+    {
+      "id": "Tamil_0063_indic_ocr_bench_test_tam_249",
+      "language": "Tamil",
+      "cer": 0.0061,
+      "wer": 0.0571,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.026
+    },
+    {
+      "id": "Tamil_0064_indic_ocr_bench_test_tam_248",
+      "language": "Tamil",
+      "cer": 0.0446,
+      "wer": 0.25,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 9.607
+    },
+    {
+      "id": "Tamil_0065_indic_ocr_bench_test_tam_230",
+      "language": "Tamil",
+      "cer": 0.0383,
+      "wer": 0.2889,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.601
+    },
+    {
+      "id": "Tamil_0066_indic_ocr_bench_test_tam_296",
+      "language": "Tamil",
+      "cer": 0.0103,
+      "wer": 0.0444,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.034
+    },
+    {
+      "id": "Tamil_0067_indic_ocr_bench_test_tam_171",
+      "language": "Tamil",
+      "cer": 0.0225,
+      "wer": 0.1467,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 33.772
+    },
+    {
+      "id": "Tamil_0068_indic_ocr_bench_test_tam_35",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.086
+    },
+    {
+      "id": "Tamil_0069_indic_ocr_bench_test_tam_5",
+      "language": "Tamil",
+      "cer": 0.0084,
+      "wer": 0.1429,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.747
+    },
+    {
+      "id": "Tamil_0070_indic_ocr_bench_test_tam_295",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.052
+    },
+    {
+      "id": "Tamil_0071_indic_ocr_bench_test_tam_196",
+      "language": "Tamil",
+      "cer": 0.0268,
+      "wer": 0.1333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 21.354
+    },
+    {
+      "id": "Tamil_0072_indic_ocr_bench_test_tam_49",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.147
+    },
+    {
+      "id": "Tamil_0073_indic_ocr_bench_test_tam_246",
+      "language": "Tamil",
+      "cer": 0.0113,
+      "wer": 0.1,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.829
+    },
+    {
+      "id": "Tamil_0074_indic_ocr_bench_test_tam_223",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 86.324
+    },
+    {
+      "id": "Tamil_0075_indic_ocr_bench_test_tam_7",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.754
+    },
+    {
+      "id": "Tamil_0076_indic_ocr_bench_test_tam_264",
+      "language": "Tamil",
+      "cer": 0.0263,
+      "wer": 0.1429,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.259
+    },
+    {
+      "id": "Tamil_0077_indic_ocr_bench_test_tam_236",
+      "language": "Tamil",
+      "cer": 0.0105,
+      "wer": 0.0909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.087
+    },
+    {
+      "id": "Tamil_0078_indic_ocr_bench_test_tam_32",
+      "language": "Tamil",
+      "cer": 0.0299,
+      "wer": 0.4286,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.624
+    },
+    {
+      "id": "Tamil_0079_indic_ocr_bench_test_tam_34",
+      "language": "Tamil",
+      "cer": 0.0078,
+      "wer": 0.0685,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 29.347
+    },
+    {
+      "id": "Tamil_0080_indic_ocr_bench_test_tam_17",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 19.857
+    },
+    {
+      "id": "Tamil_0081_indic_ocr_bench_test_tam_238",
+      "language": "Tamil",
+      "cer": 0.0448,
+      "wer": 0.375,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.58
+    },
+    {
+      "id": "Tamil_0082_indic_ocr_bench_test_tam_42",
+      "language": "Tamil",
+      "cer": 0.0266,
+      "wer": 0.2703,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.369
+    },
+    {
+      "id": "Tamil_0083_indic_ocr_bench_test_tam_276",
+      "language": "Tamil",
+      "cer": 0.0109,
+      "wer": 0.1,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.347
+    },
+    {
+      "id": "Tamil_0084_indic_ocr_bench_test_tam_233",
+      "language": "Tamil",
+      "cer": 0.069,
+      "wer": 0.35,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.512
+    },
+    {
+      "id": "Tamil_0085_indic_ocr_bench_test_tam_25",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.696
+    },
+    {
+      "id": "Tamil_0086_indic_ocr_bench_test_tam_265",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 87.185
+    },
+    {
+      "id": "Tamil_0087_indic_ocr_bench_test_tam_275",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.054
+    },
+    {
+      "id": "Tamil_0088_indic_ocr_bench_test_tam_14",
+      "language": "Tamil",
+      "cer": 0.0026,
+      "wer": 0.0244,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.87
+    },
+    {
+      "id": "Tamil_0089_indic_ocr_bench_test_tam_203",
+      "language": "Tamil",
+      "cer": 0.0203,
+      "wer": 0.0556,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.029
+    },
+    {
+      "id": "Tamil_0090_indic_ocr_bench_test_tam_298",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.173
+    },
+    {
+      "id": "Tamil_0091_indic_ocr_bench_test_tam_289",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 25.041
+    },
+    {
+      "id": "Tamil_0092_indic_ocr_bench_test_tam_31",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.476
+    },
+    {
+      "id": "Tamil_0093_indic_ocr_bench_test_tam_190",
+      "language": "Tamil",
+      "cer": 0.0139,
+      "wer": 0.0822,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.456
+    },
+    {
+      "id": "Tamil_0094_indic_ocr_bench_test_tam_26",
+      "language": "Tamil",
+      "cer": 0.0036,
+      "wer": 0.069,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.454
+    },
+    {
+      "id": "Tamil_0095_indic_ocr_bench_test_tam_267",
+      "language": "Tamil",
+      "cer": 0.0215,
+      "wer": 0.1429,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.138
+    },
+    {
+      "id": "Tamil_0096_indic_ocr_bench_test_tam_211",
+      "language": "Tamil",
+      "cer": 0.0047,
+      "wer": 0.0448,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.67
+    },
+    {
+      "id": "Tamil_0097_indic_ocr_bench_test_tam_273",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.264
+    },
+    {
+      "id": "Tamil_0098_indic_ocr_bench_test_tam_294",
+      "language": "Tamil",
+      "cer": 0.0306,
+      "wer": 0.0769,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 81.514
+    },
+    {
+      "id": "Tamil_0099_indic_ocr_bench_test_tam_29",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.225
+    },
+    {
+      "id": "Tamil_0100_indic_ocr_bench_test_tam_272",
+      "language": "Tamil",
+      "cer": 0.006,
+      "wer": 0.0526,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.128
+    },
+    {
+      "id": "Tamil_0101_indic_ocr_bench_test_tam_235",
+      "language": "Tamil",
+      "cer": 0.0391,
+      "wer": 0.4,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.222
+    },
+    {
+      "id": "Tamil_0102_indic_ocr_bench_test_tam_257",
+      "language": "Tamil",
+      "cer": 0.0278,
+      "wer": 0.1667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.846
+    },
+    {
+      "id": "Tamil_0103_indic_ocr_bench_test_tam_47",
+      "language": "Tamil",
+      "cer": 0.0164,
+      "wer": 0.04,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 24.854
+    },
+    {
+      "id": "Tamil_0104_indic_ocr_bench_test_tam_24",
+      "language": "Tamil",
+      "cer": 0.0282,
+      "wer": 0.1765,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.598
+    },
+    {
+      "id": "Tamil_0105_indic_ocr_bench_test_tam_286",
+      "language": "Tamil",
+      "cer": 0.0125,
+      "wer": 0.0526,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.871
+    },
+    {
+      "id": "Tamil_0106_indic_ocr_bench_test_tam_39",
+      "language": "Tamil",
+      "cer": 0.0067,
+      "wer": 0.0377,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.353
+    },
+    {
+      "id": "Tamil_0107_indic_ocr_bench_test_tam_202",
+      "language": "Tamil",
+      "cer": 0.0292,
+      "wer": 0.1194,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 18.094
+    },
+    {
+      "id": "Tamil_0108_indic_ocr_bench_test_tam_43",
+      "language": "Tamil",
+      "cer": 0.02,
+      "wer": 0.0556,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.432
+    },
+    {
+      "id": "Tamil_0109_indic_ocr_bench_test_tam_167",
+      "language": "Tamil",
+      "cer": 0.0281,
+      "wer": 0.2222,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.876
+    },
+    {
+      "id": "Tamil_0110_indic_ocr_bench_test_tam_231",
+      "language": "Tamil",
+      "cer": 0.0301,
+      "wer": 0.2297,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 83.978
+    },
+    {
+      "id": "Tamil_0111_indic_ocr_bench_test_tam_27",
+      "language": "Tamil",
+      "cer": 0.015,
+      "wer": 0.1364,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.236
+    },
+    {
+      "id": "Tamil_0112_indic_ocr_bench_test_tam_285",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.885
+    },
+    {
+      "id": "Tamil_0113_indic_ocr_bench_test_tam_53",
+      "language": "Tamil",
+      "cer": 0.0083,
+      "wer": 0.0667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.084
+    },
+    {
+      "id": "Tamil_0114_indic_ocr_bench_test_tam_16",
+      "language": "Tamil",
+      "cer": 0.0129,
+      "wer": 0.0635,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.279
+    },
+    {
+      "id": "Tamil_0115_indic_ocr_bench_test_tam_165",
+      "language": "Tamil",
+      "cer": 0.01,
+      "wer": 0.0976,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 21.128
+    },
+    {
+      "id": "Tamil_0116_indic_ocr_bench_test_tam_274",
+      "language": "Tamil",
+      "cer": 0.0206,
+      "wer": 0.0455,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.975
+    },
+    {
+      "id": "Tamil_0117_indic_ocr_bench_test_tam_219",
+      "language": "Tamil",
+      "cer": 0.0132,
+      "wer": 0.08,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.578
+    },
+    {
+      "id": "Tamil_0118_indic_ocr_bench_test_tam_243",
+      "language": "Tamil",
+      "cer": 0.0075,
+      "wer": 0.0633,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.325
+    },
+    {
+      "id": "Tamil_0119_indic_ocr_bench_test_tam_4",
+      "language": "Tamil",
+      "cer": 0.0118,
+      "wer": 0.0893,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.017
+    },
+    {
+      "id": "Tamil_0120_indic_ocr_bench_test_tam_44",
+      "language": "Tamil",
+      "cer": 0.0088,
+      "wer": 0.0357,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.357
+    },
+    {
+      "id": "Tamil_0121_indic_ocr_bench_test_tam_10",
+      "language": "Tamil",
+      "cer": 0.0037,
+      "wer": 0.0303,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.662
+    },
+    {
+      "id": "Tamil_0122_indic_ocr_bench_test_tam_182",
+      "language": "Tamil",
+      "cer": 0.0176,
+      "wer": 0.0645,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 79.691
+    },
+    {
+      "id": "Tamil_0123_indic_ocr_bench_test_tam_21",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.956
+    },
+    {
+      "id": "Tamil_0124_indic_ocr_bench_test_tam_60",
+      "language": "Tamil",
+      "cer": 0.0035,
+      "wer": 0.0294,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.061
+    },
+    {
+      "id": "Tamil_0125_indic_ocr_bench_test_tam_168",
+      "language": "Tamil",
+      "cer": 0.0475,
+      "wer": 0.3018,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 17.968
+    },
+    {
+      "id": "Tamil_0126_indic_ocr_bench_test_tam_11",
+      "language": "Tamil",
+      "cer": 0.0218,
+      "wer": 0.0782,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.307
+    },
+    {
+      "id": "Tamil_0127_indic_ocr_bench_test_tam_244",
+      "language": "Tamil",
+      "cer": 0.0081,
+      "wer": 0.0839,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 30.661
+    },
+    {
+      "id": "Tamil_0128_indic_ocr_bench_test_tam_37",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.833
+    },
+    {
+      "id": "Tamil_0129_indic_ocr_bench_test_tam_9",
+      "language": "Tamil",
+      "cer": 0.0031,
+      "wer": 0.0238,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.805
+    },
+    {
+      "id": "Tamil_0130_indic_ocr_bench_test_tam_278",
+      "language": "Tamil",
+      "cer": 0.0084,
+      "wer": 0.1053,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.501
+    },
+    {
+      "id": "Tamil_0131_indic_ocr_bench_test_tam_221",
+      "language": "Tamil",
+      "cer": 0.0189,
+      "wer": 0.0889,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.027
+    },
+    {
+      "id": "Tamil_0132_indic_ocr_bench_test_tam_191",
+      "language": "Tamil",
+      "cer": 0.0076,
+      "wer": 0.0732,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.26
+    },
+    {
+      "id": "Tamil_0133_indic_ocr_bench_test_tam_15",
+      "language": "Tamil",
+      "cer": 0.0195,
+      "wer": 0.0633,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.678
+    },
+    {
+      "id": "Tamil_0134_indic_ocr_bench_test_tam_204",
+      "language": "Tamil",
+      "cer": 0.1852,
+      "wer": 0.1548,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 83.032
+    },
+    {
+      "id": "Tamil_0135_indic_ocr_bench_test_tam_256",
+      "language": "Tamil",
+      "cer": 0.0228,
+      "wer": 0.119,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.316
+    },
+    {
+      "id": "Tamil_0136_indic_ocr_bench_test_tam_164",
+      "language": "Tamil",
+      "cer": 0.005,
+      "wer": 0.0455,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.267
+    },
+    {
+      "id": "Tamil_0137_indic_ocr_bench_test_tam_284",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 17.435
+    },
+    {
+      "id": "Tamil_0138_indic_ocr_bench_test_tam_58",
+      "language": "Tamil",
+      "cer": 0.0045,
+      "wer": 0.0426,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.361
+    },
+    {
+      "id": "Tamil_0139_indic_ocr_bench_test_tam_174",
+      "language": "Tamil",
+      "cer": 0.0087,
+      "wer": 0.0204,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 29.932
+    },
+    {
+      "id": "Tamil_0140_indic_ocr_bench_test_tam_172",
+      "language": "Tamil",
+      "cer": 0.0193,
+      "wer": 0.1011,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 10.513
+    },
+    {
+      "id": "Tamil_0141_indic_ocr_bench_test_tam_28",
+      "language": "Tamil",
+      "cer": 0.0111,
+      "wer": 0.0729,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.555
+    },
+    {
+      "id": "Tamil_0142_indic_ocr_bench_test_tam_169",
+      "language": "Tamil",
+      "cer": 0.0129,
+      "wer": 0.0784,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 24.651
+    },
+    {
+      "id": "Tamil_0143_indic_ocr_bench_test_tam_163",
+      "language": "Tamil",
+      "cer": 0.0209,
+      "wer": 0.119,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.151
+    },
+    {
+      "id": "Tamil_0144_indic_ocr_bench_test_tam_175",
+      "language": "Tamil",
+      "cer": 0.0022,
+      "wer": 0.0213,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.399
+    },
+    {
+      "id": "Tamil_0145_indic_ocr_bench_test_tam_188",
+      "language": "Tamil",
+      "cer": 0.0042,
+      "wer": 0.037,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.996
+    },
+    {
+      "id": "Tamil_0146_indic_ocr_bench_test_tam_40",
+      "language": "Tamil",
+      "cer": 0.0022,
+      "wer": 0.0227,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 75.279
+    },
+    {
+      "id": "Tamil_0147_indic_ocr_bench_test_tam_252",
+      "language": "Tamil",
+      "cer": 0.0074,
+      "wer": 0.0625,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.576
+    },
+    {
+      "id": "Tamil_0148_indic_ocr_bench_test_tam_227",
+      "language": "Tamil",
+      "cer": 0.0269,
+      "wer": 0.1429,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.177
+    },
+    {
+      "id": "Tamil_0149_indic_ocr_bench_test_tam_216",
+      "language": "Tamil",
+      "cer": 0.0235,
+      "wer": 0.0732,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.665
+    },
+    {
+      "id": "Tamil_0150_indic_ocr_bench_test_tam_283",
+      "language": "Tamil",
+      "cer": 0.0014,
+      "wer": 0.0137,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.667
+    },
+    {
+      "id": "Tamil_0151_indic_ocr_bench_test_tam_268",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.985
+    },
+    {
+      "id": "Tamil_0152_indic_ocr_bench_test_tam_181",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.845
+    },
+    {
+      "id": "Tamil_0153_indic_ocr_bench_test_tam_242",
+      "language": "Tamil",
+      "cer": 0.0153,
+      "wer": 0.1351,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.17
+    },
+    {
+      "id": "Tamil_0154_indic_ocr_bench_test_tam_18",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.943
+    },
+    {
+      "id": "Tamil_0155_indic_ocr_bench_test_tam_206",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.489
+    },
+    {
+      "id": "Tamil_0156_indic_ocr_bench_test_tam_19",
+      "language": "Tamil",
+      "cer": 0.0147,
+      "wer": 0.0762,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.948
+    },
+    {
+      "id": "Tamil_0157_indic_ocr_bench_test_tam_299",
+      "language": "Tamil",
+      "cer": 0.0049,
+      "wer": 0.0147,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.511
+    },
+    {
+      "id": "Tamil_0158_indic_ocr_bench_test_tam_184",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 68.927
+    },
+    {
+      "id": "Tamil_0159_indic_ocr_bench_test_tam_287",
+      "language": "Tamil",
+      "cer": 0.006,
+      "wer": 0.0526,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.347
+    },
+    {
+      "id": "Tamil_0160_indic_ocr_bench_test_tam_183",
+      "language": "Tamil",
+      "cer": 0.0024,
+      "wer": 0.0213,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.554
+    },
+    {
+      "id": "Tamil_0161_indic_ocr_bench_test_tam_262",
+      "language": "Tamil",
+      "cer": 0.0034,
+      "wer": 0.0645,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.768
+    },
+    {
+      "id": "Tamil_0162_indic_ocr_bench_test_tam_177",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.45
+    },
+    {
+      "id": "Tamil_0163_indic_ocr_bench_test_tam_187",
+      "language": "Tamil",
+      "cer": 0.0105,
+      "wer": 0.0294,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 24.963
+    },
+    {
+      "id": "Tamil_0164_indic_ocr_bench_test_tam_271",
+      "language": "Tamil",
+      "cer": 0.0191,
+      "wer": 0.0909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.48
+    },
+    {
+      "id": "Tamil_0165_indic_ocr_bench_test_tam_253",
+      "language": "Tamil",
+      "cer": 0.0059,
+      "wer": 0.0513,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.928
+    },
+    {
+      "id": "Tamil_0166_indic_ocr_bench_test_tam_266",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.608
+    },
+    {
+      "id": "Tamil_0167_indic_ocr_bench_test_tam_209",
+      "language": "Tamil",
+      "cer": 0.0256,
+      "wer": 0.1818,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.712
+    },
+    {
+      "id": "Tamil_0168_indic_ocr_bench_test_tam_280",
+      "language": "Tamil",
+      "cer": 0.0048,
+      "wer": 0.0612,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.931
+    },
+    {
+      "id": "Tamil_0169_indic_ocr_bench_test_tam_192",
+      "language": "Tamil",
+      "cer": 0.0642,
+      "wer": 0.25,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.291
+    },
+    {
+      "id": "Tamil_0170_indic_ocr_bench_test_tam_186",
+      "language": "Tamil",
+      "cer": 0.03,
+      "wer": 0.1333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 62.718
+    },
+    {
+      "id": "Tamil_0171_indic_ocr_bench_test_tam_208",
+      "language": "Tamil",
+      "cer": 0.0354,
+      "wer": 0.1591,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.334
+    },
+    {
+      "id": "Tamil_0172_indic_ocr_bench_test_tam_45",
+      "language": "Tamil",
+      "cer": 0.0128,
+      "wer": 0.0909,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 52.919
+    },
+    {
+      "id": "Tamil_0173_indic_ocr_bench_test_tam_260",
+      "language": "Tamil",
+      "cer": 0.0097,
+      "wer": 0.0278,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.379
+    },
+    {
+      "id": "Tamil_0174_indic_ocr_bench_test_tam_194",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.741
+    },
+    {
+      "id": "Tamil_0175_indic_ocr_bench_test_tam_234",
+      "language": "Tamil",
+      "cer": 0.1115,
+      "wer": 0.2439,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 19.306
+    },
+    {
+      "id": "Tamil_0176_indic_ocr_bench_test_tam_198",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.347
+    },
+    {
+      "id": "Tamil_0177_indic_ocr_bench_test_tam_205",
+      "language": "Tamil",
+      "cer": 0.0144,
+      "wer": 0.1429,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.297
+    },
+    {
+      "id": "Tamil_0178_indic_ocr_bench_test_tam_54",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 24.907
+    },
+    {
+      "id": "Tamil_0179_indic_ocr_bench_test_tam_224",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.551
+    },
+    {
+      "id": "Tamil_0180_indic_ocr_bench_test_tam_282",
+      "language": "Tamil",
+      "cer": 0.0074,
+      "wer": 0.1233,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.587
+    },
+    {
+      "id": "Tamil_0181_indic_ocr_bench_test_tam_57",
+      "language": "Tamil",
+      "cer": 0.0219,
+      "wer": 0.1176,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.939
+    },
+    {
+      "id": "Tamil_0182_indic_ocr_bench_test_tam_33",
+      "language": "Tamil",
+      "cer": 0.004,
+      "wer": 0.0385,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 53.627
+    },
+    {
+      "id": "Tamil_0183_indic_ocr_bench_test_tam_261",
+      "language": "Tamil",
+      "cer": 0.0019,
+      "wer": 0.0182,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.722
+    },
+    {
+      "id": "Tamil_0184_indic_ocr_bench_test_tam_6",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 43.001
+    },
+    {
+      "id": "Tamil_0185_indic_ocr_bench_test_tam_215",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.227
+    },
+    {
+      "id": "Tamil_0186_indic_ocr_bench_test_tam_220",
+      "language": "Tamil",
+      "cer": 0.0396,
+      "wer": 0.1667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.189
+    },
+    {
+      "id": "Tamil_0187_indic_ocr_bench_test_tam_185",
+      "language": "Tamil",
+      "cer": 0.0044,
+      "wer": 0.037,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.374
+    },
+    {
+      "id": "Tamil_0188_indic_ocr_bench_test_tam_179",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.826
+    },
+    {
+      "id": "Tamil_0189_indic_ocr_bench_test_tam_291",
+      "language": "Tamil",
+      "cer": 0.0047,
+      "wer": 0.0435,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.018
+    },
+    {
+      "id": "Tamil_0190_indic_ocr_bench_test_tam_201",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 17.847
+    },
+    {
+      "id": "Tamil_0191_indic_ocr_bench_test_tam_41",
+      "language": "Tamil",
+      "cer": 0.003,
+      "wer": 0.025,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.25
+    },
+    {
+      "id": "Tamil_0192_indic_ocr_bench_test_tam_180",
+      "language": "Tamil",
+      "cer": 0.0052,
+      "wer": 0.0303,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.617
+    },
+    {
+      "id": "Tamil_0193_indic_ocr_bench_test_tam_245",
+      "language": "Tamil",
+      "cer": 0.004,
+      "wer": 0.0385,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.876
+    },
+    {
+      "id": "Tamil_0194_indic_ocr_bench_test_tam_281",
+      "language": "Tamil",
+      "cer": 0.0161,
+      "wer": 0.2,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 51.889
+    },
+    {
+      "id": "Tamil_0195_indic_ocr_bench_test_tam_292",
+      "language": "Tamil",
+      "cer": 0.008,
+      "wer": 0.0357,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.552
+    },
+    {
+      "id": "Tamil_0196_indic_ocr_bench_test_tam_166",
+      "language": "Tamil",
+      "cer": 0.0147,
+      "wer": 0.1186,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 38.779
+    },
+    {
+      "id": "Tamil_0197_indic_ocr_bench_test_tam_195",
+      "language": "Tamil",
+      "cer": 0.0287,
+      "wer": 0.1356,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.546
+    },
+    {
+      "id": "Tamil_0198_indic_ocr_bench_test_tam_52",
+      "language": "Tamil",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.304
+    },
+    {
+      "id": "Tamil_0199_indic_ocr_bench_test_tam_63",
+      "language": "Tamil",
+      "cer": 0.1391,
+      "wer": 0.2449,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 18.746
+    },
+    {
+      "id": "Tamil_0200_indic_ocr_bench_test_tam_64",
+      "language": "Tamil",
+      "cer": 0.2051,
+      "wer": 0.7692,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 2.298
+    },
+    {
+      "id": "Tamil_0201_indic_ocr_bench_test_tam_65",
+      "language": "Tamil",
+      "cer": 0.1607,
+      "wer": 0.5,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.603
+    },
+    {
+      "id": "Tamil_0202_indic_ocr_bench_test_tam_66",
+      "language": "Tamil",
+      "cer": 0.1809,
+      "wer": 0.4545,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.62
+    },
+    {
+      "id": "Tamil_0203_indic_ocr_bench_test_tam_67",
+      "language": "Tamil",
+      "cer": 0.1715,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 84.966
+    },
+    {
+      "id": "Tamil_0204_indic_ocr_bench_test_tam_68",
+      "language": "Tamil",
+      "cer": 0.0909,
+      "wer": 0.3333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.613
+    },
+    {
+      "id": "Tamil_0205_indic_ocr_bench_test_tam_69",
+      "language": "Tamil",
+      "cer": 0.3302,
+      "wer": 0.1789,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 6.312
+    },
+    {
+      "id": "Tamil_0206_indic_ocr_bench_test_tam_70",
+      "language": "Tamil",
+      "cer": 0.0357,
+      "wer": 0.1111,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 49.992
+    },
+    {
+      "id": "Tamil_0207_indic_ocr_bench_test_tam_71",
+      "language": "Tamil",
+      "cer": 0.2137,
+      "wer": 0.3333,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 8.454
+    },
+    {
+      "id": "Tamil_0208_indic_ocr_bench_test_tam_72",
+      "language": "Tamil",
+      "cer": 0.172,
+      "wer": 0.2993,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 40.655
+    },
+    {
+      "id": "Tamil_0209_indic_ocr_bench_test_tam_73",
+      "language": "Tamil",
+      "cer": 0.125,
+      "wer": 0.3947,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.573
+    },
+    {
+      "id": "Tamil_0210_indic_ocr_bench_test_tam_74",
+      "language": "Tamil",
+      "cer": 0.1459,
+      "wer": 0.4286,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.283
+    },
+    {
+      "id": "Tamil_0211_indic_ocr_bench_test_tam_75",
+      "language": "Tamil",
+      "cer": 0.1548,
+      "wer": 0.2667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.22
+    },
+    {
+      "id": "Tamil_0212_indic_ocr_bench_test_tam_76",
+      "language": "Tamil",
+      "cer": 0.3564,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.242
+    },
+    {
+      "id": "Tamil_0213_indic_ocr_bench_test_tam_77",
+      "language": "Tamil",
+      "cer": 0.0784,
+      "wer": 0.125,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.025
+    },
+    {
+      "id": "Tamil_0214_indic_ocr_bench_test_tam_78",
+      "language": "Tamil",
+      "cer": 0.1967,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 72.904
+    },
+    {
+      "id": "Tamil_0215_indic_ocr_bench_test_tam_79",
+      "language": "Tamil",
+      "cer": 0.2617,
+      "wer": 0.3889,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 76.267
+    },
+    {
+      "id": "Tamil_0216_indic_ocr_bench_test_tam_80",
+      "language": "Tamil",
+      "cer": 0.1387,
+      "wer": 0.3889,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.475
+    },
+    {
+      "id": "Tamil_0217_indic_ocr_bench_test_tam_81",
+      "language": "Tamil",
+      "cer": 0.1394,
+      "wer": 0.8235,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 58.263
+    },
+    {
+      "id": "Tamil_0218_indic_ocr_bench_test_tam_82",
+      "language": "Tamil",
+      "cer": 0.1077,
+      "wer": 0.0909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 47.776
+    },
+    {
+      "id": "Tamil_0219_indic_ocr_bench_test_tam_83",
+      "language": "Tamil",
+      "cer": 0.1702,
+      "wer": 0.2778,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.869
+    },
+    {
+      "id": "Tamil_0220_indic_ocr_bench_test_tam_84",
+      "language": "Tamil",
+      "cer": 0.2761,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 33.857
+    },
+    {
+      "id": "Tamil_0221_indic_ocr_bench_test_tam_85",
+      "language": "Tamil",
+      "cer": 0.2946,
+      "wer": 0.35,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 4.942
+    },
+    {
+      "id": "Tamil_0222_indic_ocr_bench_test_tam_86",
+      "language": "Tamil",
+      "cer": 1.0,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.066
+    },
+    {
+      "id": "Tamil_0223_indic_ocr_bench_test_tam_87",
+      "language": "Tamil",
+      "cer": 0.1687,
+      "wer": 0.5,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.201
+    },
+    {
+      "id": "Tamil_0224_indic_ocr_bench_test_tam_88",
+      "language": "Tamil",
+      "cer": 0.2941,
+      "wer": 0.3333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.827
+    },
+    {
+      "id": "Tamil_0225_indic_ocr_bench_test_tam_89",
+      "language": "Tamil",
+      "cer": 0.3068,
+      "wer": 0.5,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 18.909
+    },
+    {
+      "id": "Tamil_0226_indic_ocr_bench_test_tam_90",
+      "language": "Tamil",
+      "cer": 0.2984,
+      "wer": 0.3158,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 61.451
+    },
+    {
+      "id": "Tamil_0227_indic_ocr_bench_test_tam_91",
+      "language": "Tamil",
+      "cer": 0.1422,
+      "wer": 0.3548,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 67.384
+    },
+    {
+      "id": "Tamil_0228_indic_ocr_bench_test_tam_92",
+      "language": "Tamil",
+      "cer": 0.4097,
+      "wer": 0.7778,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 48.331
+    },
+    {
+      "id": "Tamil_0229_indic_ocr_bench_test_tam_93",
+      "language": "Tamil",
+      "cer": 0.3508,
+      "wer": 0.2043,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 44.817
+    },
+    {
+      "id": "Tamil_0230_indic_ocr_bench_test_tam_94",
+      "language": "Tamil",
+      "cer": 0.157,
+      "wer": 0.7333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 42.517
+    },
+    {
+      "id": "Tamil_0231_indic_ocr_bench_test_tam_95",
+      "language": "Tamil",
+      "cer": 0.1833,
+      "wer": 0.7273,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.375
+    },
+    {
+      "id": "Tamil_0232_indic_ocr_bench_test_tam_96",
+      "language": "Tamil",
+      "cer": 0.2819,
+      "wer": 0.32,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 29.135
+    },
+    {
+      "id": "Tamil_0233_indic_ocr_bench_test_tam_97",
+      "language": "Tamil",
+      "cer": 1.0,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.347
+    },
+    {
+      "id": "Tamil_0234_indic_ocr_bench_test_tam_98",
+      "language": "Tamil",
+      "cer": 0.1061,
+      "wer": 0.1905,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.037
+    },
+    {
+      "id": "Tamil_0235_indic_ocr_bench_test_tam_99",
+      "language": "Tamil",
+      "cer": 0.2407,
+      "wer": 0.3333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.852
+    },
+    {
+      "id": "Tamil_0236_indic_ocr_bench_test_tam_100",
+      "language": "Tamil",
+      "cer": 0.3469,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.387
+    },
+    {
+      "id": "Tamil_0237_indic_ocr_bench_test_tam_101",
+      "language": "Tamil",
+      "cer": 0.1077,
+      "wer": 0.2,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.021
+    },
+    {
+      "id": "Tamil_0238_indic_ocr_bench_test_tam_102",
+      "language": "Tamil",
+      "cer": 0.2284,
+      "wer": 0.9048,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 52.989
+    },
+    {
+      "id": "Tamil_0239_indic_ocr_bench_test_tam_103",
+      "language": "Tamil",
+      "cer": 0.8544,
+      "wer": 1.0,
+      "engine": "tesseract",
+      "elapsed_s": 95.074
+    },
+    {
+      "id": "Tamil_0240_indic_ocr_bench_test_tam_104",
+      "language": "Tamil",
+      "cer": 0.1558,
+      "wer": 0.8824,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 55.654
+    },
+    {
+      "id": "Tamil_0241_indic_ocr_bench_test_tam_105",
+      "language": "Tamil",
+      "cer": 0.7193,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 33.562
+    },
+    {
+      "id": "Tamil_0242_indic_ocr_bench_test_tam_106",
+      "language": "Tamil",
+      "cer": 0.1594,
+      "wer": 0.4545,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.881
+    },
+    {
+      "id": "Tamil_0243_indic_ocr_bench_test_tam_107",
+      "language": "Tamil",
+      "cer": 0.2491,
+      "wer": 0.3469,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.083
+    },
+    {
+      "id": "Tamil_0244_indic_ocr_bench_test_tam_108",
+      "language": "Tamil",
+      "cer": 0.0753,
+      "wer": 0.444,
+      "engine": "tesseract",
+      "elapsed_s": 96.648
+    },
+    {
+      "id": "Tamil_0245_indic_ocr_bench_test_tam_109",
+      "language": "Tamil",
+      "cer": 0.3977,
+      "wer": 0.938,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 93.953
+    },
+    {
+      "id": "Tamil_0246_indic_ocr_bench_test_tam_110",
+      "language": "Tamil",
+      "cer": 0.1707,
+      "wer": 0.2857,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.717
+    },
+    {
+      "id": "Tamil_0247_indic_ocr_bench_test_tam_111",
+      "language": "Tamil",
+      "cer": 0.2,
+      "wer": 0.4333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.94
+    },
+    {
+      "id": "Tamil_0248_indic_ocr_bench_test_tam_112",
+      "language": "Tamil",
+      "cer": 0.2302,
+      "wer": 0.4118,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.913
+    },
+    {
+      "id": "Tamil_0249_indic_ocr_bench_test_tam_113",
+      "language": "Tamil",
+      "cer": 0.4537,
+      "wer": 0.75,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.622
+    },
+    {
+      "id": "Tamil_0250_indic_ocr_bench_test_tam_114",
+      "language": "Tamil",
+      "cer": 0.5442,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 48.246
+    },
+    {
+      "id": "Tamil_0251_indic_ocr_bench_test_tam_115",
+      "language": "Tamil",
+      "cer": 0.7019,
+      "wer": 1.0,
+      "engine": "tesseract",
+      "elapsed_s": 92.701
+    },
+    {
+      "id": "Tamil_0252_indic_ocr_bench_test_tam_116",
+      "language": "Tamil",
+      "cer": 0.2131,
+      "wer": 0.6154,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 78.172
+    },
+    {
+      "id": "Tamil_0253_indic_ocr_bench_test_tam_117",
+      "language": "Tamil",
+      "cer": 0.1944,
+      "wer": 0.3636,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 24.863
+    },
+    {
+      "id": "Tamil_0254_indic_ocr_bench_test_tam_118",
+      "language": "Tamil",
+      "cer": 0.1304,
+      "wer": 0.2903,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.249
+    },
+    {
+      "id": "Tamil_0255_indic_ocr_bench_test_tam_119",
+      "language": "Tamil",
+      "cer": 0.4507,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 83.678
+    },
+    {
+      "id": "Tamil_0256_indic_ocr_bench_test_tam_120",
+      "language": "Tamil",
+      "cer": 0.6321,
+      "wer": 1.0,
+      "engine": "tesseract",
+      "elapsed_s": 90.935
+    },
+    {
+      "id": "Tamil_0257_indic_ocr_bench_test_tam_121",
+      "language": "Tamil",
+      "cer": 0.0556,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 71.377
+    },
+    {
+      "id": "Tamil_0258_indic_ocr_bench_test_tam_122",
+      "language": "Tamil",
+      "cer": 0.5645,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 1.935
+    },
+    {
+      "id": "Tamil_0259_indic_ocr_bench_test_tam_123",
+      "language": "Tamil",
+      "cer": 0.0941,
+      "wer": 0.2909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.695
+    },
+    {
+      "id": "Tamil_0260_indic_ocr_bench_test_tam_124",
+      "language": "Tamil",
+      "cer": 0.1582,
+      "wer": 0.8571,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 41.563
+    },
+    {
+      "id": "Tamil_0261_indic_ocr_bench_test_tam_125",
+      "language": "Tamil",
+      "cer": 0.4128,
+      "wer": 0.9286,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 4.456
+    },
+    {
+      "id": "Tamil_0262_indic_ocr_bench_test_tam_126",
+      "language": "Tamil",
+      "cer": 0.1333,
+      "wer": 0.3636,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 34.337
+    },
+    {
+      "id": "Tamil_0263_indic_ocr_bench_test_tam_127",
+      "language": "Tamil",
+      "cer": 0.1063,
+      "wer": 0.7273,
+      "engine": "tesseract",
+      "elapsed_s": 96.974
+    },
+    {
+      "id": "Tamil_0264_indic_ocr_bench_test_tam_128",
+      "language": "Tamil",
+      "cer": 0.3869,
+      "wer": 0.96,
+      "engine": "tesseract",
+      "elapsed_s": 90.975
+    },
+    {
+      "id": "Tamil_0265_indic_ocr_bench_test_tam_129",
+      "language": "Tamil",
+      "cer": 0.1935,
+      "wer": 0.5556,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.365
+    },
+    {
+      "id": "Tamil_0266_indic_ocr_bench_test_tam_130",
+      "language": "Tamil",
+      "cer": 0.6719,
+      "wer": 0.9231,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 13.048
+    },
+    {
+      "id": "Tamil_0267_indic_ocr_bench_test_tam_131",
+      "language": "Tamil",
+      "cer": 0.1657,
+      "wer": 0.48,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 73.532
+    },
+    {
+      "id": "Tamil_0268_indic_ocr_bench_test_tam_132",
+      "language": "Tamil",
+      "cer": 0.2833,
+      "wer": 0.3636,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 85.974
+    },
+    {
+      "id": "Tamil_0269_indic_ocr_bench_test_tam_133",
+      "language": "Tamil",
+      "cer": 0.0879,
+      "wer": 0.5714,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 56.874
+    },
+    {
+      "id": "Tamil_0270_indic_ocr_bench_test_tam_134",
+      "language": "Tamil",
+      "cer": 0.2067,
+      "wer": 0.4146,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.47
+    },
+    {
+      "id": "Tamil_0271_indic_ocr_bench_test_tam_135",
+      "language": "Tamil",
+      "cer": 0.1546,
+      "wer": 0.5385,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.113
+    },
+    {
+      "id": "Tamil_0272_indic_ocr_bench_test_tam_136",
+      "language": "Tamil",
+      "cer": 0.9527,
+      "wer": 0.988,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 25.687
+    },
+    {
+      "id": "Tamil_0273_indic_ocr_bench_test_tam_137",
+      "language": "Tamil",
+      "cer": 0.3488,
+      "wer": 0.8291,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.479
+    },
+    {
+      "id": "Tamil_0274_indic_ocr_bench_test_tam_138",
+      "language": "Tamil",
+      "cer": 0.2475,
+      "wer": 0.3333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.206
+    },
+    {
+      "id": "Tamil_0275_indic_ocr_bench_test_tam_139",
+      "language": "Tamil",
+      "cer": 0.4714,
+      "wer": 0.75,
+      "engine": "rapidocr",
+      "elapsed_s": 93.817
+    },
+    {
+      "id": "Tamil_0276_indic_ocr_bench_test_tam_140",
+      "language": "Tamil",
+      "cer": 0.1667,
+      "wer": 0.3,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 79.889
+    },
+    {
+      "id": "Tamil_0277_indic_ocr_bench_test_tam_141",
+      "language": "Tamil",
+      "cer": 0.3725,
+      "wer": 0.375,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.96
+    },
+    {
+      "id": "Tamil_0278_indic_ocr_bench_test_tam_142",
+      "language": "Tamil",
+      "cer": 0.2074,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 46.476
+    },
+    {
+      "id": "Tamil_0279_indic_ocr_bench_test_tam_143",
+      "language": "Tamil",
+      "cer": 0.1436,
+      "wer": 0.2407,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 60.452
+    },
+    {
+      "id": "Tamil_0280_indic_ocr_bench_test_tam_144",
+      "language": "Tamil",
+      "cer": 0.175,
+      "wer": 0.3103,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 68.346
+    },
+    {
+      "id": "Tamil_0281_indic_ocr_bench_test_tam_145",
+      "language": "Tamil",
+      "cer": 0.3178,
+      "wer": 0.25,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 45.8
+    },
+    {
+      "id": "Tamil_0282_indic_ocr_bench_test_tam_146",
+      "language": "Tamil",
+      "cer": 1.0,
+      "wer": 1.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.04
+    },
+    {
+      "id": "Tamil_0283_indic_ocr_bench_test_tam_147",
+      "language": "Tamil",
+      "cer": 0.3472,
+      "wer": 0.9058,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 21.656
+    },
+    {
+      "id": "Tamil_0284_indic_ocr_bench_test_tam_148",
+      "language": "Tamil",
+      "cer": 0.2044,
+      "wer": 0.3214,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.624
+    },
+    {
+      "id": "Tamil_0285_indic_ocr_bench_test_tam_149",
+      "language": "Tamil",
+      "cer": 0.1744,
+      "wer": 0.2642,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 10.759
+    },
+    {
+      "id": "Tamil_0286_indic_ocr_bench_test_tam_150",
+      "language": "Tamil",
+      "cer": 0.1943,
+      "wer": 0.3889,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 84.472
+    },
+    {
+      "id": "Tamil_0287_indic_ocr_bench_test_tam_151",
+      "language": "Tamil",
+      "cer": 0.3529,
+      "wer": 1.0,
+      "engine": "tesseract",
+      "elapsed_s": 90.935
+    },
+    {
+      "id": "Tamil_0288_indic_ocr_bench_test_tam_152",
+      "language": "Tamil",
+      "cer": 0.5738,
+      "wer": 0.75,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 60.007
+    },
+    {
+      "id": "Tamil_0289_indic_ocr_bench_test_tam_153",
+      "language": "Tamil",
+      "cer": 0.0914,
+      "wer": 0.2,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.847
+    },
+    {
+      "id": "Tamil_0290_indic_ocr_bench_test_tam_154",
+      "language": "Tamil",
+      "cer": 0.2877,
+      "wer": 0.7143,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.655
+    },
+    {
+      "id": "Tamil_0291_indic_ocr_bench_test_tam_155",
+      "language": "Tamil",
+      "cer": 0.2712,
+      "wer": 0.3333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 37.066
+    },
+    {
+      "id": "Tamil_0292_indic_ocr_bench_test_tam_156",
+      "language": "Tamil",
+      "cer": 0.1558,
+      "wer": 0.5556,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 40.479
+    },
+    {
+      "id": "Tamil_0293_indic_ocr_bench_test_tam_157",
+      "language": "Tamil",
+      "cer": 0.6667,
+      "wer": 0.5,
+      "engine": "rapidocr_rescue",
+      "elapsed_s": 23.734
+    },
+    {
+      "id": "Tamil_0294_indic_ocr_bench_test_tam_158",
+      "language": "Tamil",
+      "cer": 0.1031,
+      "wer": 0.2667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.937
+    },
+    {
+      "id": "Tamil_0295_indic_ocr_bench_test_tam_159",
+      "language": "Tamil",
+      "cer": 0.3358,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 51.834
+    },
+    {
+      "id": "Tamil_0296_indic_ocr_bench_test_tam_160",
+      "language": "Tamil",
+      "cer": 0.6092,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 1.647
+    },
+    {
+      "id": "Tamil_0297_indic_ocr_bench_test_tam_161",
+      "language": "Tamil",
+      "cer": 0.1701,
+      "wer": 1.0,
+      "engine": "tesseract_rescue",
+      "elapsed_s": 77.683
+    },
+    {
+      "id": "Tamil_0298_indic_ocr_bench_test_tam_162",
+      "language": "Tamil",
+      "cer": 0.6622,
+      "wer": 0.9333,
+      "engine": "tesseract",
+      "elapsed_s": 90.735
+    },
+    {
+      "id": "English_0299_indic_ocr_bench_test_eng_61",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 72.061
+    },
+    {
+      "id": "English_0300_indic_ocr_bench_test_eng_11",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 37.161
+    },
+    {
+      "id": "English_0301_indic_ocr_bench_test_eng_139",
+      "language": "English",
+      "cer": 0.0011,
+      "wer": 0.0056,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.551
+    },
+    {
+      "id": "English_0302_indic_ocr_bench_test_eng_126",
+      "language": "English",
+      "cer": 0.0226,
+      "wer": 0.1333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.525
+    },
+    {
+      "id": "English_0303_indic_ocr_bench_test_eng_112",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 18.272
+    },
+    {
+      "id": "English_0304_indic_ocr_bench_test_eng_75",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.927
+    },
+    {
+      "id": "English_0305_indic_ocr_bench_test_eng_57",
+      "language": "English",
+      "cer": 0.0072,
+      "wer": 0.0444,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.418
+    },
+    {
+      "id": "English_0306_indic_ocr_bench_test_eng_273",
+      "language": "English",
+      "cer": 0.0082,
+      "wer": 0.0635,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.78
+    },
+    {
+      "id": "English_0307_indic_ocr_bench_test_eng_46",
+      "language": "English",
+      "cer": 0.0083,
+      "wer": 0.0484,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 32.16
+    },
+    {
+      "id": "English_0308_indic_ocr_bench_test_eng_213",
+      "language": "English",
+      "cer": 0.0387,
+      "wer": 0.2083,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.817
+    },
+    {
+      "id": "English_0309_indic_ocr_bench_test_eng_16",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 64.129
+    },
+    {
+      "id": "English_0310_indic_ocr_bench_test_eng_14",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "rapidocr",
+      "elapsed_s": 92.115
+    },
+    {
+      "id": "English_0311_indic_ocr_bench_test_eng_50",
+      "language": "English",
+      "cer": 0.0064,
+      "wer": 0.0442,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 61.534
+    },
+    {
+      "id": "English_0312_indic_ocr_bench_test_eng_108",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.821
+    },
+    {
+      "id": "English_0313_indic_ocr_bench_test_eng_119",
+      "language": "English",
+      "cer": 0.003,
+      "wer": 0.0172,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.093
+    },
+    {
+      "id": "English_0314_indic_ocr_bench_test_eng_249",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.714
+    },
+    {
+      "id": "English_0315_indic_ocr_bench_test_eng_12",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.692
+    },
+    {
+      "id": "English_0316_indic_ocr_bench_test_eng_281",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.758
+    },
+    {
+      "id": "English_0317_indic_ocr_bench_test_eng_97",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.111
+    },
+    {
+      "id": "English_0318_indic_ocr_bench_test_eng_295",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.064
+    },
+    {
+      "id": "English_0319_indic_ocr_bench_test_eng_210",
+      "language": "English",
+      "cer": 0.0381,
+      "wer": 0.1562,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.297
+    },
+    {
+      "id": "English_0320_indic_ocr_bench_test_eng_110",
+      "language": "English",
+      "cer": 0.0088,
+      "wer": 0.05,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.961
+    },
+    {
+      "id": "English_0321_indic_ocr_bench_test_eng_221",
+      "language": "English",
+      "cer": 0.0241,
+      "wer": 0.1333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 51.305
+    },
+    {
+      "id": "English_0322_indic_ocr_bench_test_eng_141",
+      "language": "English",
+      "cer": 0.0045,
+      "wer": 0.0238,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 79.331
+    },
+    {
+      "id": "English_0323_indic_ocr_bench_test_eng_5",
+      "language": "English",
+      "cer": 1.0,
+      "wer": 1.0,
+      "engine": "err",
+      "elapsed_s": 0.0
+    },
+    {
+      "id": "English_0324_indic_ocr_bench_test_eng_81",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 18.147
+    },
+    {
+      "id": "English_0325_indic_ocr_bench_test_eng_294",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.798
+    },
+    {
+      "id": "English_0326_indic_ocr_bench_test_eng_167",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.372
+    },
+    {
+      "id": "English_0327_indic_ocr_bench_test_eng_287",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.799
+    },
+    {
+      "id": "English_0328_indic_ocr_bench_test_eng_80",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.566
+    },
+    {
+      "id": "English_0329_indic_ocr_bench_test_eng_106",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.923
+    },
+    {
+      "id": "English_0330_indic_ocr_bench_test_eng_165",
+      "language": "English",
+      "cer": 0.0968,
+      "wer": 0.2917,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.148
+    },
+    {
+      "id": "English_0331_indic_ocr_bench_test_eng_296",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.408
+    },
+    {
+      "id": "English_0332_indic_ocr_bench_test_eng_49",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.2
+    },
+    {
+      "id": "English_0333_indic_ocr_bench_test_eng_191",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 58.039
+    },
+    {
+      "id": "English_0334_indic_ocr_bench_test_eng_53",
+      "language": "English",
+      "cer": 0.0113,
+      "wer": 0.0685,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 73.784
+    },
+    {
+      "id": "English_0335_indic_ocr_bench_test_eng_177",
+      "language": "English",
+      "cer": 0.0303,
+      "wer": 0.1538,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 49.086
+    },
+    {
+      "id": "English_0336_indic_ocr_bench_test_eng_170",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.306
+    },
+    {
+      "id": "English_0337_indic_ocr_bench_test_eng_133",
+      "language": "English",
+      "cer": 0.0075,
+      "wer": 0.0435,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.414
+    },
+    {
+      "id": "English_0338_indic_ocr_bench_test_eng_23",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 16.512
+    },
+    {
+      "id": "English_0339_indic_ocr_bench_test_eng_225",
+      "language": "English",
+      "cer": 0.0095,
+      "wer": 0.0909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.996
+    },
+    {
+      "id": "English_0340_indic_ocr_bench_test_eng_267",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.986
+    },
+    {
+      "id": "English_0341_indic_ocr_bench_test_eng_69",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.969
+    },
+    {
+      "id": "English_0342_indic_ocr_bench_test_eng_189",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.699
+    },
+    {
+      "id": "English_0343_indic_ocr_bench_test_eng_41",
+      "language": "English",
+      "cer": 0.0116,
+      "wer": 0.0652,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.878
+    },
+    {
+      "id": "English_0344_indic_ocr_bench_test_eng_146",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.312
+    },
+    {
+      "id": "English_0345_indic_ocr_bench_test_eng_180",
+      "language": "English",
+      "cer": 0.0181,
+      "wer": 0.1071,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 50.846
+    },
+    {
+      "id": "English_0346_indic_ocr_bench_test_eng_94",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 65.608
+    },
+    {
+      "id": "English_0347_indic_ocr_bench_test_eng_38",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 44.934
+    },
+    {
+      "id": "English_0348_indic_ocr_bench_test_eng_24",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.578
+    },
+    {
+      "id": "English_0349_indic_ocr_bench_test_eng_116",
+      "language": "English",
+      "cer": 0.0042,
+      "wer": 0.0238,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.348
+    },
+    {
+      "id": "English_0350_indic_ocr_bench_test_eng_145",
+      "language": "English",
+      "cer": 0.0035,
+      "wer": 0.0435,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.976
+    },
+    {
+      "id": "English_0351_indic_ocr_bench_test_eng_42",
+      "language": "English",
+      "cer": 0.0126,
+      "wer": 0.0792,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.849
+    },
+    {
+      "id": "English_0352_indic_ocr_bench_test_eng_291",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.397
+    },
+    {
+      "id": "English_0353_indic_ocr_bench_test_eng_56",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.531
+    },
+    {
+      "id": "English_0354_indic_ocr_bench_test_eng_289",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.771
+    },
+    {
+      "id": "English_0355_indic_ocr_bench_test_eng_285",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.678
+    },
+    {
+      "id": "English_0356_indic_ocr_bench_test_eng_222",
+      "language": "English",
+      "cer": 0.0098,
+      "wer": 0.0541,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.529
+    },
+    {
+      "id": "English_0357_indic_ocr_bench_test_eng_182",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 48.409
+    },
+    {
+      "id": "English_0358_indic_ocr_bench_test_eng_83",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 64.104
+    },
+    {
+      "id": "English_0359_indic_ocr_bench_test_eng_186",
+      "language": "English",
+      "cer": 0.0336,
+      "wer": 0.1702,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 40.946
+    },
+    {
+      "id": "English_0360_indic_ocr_bench_test_eng_174",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.01
+    },
+    {
+      "id": "English_0361_indic_ocr_bench_test_eng_103",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 5.321
+    },
+    {
+      "id": "English_0362_indic_ocr_bench_test_eng_136",
+      "language": "English",
+      "cer": 0.0059,
+      "wer": 0.0345,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.427
+    },
+    {
+      "id": "English_0363_indic_ocr_bench_test_eng_39",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.132
+    },
+    {
+      "id": "English_0364_indic_ocr_bench_test_eng_88",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.67
+    },
+    {
+      "id": "English_0365_indic_ocr_bench_test_eng_298",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.892
+    },
+    {
+      "id": "English_0366_indic_ocr_bench_test_eng_84",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.335
+    },
+    {
+      "id": "English_0367_indic_ocr_bench_test_eng_227",
+      "language": "English",
+      "cer": 0.0228,
+      "wer": 0.1224,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.627
+    },
+    {
+      "id": "English_0368_indic_ocr_bench_test_eng_190",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.675
+    },
+    {
+      "id": "English_0369_indic_ocr_bench_test_eng_138",
+      "language": "English",
+      "cer": 0.002,
+      "wer": 0.0108,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 43.746
+    },
+    {
+      "id": "English_0370_indic_ocr_bench_test_eng_109",
+      "language": "English",
+      "cer": 0.0023,
+      "wer": 0.0132,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 69.625
+    },
+    {
+      "id": "English_0371_indic_ocr_bench_test_eng_159",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 42.804
+    },
+    {
+      "id": "English_0372_indic_ocr_bench_test_eng_32",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.336
+    },
+    {
+      "id": "English_0373_indic_ocr_bench_test_eng_117",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.939
+    },
+    {
+      "id": "English_0374_indic_ocr_bench_test_eng_293",
+      "language": "English",
+      "cer": 0.0214,
+      "wer": 0.1169,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.316
+    },
+    {
+      "id": "English_0375_indic_ocr_bench_test_eng_155",
+      "language": "English",
+      "cer": 0.0028,
+      "wer": 0.0157,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.851
+    },
+    {
+      "id": "English_0376_indic_ocr_bench_test_eng_200",
+      "language": "English",
+      "cer": 0.0331,
+      "wer": 0.1961,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.349
+    },
+    {
+      "id": "English_0377_indic_ocr_bench_test_eng_137",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.536
+    },
+    {
+      "id": "English_0378_indic_ocr_bench_test_eng_37",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.188
+    },
+    {
+      "id": "English_0379_indic_ocr_bench_test_eng_104",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.429
+    },
+    {
+      "id": "English_0380_indic_ocr_bench_test_eng_154",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.176
+    },
+    {
+      "id": "English_0381_indic_ocr_bench_test_eng_105",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 37.059
+    },
+    {
+      "id": "English_0382_indic_ocr_bench_test_eng_246",
+      "language": "English",
+      "cer": 0.0408,
+      "wer": 0.2,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 62.396
+    },
+    {
+      "id": "English_0383_indic_ocr_bench_test_eng_198",
+      "language": "English",
+      "cer": 0.0263,
+      "wer": 0.15,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 35.31
+    },
+    {
+      "id": "English_0384_indic_ocr_bench_test_eng_224",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.675
+    },
+    {
+      "id": "English_0385_indic_ocr_bench_test_eng_76",
+      "language": "English",
+      "cer": 0.0047,
+      "wer": 0.0146,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.118
+    },
+    {
+      "id": "English_0386_indic_ocr_bench_test_eng_134",
+      "language": "English",
+      "cer": 0.003,
+      "wer": 0.0176,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.198
+    },
+    {
+      "id": "English_0387_indic_ocr_bench_test_eng_297",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.729
+    },
+    {
+      "id": "English_0388_indic_ocr_bench_test_eng_127",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.877
+    },
+    {
+      "id": "English_0389_indic_ocr_bench_test_eng_132",
+      "language": "English",
+      "cer": 0.0174,
+      "wer": 0.0938,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.755
+    },
+    {
+      "id": "English_0390_indic_ocr_bench_test_eng_214",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.84
+    },
+    {
+      "id": "English_0391_indic_ocr_bench_test_eng_199",
+      "language": "English",
+      "cer": 0.0494,
+      "wer": 0.225,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.804
+    },
+    {
+      "id": "English_0392_indic_ocr_bench_test_eng_275",
+      "language": "English",
+      "cer": 0.0129,
+      "wer": 0.0746,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.975
+    },
+    {
+      "id": "English_0393_indic_ocr_bench_test_eng_262",
+      "language": "English",
+      "cer": 0.0333,
+      "wer": 0.1818,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 30.747
+    },
+    {
+      "id": "English_0394_indic_ocr_bench_test_eng_74",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 55.998
+    },
+    {
+      "id": "English_0395_indic_ocr_bench_test_eng_242",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 24.126
+    },
+    {
+      "id": "English_0396_indic_ocr_bench_test_eng_48",
+      "language": "English",
+      "cer": 0.0103,
+      "wer": 0.0635,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.888
+    },
+    {
+      "id": "English_0397_indic_ocr_bench_test_eng_188",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.004
+    },
+    {
+      "id": "English_0398_indic_ocr_bench_test_eng_10",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.663
+    },
+    {
+      "id": "English_0399_indic_ocr_bench_test_eng_216",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.619
+    },
+    {
+      "id": "English_0400_indic_ocr_bench_test_eng_31",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.678
+    },
+    {
+      "id": "English_0401_indic_ocr_bench_test_eng_40",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.17
+    },
+    {
+      "id": "English_0402_indic_ocr_bench_test_eng_153",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.738
+    },
+    {
+      "id": "English_0403_indic_ocr_bench_test_eng_272",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.629
+    },
+    {
+      "id": "English_0404_indic_ocr_bench_test_eng_253",
+      "language": "English",
+      "cer": 0.0086,
+      "wer": 0.0488,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.811
+    },
+    {
+      "id": "English_0405_indic_ocr_bench_test_eng_286",
+      "language": "English",
+      "cer": 0.0124,
+      "wer": 0.0513,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.742
+    },
+    {
+      "id": "English_0406_indic_ocr_bench_test_eng_255",
+      "language": "English",
+      "cer": 0.0635,
+      "wer": 0.2222,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 53.092
+    },
+    {
+      "id": "English_0407_indic_ocr_bench_test_eng_148",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 29.765
+    },
+    {
+      "id": "English_0408_indic_ocr_bench_test_eng_259",
+      "language": "English",
+      "cer": 0.0263,
+      "wer": 0.1364,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.867
+    },
+    {
+      "id": "English_0409_indic_ocr_bench_test_eng_95",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.891
+    },
+    {
+      "id": "English_0410_indic_ocr_bench_test_eng_93",
+      "language": "English",
+      "cer": 0.0091,
+      "wer": 0.0488,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.351
+    },
+    {
+      "id": "English_0411_indic_ocr_bench_test_eng_239",
+      "language": "English",
+      "cer": 0.0223,
+      "wer": 0.1351,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.351
+    },
+    {
+      "id": "English_0412_indic_ocr_bench_test_eng_120",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.214
+    },
+    {
+      "id": "English_0413_indic_ocr_bench_test_eng_279",
+      "language": "English",
+      "cer": 0.007,
+      "wer": 0.0405,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.299
+    },
+    {
+      "id": "English_0414_indic_ocr_bench_test_eng_70",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.302
+    },
+    {
+      "id": "English_0415_indic_ocr_bench_test_eng_140",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.299
+    },
+    {
+      "id": "English_0416_indic_ocr_bench_test_eng_244",
+      "language": "English",
+      "cer": 0.0075,
+      "wer": 0.0435,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.064
+    },
+    {
+      "id": "English_0417_indic_ocr_bench_test_eng_230",
+      "language": "English",
+      "cer": 0.0191,
+      "wer": 0.1176,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 18.854
+    },
+    {
+      "id": "English_0418_indic_ocr_bench_test_eng_4",
+      "language": "English",
+      "cer": 0.0008,
+      "wer": 0.0051,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 49.769
+    },
+    {
+      "id": "English_0419_indic_ocr_bench_test_eng_241",
+      "language": "English",
+      "cer": 0.0122,
+      "wer": 0.069,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.799
+    },
+    {
+      "id": "English_0420_indic_ocr_bench_test_eng_179",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.487
+    },
+    {
+      "id": "English_0421_indic_ocr_bench_test_eng_33",
+      "language": "English",
+      "cer": 0.0052,
+      "wer": 0.0312,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.082
+    },
+    {
+      "id": "English_0422_indic_ocr_bench_test_eng_168",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.476
+    },
+    {
+      "id": "English_0423_indic_ocr_bench_test_eng_220",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.778
+    },
+    {
+      "id": "English_0424_indic_ocr_bench_test_eng_257",
+      "language": "English",
+      "cer": 0.0087,
+      "wer": 0.1053,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 19.68
+    },
+    {
+      "id": "English_0425_indic_ocr_bench_test_eng_187",
+      "language": "English",
+      "cer": 0.0265,
+      "wer": 0.1379,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.337
+    },
+    {
+      "id": "English_0426_indic_ocr_bench_test_eng_73",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.685
+    },
+    {
+      "id": "English_0427_indic_ocr_bench_test_eng_195",
+      "language": "English",
+      "cer": 0.0185,
+      "wer": 0.0952,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.744
+    },
+    {
+      "id": "English_0428_indic_ocr_bench_test_eng_157",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.871
+    },
+    {
+      "id": "English_0429_indic_ocr_bench_test_eng_87",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 31.76
+    },
+    {
+      "id": "English_0430_indic_ocr_bench_test_eng_260",
+      "language": "English",
+      "cer": 0.0219,
+      "wer": 0.1111,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 49.002
+    },
+    {
+      "id": "English_0431_indic_ocr_bench_test_eng_77",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 62.65
+    },
+    {
+      "id": "English_0432_indic_ocr_bench_test_eng_107",
+      "language": "English",
+      "cer": 0.0634,
+      "wer": 0.0541,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.732
+    },
+    {
+      "id": "English_0433_indic_ocr_bench_test_eng_276",
+      "language": "English",
+      "cer": 0.0051,
+      "wer": 0.0303,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.746
+    },
+    {
+      "id": "English_0434_indic_ocr_bench_test_eng_115",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 21.913
+    },
+    {
+      "id": "English_0435_indic_ocr_bench_test_eng_2",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.838
+    },
+    {
+      "id": "English_0436_indic_ocr_bench_test_eng_233",
+      "language": "English",
+      "cer": 0.0369,
+      "wer": 0.1316,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.03
+    },
+    {
+      "id": "English_0437_indic_ocr_bench_test_eng_218",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.968
+    },
+    {
+      "id": "English_0438_indic_ocr_bench_test_eng_178",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.733
+    },
+    {
+      "id": "English_0439_indic_ocr_bench_test_eng_71",
+      "language": "English",
+      "cer": 0.2431,
+      "wer": 0.115,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.901
+    },
+    {
+      "id": "English_0440_indic_ocr_bench_test_eng_128",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.902
+    },
+    {
+      "id": "English_0441_indic_ocr_bench_test_eng_192",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.106
+    },
+    {
+      "id": "English_0442_indic_ocr_bench_test_eng_47",
+      "language": "English",
+      "cer": 0.021,
+      "wer": 0.1146,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 44.699
+    },
+    {
+      "id": "English_0443_indic_ocr_bench_test_eng_129",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 56.95
+    },
+    {
+      "id": "English_0444_indic_ocr_bench_test_eng_29",
+      "language": "English",
+      "cer": 0.0053,
+      "wer": 0.0256,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.109
+    },
+    {
+      "id": "English_0445_indic_ocr_bench_test_eng_217",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.793
+    },
+    {
+      "id": "English_0446_indic_ocr_bench_test_eng_152",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.818
+    },
+    {
+      "id": "English_0447_indic_ocr_bench_test_eng_78",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.339
+    },
+    {
+      "id": "English_0448_indic_ocr_bench_test_eng_211",
+      "language": "English",
+      "cer": 0.0247,
+      "wer": 0.1395,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 9.503
+    },
+    {
+      "id": "English_0449_indic_ocr_bench_test_eng_156",
+      "language": "English",
+      "cer": 0.0238,
+      "wer": 0.1667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.776
+    },
+    {
+      "id": "English_0450_indic_ocr_bench_test_eng_269",
+      "language": "English",
+      "cer": 0.009,
+      "wer": 0.0563,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.476
+    },
+    {
+      "id": "English_0451_indic_ocr_bench_test_eng_151",
+      "language": "English",
+      "cer": 0.0046,
+      "wer": 0.0252,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 44.187
+    },
+    {
+      "id": "English_0452_indic_ocr_bench_test_eng_54",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.099
+    },
+    {
+      "id": "English_0453_indic_ocr_bench_test_eng_243",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 38.372
+    },
+    {
+      "id": "English_0454_indic_ocr_bench_test_eng_91",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 41.774
+    },
+    {
+      "id": "English_0455_indic_ocr_bench_test_eng_223",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 53.238
+    },
+    {
+      "id": "English_0456_indic_ocr_bench_test_eng_43",
+      "language": "English",
+      "cer": 0.0074,
+      "wer": 0.0488,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.055
+    },
+    {
+      "id": "English_0457_indic_ocr_bench_test_eng_263",
+      "language": "English",
+      "cer": 0.041,
+      "wer": 0.2083,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.968
+    },
+    {
+      "id": "English_0458_indic_ocr_bench_test_eng_197",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.931
+    },
+    {
+      "id": "English_0459_indic_ocr_bench_test_eng_251",
+      "language": "English",
+      "cer": 0.0127,
+      "wer": 0.0741,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.047
+    },
+    {
+      "id": "English_0460_indic_ocr_bench_test_eng_1",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.825
+    },
+    {
+      "id": "English_0461_indic_ocr_bench_test_eng_149",
+      "language": "English",
+      "cer": 0.0225,
+      "wer": 0.1404,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.256
+    },
+    {
+      "id": "English_0462_indic_ocr_bench_test_eng_82",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.031
+    },
+    {
+      "id": "English_0463_indic_ocr_bench_test_eng_265",
+      "language": "English",
+      "cer": 0.0367,
+      "wer": 0.2,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 37.968
+    },
+    {
+      "id": "English_0464_indic_ocr_bench_test_eng_7",
+      "language": "English",
+      "cer": 0.0086,
+      "wer": 0.0402,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 21.685
+    },
+    {
+      "id": "English_0465_indic_ocr_bench_test_eng_228",
+      "language": "English",
+      "cer": 0.0187,
+      "wer": 0.1053,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 31.542
+    },
+    {
+      "id": "English_0466_indic_ocr_bench_test_eng_90",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 52.374
+    },
+    {
+      "id": "English_0467_indic_ocr_bench_test_eng_209",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 47.702
+    },
+    {
+      "id": "English_0468_indic_ocr_bench_test_eng_202",
+      "language": "English",
+      "cer": 0.0102,
+      "wer": 0.0556,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.047
+    },
+    {
+      "id": "English_0469_indic_ocr_bench_test_eng_79",
+      "language": "English",
+      "cer": 0.0969,
+      "wer": 0.0667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.67
+    },
+    {
+      "id": "English_0470_indic_ocr_bench_test_eng_65",
+      "language": "English",
+      "cer": 0.018,
+      "wer": 0.0952,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.299
+    },
+    {
+      "id": "English_0471_indic_ocr_bench_test_eng_13",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.644
+    },
+    {
+      "id": "English_0472_indic_ocr_bench_test_eng_66",
+      "language": "English",
+      "cer": 0.0137,
+      "wer": 0.0833,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.964
+    },
+    {
+      "id": "English_0473_indic_ocr_bench_test_eng_142",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.539
+    },
+    {
+      "id": "English_0474_indic_ocr_bench_test_eng_21",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.69
+    },
+    {
+      "id": "English_0475_indic_ocr_bench_test_eng_22",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 29.01
+    },
+    {
+      "id": "English_0476_indic_ocr_bench_test_eng_183",
+      "language": "English",
+      "cer": 0.0146,
+      "wer": 0.0825,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.665
+    },
+    {
+      "id": "English_0477_indic_ocr_bench_test_eng_124",
+      "language": "English",
+      "cer": 0.01,
+      "wer": 0.0312,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.164
+    },
+    {
+      "id": "English_0478_indic_ocr_bench_test_eng_204",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 46.95
+    },
+    {
+      "id": "English_0479_indic_ocr_bench_test_eng_18",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 38.547
+    },
+    {
+      "id": "English_0480_indic_ocr_bench_test_eng_271",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.893
+    },
+    {
+      "id": "English_0481_indic_ocr_bench_test_eng_135",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.718
+    },
+    {
+      "id": "English_0482_indic_ocr_bench_test_eng_194",
+      "language": "English",
+      "cer": 0.0263,
+      "wer": 0.1538,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.281
+    },
+    {
+      "id": "English_0483_indic_ocr_bench_test_eng_35",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.075
+    },
+    {
+      "id": "English_0484_indic_ocr_bench_test_eng_36",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.031
+    },
+    {
+      "id": "English_0485_indic_ocr_bench_test_eng_161",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.733
+    },
+    {
+      "id": "English_0486_indic_ocr_bench_test_eng_122",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.506
+    },
+    {
+      "id": "English_0487_indic_ocr_bench_test_eng_299",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.053
+    },
+    {
+      "id": "English_0488_indic_ocr_bench_test_eng_44",
+      "language": "English",
+      "cer": 0.0098,
+      "wer": 0.0504,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 11.87
+    },
+    {
+      "id": "English_0489_indic_ocr_bench_test_eng_72",
+      "language": "English",
+      "cer": 0.029,
+      "wer": 0.0833,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.176
+    },
+    {
+      "id": "English_0490_indic_ocr_bench_test_eng_236",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 42.74
+    },
+    {
+      "id": "English_0491_indic_ocr_bench_test_eng_150",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 37.075
+    },
+    {
+      "id": "English_0492_indic_ocr_bench_test_eng_240",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.82
+    },
+    {
+      "id": "English_0493_indic_ocr_bench_test_eng_58",
+      "language": "English",
+      "cer": 0.0189,
+      "wer": 0.1154,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.233
+    },
+    {
+      "id": "English_0494_indic_ocr_bench_test_eng_219",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.381
+    },
+    {
+      "id": "English_0495_indic_ocr_bench_test_eng_245",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.218
+    },
+    {
+      "id": "English_0496_indic_ocr_bench_test_eng_268",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.96
+    },
+    {
+      "id": "English_0497_indic_ocr_bench_test_eng_171",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.494
+    },
+    {
+      "id": "English_0498_indic_ocr_bench_test_eng_55",
+      "language": "English",
+      "cer": 0.0317,
+      "wer": 0.1951,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.59
+    },
+    {
+      "id": "English_0499_indic_ocr_bench_test_eng_176",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 18.044
+    },
+    {
+      "id": "English_0500_indic_ocr_bench_test_eng_284",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.782
+    },
+    {
+      "id": "English_0501_indic_ocr_bench_test_eng_98",
+      "language": "English",
+      "cer": 0.0048,
+      "wer": 0.0133,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.151
+    },
+    {
+      "id": "English_0502_indic_ocr_bench_test_eng_164",
+      "language": "English",
+      "cer": 0.0455,
+      "wer": 0.1905,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 31.991
+    },
+    {
+      "id": "English_0503_indic_ocr_bench_test_eng_261",
+      "language": "English",
+      "cer": 0.011,
+      "wer": 0.0606,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.251
+    },
+    {
+      "id": "English_0504_indic_ocr_bench_test_eng_232",
+      "language": "English",
+      "cer": 0.0062,
+      "wer": 0.0345,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.112
+    },
+    {
+      "id": "English_0505_indic_ocr_bench_test_eng_247",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.797
+    },
+    {
+      "id": "English_0506_indic_ocr_bench_test_eng_131",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.149
+    },
+    {
+      "id": "English_0507_indic_ocr_bench_test_eng_114",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.681
+    },
+    {
+      "id": "English_0508_indic_ocr_bench_test_eng_34",
+      "language": "English",
+      "cer": 0.0106,
+      "wer": 0.0625,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.74
+    },
+    {
+      "id": "English_0509_indic_ocr_bench_test_eng_68",
+      "language": "English",
+      "cer": 0.0142,
+      "wer": 0.0294,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.06
+    },
+    {
+      "id": "English_0510_indic_ocr_bench_test_eng_62",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.731
+    },
+    {
+      "id": "English_0511_indic_ocr_bench_test_eng_238",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 12.493
+    },
+    {
+      "id": "English_0512_indic_ocr_bench_test_eng_86",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.945
+    },
+    {
+      "id": "English_0513_indic_ocr_bench_test_eng_8",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 8.943
+    },
+    {
+      "id": "English_0514_indic_ocr_bench_test_eng_147",
+      "language": "English",
+      "cer": 0.0156,
+      "wer": 0.087,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 32.729
+    },
+    {
+      "id": "English_0515_indic_ocr_bench_test_eng_235",
+      "language": "English",
+      "cer": 0.0082,
+      "wer": 0.0465,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.152
+    },
+    {
+      "id": "English_0516_indic_ocr_bench_test_eng_63",
+      "language": "English",
+      "cer": 0.0084,
+      "wer": 0.0545,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.508
+    },
+    {
+      "id": "English_0517_indic_ocr_bench_test_eng_229",
+      "language": "English",
+      "cer": 0.0073,
+      "wer": 0.0417,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.027
+    },
+    {
+      "id": "English_0518_indic_ocr_bench_test_eng_60",
+      "language": "English",
+      "cer": 0.0138,
+      "wer": 0.0833,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.932
+    },
+    {
+      "id": "English_0519_indic_ocr_bench_test_eng_3",
+      "language": "English",
+      "cer": 0.0417,
+      "wer": 0.4,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.98
+    },
+    {
+      "id": "English_0520_indic_ocr_bench_test_eng_19",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.98
+    },
+    {
+      "id": "English_0521_indic_ocr_bench_test_eng_173",
+      "language": "English",
+      "cer": 0.0078,
+      "wer": 0.04,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.36
+    },
+    {
+      "id": "English_0522_indic_ocr_bench_test_eng_258",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 54.929
+    },
+    {
+      "id": "English_0523_indic_ocr_bench_test_eng_292",
+      "language": "English",
+      "cer": 0.0229,
+      "wer": 0.1224,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 28.226
+    },
+    {
+      "id": "English_0524_indic_ocr_bench_test_eng_193",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 38.425
+    },
+    {
+      "id": "English_0525_indic_ocr_bench_test_eng_17",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.223
+    },
+    {
+      "id": "English_0526_indic_ocr_bench_test_eng_9",
+      "language": "English",
+      "cer": 0.375,
+      "wer": 0.2857,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.324
+    },
+    {
+      "id": "English_0527_indic_ocr_bench_test_eng_85",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.444
+    },
+    {
+      "id": "English_0528_indic_ocr_bench_test_eng_277",
+      "language": "English",
+      "cer": 0.0027,
+      "wer": 0.0377,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.831
+    },
+    {
+      "id": "English_0529_indic_ocr_bench_test_eng_130",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.758
+    },
+    {
+      "id": "English_0530_indic_ocr_bench_test_eng_64",
+      "language": "English",
+      "cer": 0.0088,
+      "wer": 0.0565,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.167
+    },
+    {
+      "id": "English_0531_indic_ocr_bench_test_eng_250",
+      "language": "English",
+      "cer": 0.0172,
+      "wer": 0.087,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.973
+    },
+    {
+      "id": "English_0532_indic_ocr_bench_test_eng_163",
+      "language": "English",
+      "cer": 0.0296,
+      "wer": 0.1364,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.036
+    },
+    {
+      "id": "English_0533_indic_ocr_bench_test_eng_288",
+      "language": "English",
+      "cer": 0.0045,
+      "wer": 0.027,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.699
+    },
+    {
+      "id": "English_0534_indic_ocr_bench_test_eng_59",
+      "language": "English",
+      "cer": 0.0073,
+      "wer": 0.042,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 50.749
+    },
+    {
+      "id": "English_0535_indic_ocr_bench_test_eng_215",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.027
+    },
+    {
+      "id": "English_0536_indic_ocr_bench_test_eng_256",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 32.189
+    },
+    {
+      "id": "English_0537_indic_ocr_bench_test_eng_248",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.346
+    },
+    {
+      "id": "English_0538_indic_ocr_bench_test_eng_143",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.85
+    },
+    {
+      "id": "English_0539_indic_ocr_bench_test_eng_144",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.867
+    },
+    {
+      "id": "English_0540_indic_ocr_bench_test_eng_121",
+      "language": "English",
+      "cer": 0.0068,
+      "wer": 0.04,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 25.482
+    },
+    {
+      "id": "English_0541_indic_ocr_bench_test_eng_67",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 59.355
+    },
+    {
+      "id": "English_0542_indic_ocr_bench_test_eng_280",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.927
+    },
+    {
+      "id": "English_0543_indic_ocr_bench_test_eng_101",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.92
+    },
+    {
+      "id": "English_0544_indic_ocr_bench_test_eng_51",
+      "language": "English",
+      "cer": 0.0038,
+      "wer": 0.0213,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.633
+    },
+    {
+      "id": "English_0545_indic_ocr_bench_test_eng_26",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.332
+    },
+    {
+      "id": "English_0546_indic_ocr_bench_test_eng_27",
+      "language": "English",
+      "cer": 0.0124,
+      "wer": 0.0658,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 45.496
+    },
+    {
+      "id": "English_0547_indic_ocr_bench_test_eng_208",
+      "language": "English",
+      "cer": 0.0308,
+      "wer": 0.1905,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 17.674
+    },
+    {
+      "id": "English_0548_indic_ocr_bench_test_eng_283",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.384
+    },
+    {
+      "id": "English_0549_indic_ocr_bench_test_eng_89",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.728
+    },
+    {
+      "id": "English_0550_indic_ocr_bench_test_eng_203",
+      "language": "English",
+      "cer": 0.0304,
+      "wer": 0.1846,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 20.283
+    },
+    {
+      "id": "English_0551_indic_ocr_bench_test_eng_102",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.163
+    },
+    {
+      "id": "English_0552_indic_ocr_bench_test_eng_237",
+      "language": "English",
+      "cer": 0.0259,
+      "wer": 0.1364,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 17.077
+    },
+    {
+      "id": "English_0553_indic_ocr_bench_test_eng_290",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 49.875
+    },
+    {
+      "id": "English_0554_indic_ocr_bench_test_eng_282",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 22.603
+    },
+    {
+      "id": "English_0555_indic_ocr_bench_test_eng_160",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.17
+    },
+    {
+      "id": "English_0556_indic_ocr_bench_test_eng_158",
+      "language": "English",
+      "cer": 0.0012,
+      "wer": 0.0065,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 3.572
+    },
+    {
+      "id": "English_0557_indic_ocr_bench_test_eng_28",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 35.029
+    },
+    {
+      "id": "English_0558_indic_ocr_bench_test_eng_15",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 82.426
+    },
+    {
+      "id": "English_0559_indic_ocr_bench_test_eng_100",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 21.618
+    },
+    {
+      "id": "English_0560_indic_ocr_bench_test_eng_196",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.26
+    },
+    {
+      "id": "English_0561_indic_ocr_bench_test_eng_30",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.519
+    },
+    {
+      "id": "English_0562_indic_ocr_bench_test_eng_278",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 10.814
+    },
+    {
+      "id": "English_0563_indic_ocr_bench_test_eng_52",
+      "language": "English",
+      "cer": 0.0106,
+      "wer": 0.0667,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 37.172
+    },
+    {
+      "id": "English_0564_indic_ocr_bench_test_eng_266",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 43.178
+    },
+    {
+      "id": "English_0565_indic_ocr_bench_test_eng_231",
+      "language": "English",
+      "cer": 0.0147,
+      "wer": 0.1034,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 45.235
+    },
+    {
+      "id": "English_0566_indic_ocr_bench_test_eng_113",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 15.89
+    },
+    {
+      "id": "English_0567_indic_ocr_bench_test_eng_274",
+      "language": "English",
+      "cer": 0.0064,
+      "wer": 0.0351,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.432
+    },
+    {
+      "id": "English_0568_indic_ocr_bench_test_eng_172",
+      "language": "English",
+      "cer": 0.0045,
+      "wer": 0.0244,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.67
+    },
+    {
+      "id": "English_0569_indic_ocr_bench_test_eng_254",
+      "language": "English",
+      "cer": 0.0299,
+      "wer": 0.0909,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 27.895
+    },
+    {
+      "id": "English_0570_indic_ocr_bench_test_eng_184",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 75.236
+    },
+    {
+      "id": "English_0571_indic_ocr_bench_test_eng_118",
+      "language": "English",
+      "cer": 0.0056,
+      "wer": 0.0303,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 13.214
+    },
+    {
+      "id": "English_0572_indic_ocr_bench_test_eng_166",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.375
+    },
+    {
+      "id": "English_0573_indic_ocr_bench_test_eng_20",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.358
+    },
+    {
+      "id": "English_0574_indic_ocr_bench_test_eng_111",
+      "language": "English",
+      "cer": 0.021,
+      "wer": 0.1412,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 4.516
+    },
+    {
+      "id": "English_0575_indic_ocr_bench_test_eng_207",
+      "language": "English",
+      "cer": 0.0307,
+      "wer": 0.1591,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 28.557
+    },
+    {
+      "id": "English_0576_indic_ocr_bench_test_eng_169",
+      "language": "English",
+      "cer": 0.002,
+      "wer": 0.0115,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 35.213
+    },
+    {
+      "id": "English_0577_indic_ocr_bench_test_eng_300",
+      "language": "English",
+      "cer": 0.0033,
+      "wer": 0.0185,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 36.272
+    },
+    {
+      "id": "English_0578_indic_ocr_bench_test_eng_181",
+      "language": "English",
+      "cer": 0.0056,
+      "wer": 0.0286,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 46.507
+    },
+    {
+      "id": "English_0579_indic_ocr_bench_test_eng_6",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 23.839
+    },
+    {
+      "id": "English_0580_indic_ocr_bench_test_eng_25",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.737
+    },
+    {
+      "id": "English_0581_indic_ocr_bench_test_eng_185",
+      "language": "English",
+      "cer": 0.0079,
+      "wer": 0.0238,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 19.992
+    },
+    {
+      "id": "English_0582_indic_ocr_bench_test_eng_45",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 66.152
+    },
+    {
+      "id": "English_0583_indic_ocr_bench_test_eng_175",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 6.511
+    },
+    {
+      "id": "English_0584_indic_ocr_bench_test_eng_212",
+      "language": "English",
+      "cer": 0.0231,
+      "wer": 0.1333,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.748
+    },
+    {
+      "id": "English_0585_indic_ocr_bench_test_eng_123",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.901
+    },
+    {
+      "id": "English_0586_indic_ocr_bench_test_eng_201",
+      "language": "English",
+      "cer": 0.0131,
+      "wer": 0.0714,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.312
+    },
+    {
+      "id": "English_0587_indic_ocr_bench_test_eng_99",
+      "language": "English",
+      "cer": 0.0045,
+      "wer": 0.025,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 19.417
+    },
+    {
+      "id": "English_0588_indic_ocr_bench_test_eng_234",
+      "language": "English",
+      "cer": 0.0093,
+      "wer": 0.1053,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 26.411
+    },
+    {
+      "id": "English_0589_indic_ocr_bench_test_eng_206",
+      "language": "English",
+      "cer": 0.0215,
+      "wer": 0.1176,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 28.059
+    },
+    {
+      "id": "English_0590_indic_ocr_bench_test_eng_92",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 38.122
+    },
+    {
+      "id": "English_0591_indic_ocr_bench_test_eng_226",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 14.81
+    },
+    {
+      "id": "English_0592_indic_ocr_bench_test_eng_96",
+      "language": "English",
+      "cer": 0.0159,
+      "wer": 0.1,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.968
+    },
+    {
+      "id": "English_0593_indic_ocr_bench_test_eng_205",
+      "language": "English",
+      "cer": 0.018,
+      "wer": 0.1071,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 7.388
+    },
+    {
+      "id": "English_0594_indic_ocr_bench_test_eng_264",
+      "language": "English",
+      "cer": 0.0385,
+      "wer": 0.2,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 67.898
+    },
+    {
+      "id": "English_0595_indic_ocr_bench_test_eng_252",
+      "language": "English",
+      "cer": 0.0286,
+      "wer": 0.0857,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 1.889
+    },
+    {
+      "id": "English_0596_indic_ocr_bench_test_eng_162",
+      "language": "English",
+      "cer": 0.0614,
+      "wer": 0.1081,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.503
+    },
+    {
+      "id": "English_0597_indic_ocr_bench_test_eng_270",
+      "language": "English",
+      "cer": 0.0,
+      "wer": 0.0,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 0.709
+    },
+    {
+      "id": "English_0598_indic_ocr_bench_test_eng_125",
+      "language": "English",
+      "cer": 0.0049,
+      "wer": 0.0299,
+      "engine": "paddleocr_vl18",
+      "elapsed_s": 2.599
+    }
+  ]
+}

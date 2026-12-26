@@ -1,6 +1,6 @@
 {
   "benchmark": "Cyber-Arc Classic Real-Document Parsing, OCR & Multi-Table Integrity Benchmark (Production Suite)",
-  "timestamp_utc": "2026-12-25T15:11:44.382186+00:00",
+  "timestamp_utc": "2026-12-26T04:37:32.639549+00:00",
   "real_documents": {
     "files_tested": {
       "kvbfedral_pdf": "kvbfedral.pdf",
@@ -49,7 +49,7 @@
         "record_type": "CAF",
         "status": "needs_ocr",
         "needs_ocr": true,
-        "sha256_prefix": "6ecac14f6e4b94d6"
+        "sha256_prefix": "d0cabef6a8fb0f89"
       },
       {
         "file_name": "tamil_fir_scan_512.png",
@@ -63,7 +63,7 @@
     "fr6_2_default_gate_ocr_rows": 0,
     "fr6_2_default_gate_pending_files": 5,
     "fr6_2_cli_default_gate_ocr_rows": 0,
-    "same_case_promotion_elapsed_sec": 107.753,
+    "same_case_promotion_elapsed_sec": 354.27,
     "source_files": [
       {
         "file_name": "1000281294.jpg",
@@ -104,8 +104,8 @@
         "rows_loaded": 325,
         "rows_rejected": 0,
         "warnings_json": [
-          "PDF Karur Vysya Bank | THE KARUR VYSYA BANK LTD. BRANCH : KOVAIPUDUR STATEMENT OF ACCOUNT: RECONCILED (48 entries, endpoint_diff=0.00) | math_locked_ocr_repairs=6 | missing_dates=9 | date_anomalies=7",
-          "PDF FEDERAL BANK NKING PARTNER: RECONCILED (277 entries, endpoint_diff=0.00) | math_locked_ocr_repairs=11 | missing_dates=1 | date_anomalies=4 | printed_summary_ocr_conflict(p12): verified_debit=6338310.65 vs printed=8338310.65,6509308.00"
+          "PDF Karur Vysya Bank | THE KARUR VYSYA BANK LTD. BRANCH : KOVAIPUDUR STATEMENT OF ACCOUNT: RECONCILED (48 entries, endpoint_diff=0.00) | math_locked_ocr_repairs=5 | missing_dates=5 | date_anomalies=8 | printed_summary_ocr_conflict(p3): verified_debit=8755065.71 vs printed=5711075.00 | printed_summary_ocr_conflict(p3): verified_credit=5711075.00 vs printed=8755065.71",
+          "PDF FEDERAL BANK | THE FEDERAL BANK LTD. BRANCH:PALATHURAL 2/83,MURUGAN KOVIL STREET,NACHIPALAYAM MA191KL 1931PLC0: RECONCILED (277 entries, endpoint_diff=0.00) | math_locked_ocr_repairs=4 | date_anomalies=6 | printed_summary_ocr_conflict(p12): verified_debit=6338310.65 vs printed=6509308.00"
         ]
       },
       {
@@ -137,10 +137,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "rapidocr",
         "languages": "en",
-        "confidence_score": 76.3,
+        "confidence_score": 88.06,
         "needs_review": false,
-        "chars": 1512,
-        "preview": "A+emA\n1/4arcsin(n(2+5)+ ()()+()3) (Sin(e+)+f1(3)2\nSin(arsin) (COS(D)+) + 2W ( 8. 32) arcsin(Sr+e)+11A(2) A4sin(4)+Sre cS(s)+ex Y9logce 5m1 eth (ar)+es)\n1/40rcsin3 (Sin(alcsin(n(e)+ e.(0)+ (u(e)+llel) lle) (ex+111 +1) dx dx\n(aRcsin(ln(e)+logce()+logreg)(Sie)+Si"
+        "chars": 670,
+        "preview": "tan ST+e +4Sin R+Cos(s)\n)+YRn(5logon(Ste)+e)) +4arCCos(Rn(e+51)+3eS1)+1\nin(e)+ (2) ASin(4)+Sre\ng(cos(S)+N + C0S(5)\ndx\ndx\narcsin( (Sie)+Sin(e+)+ll1ll+Je dx\ncor\n51 41 + 1411 dx\ne+n\n(184m+a) (em +re +ecm) +Sin(emc+CmD+\n411 CY\nlim 161\nm→1l + m+e+999999\nma+x+e^a\nm "
       },
       {
         "source_file": "1000288011.jpg",
@@ -148,10 +148,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "rapidocr",
         "languages": "en",
-        "confidence_score": 92.14,
+        "confidence_score": 98.98,
         "needs_review": false,
-        "chars": 624,
-        "preview": "TN POLICE CYER CRIE WINGS\n大\nTRTHAHTETAHIHS HACKATHON TUTHA LOE RUES\n2026 K\nHOSTED BY\nCYBER CRIME WING\nA Cyber Hackathon on\n1. Agentic Al for Cybercrime Investigation\n2. Agentic Al for-Cyber Patrolling & Digital\nIntelligence\n3. Agentic Al-Powered Interactive Ho"
+        "chars": 612,
+        "preview": "TN POLICE\nTRUTH ALOE TRIUMPHS HACKATHON TRUTHALONE TUMPHS\n2026\nHOSTED BY\nCYBER CRIME WING\nA Cyber Hackathon on\n1. Agentic Al for Cybercrime Investigation\n2. Agentic Al for Cyber Patrolling & Digital\nIntelligence\n3. Agentic Al-Powered Interactive Honeypots for\n"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -159,10 +159,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 96.47,
+        "confidence_score": 96.4,
         "needs_review": true,
-        "chars": 4785,
-        "preview": "## Page 1\n[Page Header: Karur Vysya Bank | THE KARUR VYSYA BANK LTD. BRANCH : KOVAIPUDUR STATEMENT OF ACCOUNT]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 4569,
+        "preview": "## Page 1\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -170,10 +170,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 89.0,
+        "confidence_score": 88.56,
         "needs_review": true,
-        "chars": 4326,
-        "preview": "## Page 2\n[Page Header: Karur Vysya Bank | Page 2 of 3]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 4330,
+        "preview": "## Page 2\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -181,10 +181,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 93.54,
+        "confidence_score": 93.69,
         "needs_review": true,
-        "chars": 3162,
-        "preview": "## Page 3\n[Page Header: Karur Vysya Bank | Page 3 of 3]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 3388,
+        "preview": "## Page 3\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -192,10 +192,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 94.04,
+        "confidence_score": 95.2,
         "needs_review": false,
-        "chars": 5558,
-        "preview": "## Page 4\n[Page Header: www.federalbank.o.in | FEDERAL BANK NKING PARTNER | THEFED A 1]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 5489,
+        "preview": "## Page 4\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -203,10 +203,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 80.91,
+        "confidence_score": 94.99,
         "needs_review": true,
-        "chars": 6148,
-        "preview": "## Page 5\n[Page Header: 26 G | FEDERAL BANK | Page 2 of 9 | TE FEDE DAA A]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6098,
+        "preview": "## Page 5\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -214,10 +214,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 96.79,
+        "confidence_score": 95.1,
         "needs_review": true,
-        "chars": 6274,
-        "preview": "## Page 6\n[Page Header: www.federalbank.co.in | FEDERAL BANK YOUR PERFECT BANKING PA NER | Page 3 of 9]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6182,
+        "preview": "## Page 6\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -225,10 +225,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 91.1,
-        "needs_review": true,
-        "chars": 6308,
-        "preview": "## Page 7\n[Page Header: 1188 | www.federalbank.co.in | FEDERAL BANK | Page 4 of 9 | THE FEDERAL BANK LTD.BRANCHPALATHURA 23MURUGAN KOVL STREET,NACHPALAYAM MAN ROAD TAM NADU6410SH 2]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "confidence_score": 91.6,
+        "needs_review": false,
+        "chars": 6139,
+        "preview": "## Page 7\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -236,10 +236,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 97.11,
+        "confidence_score": 93.94,
         "needs_review": false,
-        "chars": 6348,
-        "preview": "## Page 8\n[Page Header: www.federalbank.co.in | FEDERAL BANK YOUR PERFECT BANKING P | Page 5 of 9 | CIN:L65191KL1931PLC000368 Website: www.federalbank.co.in]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6198,
+        "preview": "## Page 8\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -247,10 +247,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 96.04,
+        "confidence_score": 96.91,
         "needs_review": true,
-        "chars": 6523,
-        "preview": "## Page 9\n[Page Header: www.federalbank.co.in | FEDERAL BANK DUR PERFECT BANKING PARTNER | Page 6 of 9 | THE FEDERAL BANKLTD.BRANCHPALATHURA, 2B3,MURUGAN KOML STREET,NACHIPALAYAMMAN ROADTAM NADU-[MASKED_NUM],Cn@dLbkn,PH10425 1188]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6311,
+        "preview": "## Page 9\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -258,10 +258,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 95.03,
+        "confidence_score": 95.04,
         "needs_review": true,
-        "chars": 6231,
-        "preview": "## Page 10\n[Page Header: www.federalbank.co.in | FEDERAL BANK YOUR PERFECT BANKING PA | THE FEDERAL BANK LTD. BRANCH:PALATHURAL, 2/BSMURUGAN KOVILS 1931PLC000368 Website: www.federalbank.co.inAIN ROAD.TAMIL NADU-[MASKED_NUM],contact@/ederalbann,PH1800]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6013,
+        "preview": "## Page 10\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -269,10 +269,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 93.16,
+        "confidence_score": 95.41,
         "needs_review": true,
-        "chars": 6205,
-        "preview": "## Page 11\n[Page Header: n [MASKED_NUM]/5 (NRI) | www.federalbank.co.in | FEDERAL BANK YOUR PERFECT BANKING PARTNER | EFED]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6069,
+        "preview": "## Page 11\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "kvbfedral.pdf",
@@ -280,10 +280,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "scanned_uvdoc_rapiddoc",
         "languages": "auto",
-        "confidence_score": 95.88,
+        "confidence_score": 95.89,
         "needs_review": true,
-        "chars": 6176,
-        "preview": "## Page 12\n[Page Header: 9168A26 0994/5 (NRI)[MASKED_NUM] | www.federalbank.co.in | FEDERAL BANK PERFECT BANKING PARTNER | \\*\\*\\*\\* END OF STATEMENT \\*\\*\\*\\*]\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
+        "chars": 6023,
+        "preview": "## Page 12\n[REAL_BANK_CUSTOMER_BODY_REDACTED_FROM_COMMITTED_JSON]"
       },
       {
         "source_file": "scanned_caf_512.pdf",
@@ -291,10 +291,10 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "rapidocr",
         "languages": "en",
-        "confidence_score": 98.49,
+        "confidence_score": 99.07,
         "needs_review": false,
-        "chars": 306,
-        "preview": "CUSTOMER APPLICATION FORM (CAF) - SCANNED COPY\nMobile Number ： 9840998877\nSubscriber Name : Ramesh Kumar\nFather Name : Selvam K\nDate of Birth : 14/05/1991\nAddress : 42 Gandhi Road RS Puram Coimbatore 641002\nID Proof Type : Aadhaar\nID Number: 4567 8912 3456\nIME"
+        "chars": 307,
+        "preview": "CUSTOMER APPLICATION FORM (CAF) - SCANNED COPY\nMobile Number : 9840998877\nSubscriber Name : Ramesh Kumar\nFather Name : Selvam K\nDate of Birth : 14/05/1991\nAddress : 42 Gandhi Road RS Puram Coimbatore 641002\nID Proof Type : Aadhaar\nID Number : 4567 8912 3456\nIM"
       },
       {
         "source_file": "tamil_fir_scan_512.png",
@@ -302,7 +302,7 @@
         "extract_label": "processed extract (OCR)",
         "ocr_engine": "tesseract",
         "languages": "tam+eng",
-        "confidence_score": 94.61,
+        "confidence_score": 93.66,
         "needs_review": false,
         "chars": 271,
         "preview": "TAMIL NADU POLICE - CYBER CRIME FIR SCAN (CR.NO. 512/2026)\nதமிழ்நாடு காவல்துறை - சைபர் கிரைம் முதல் தகவல் அறிக்கை\nபுகார்தாரர் : சுந்தரம் முருகன், கோயம்புத்தூர்\n\nடிஜிட்டல் கைது மோசடி மூலம் ரூ. 4,85,000 இழப்பு ஏற்பட்டது.\n\nSuspect Mobile: 9840998877 | IMPS UTR: 6"
@@ -319,7 +319,7 @@
         "capture_datetime": null,
         "gps_lat": null,
         "gps_lon": null,
-        "ocr_chars": 1512
+        "ocr_chars": 670
       },
       {
         "source_file": "1000288011.jpg",
@@ -331,7 +331,7 @@
         "capture_datetime": null,
         "gps_lat": null,
         "gps_lon": null,
-        "ocr_chars": 624
+        "ocr_chars": 612
       },
       {
         "source_file": "tamil_fir_scan_512.png",
@@ -352,16 +352,16 @@
         "doc_type": "SCANNED_IMAGE_OCR",
         "section_or_page": "processed extract (OCR) page 1",
         "tables_count": 0,
-        "chars": 1512,
-        "preview": "A+emA\n1/4arcsin(n(2+5)+ ()()+()3) (Sin(e+)+f1(3)2\nSin(arsin) (COS(D)+) + 2W ( 8. 32) arcsin(Sr+e)+11A(2) A4sin(4)+Sre cS(s)+ex Y9logce 5m1 eth (ar)+es)\n1/40rcsin3 (Sin(alcsin(n(e)+ e.(0)+ (u(e)+llel) lle) (ex+111 +1) dx "
+        "chars": 670,
+        "preview": "tan ST+e +4Sin R+Cos(s)\n)+YRn(5logon(Ste)+e)) +4arCCos(Rn(e+51)+3eS1)+1\nin(e)+ (2) ASin(4)+Sre\ng(cos(S)+N + C0S(5)\ndx\ndx\narcsin( (Sie)+Sin(e+)+ll1ll+Je dx\ncor\n51 41 + 1411 dx\ne+n\n(184m+a) (em +re +ecm) +Sin(emc+CmD+\n411 "
       },
       {
         "source_file": "1000288011.jpg",
         "doc_type": "SCANNED_IMAGE_OCR",
         "section_or_page": "processed extract (OCR) page 1",
         "tables_count": 0,
-        "chars": 624,
-        "preview": "TN POLICE CYER CRIE WINGS\n大\nTRTHAHTETAHIHS HACKATHON TUTHA LOE RUES\n2026 K\nHOSTED BY\nCYBER CRIME WING\nA Cyber Hackathon on\n1. Agentic Al for Cybercrime Investigation\n2. Agentic Al for-Cyber Patrolling & Digital\nIntellige"
+        "chars": 612,
+        "preview": "TN POLICE\nTRUTH ALOE TRIUMPHS HACKATHON TRUTHALONE TUMPHS\n2026\nHOSTED BY\nCYBER CRIME WING\nA Cyber Hackathon on\n1. Agentic Al for Cybercrime Investigation\n2. Agentic Al for Cyber Patrolling & Digital\nIntelligence\n3. Agent"
       },
       {
         "source_file": "1040-SEM-03.pdf",
@@ -392,14 +392,14 @@
         "USERID": 2,
         "FILE": 358,
         "NAME": 17,
+        "PHONE": 3,
         "ID": 2,
         "ADDR": 100,
-        "IMEI": 3,
-        "ACCT": 452,
+        "ACCT": 451,
         "IFSC": 407,
-        "UTR": 246,
-        "PARTY": 270,
-        "NUMID": 82,
+        "UTR": 244,
+        "PARTY": 262,
+        "NUMID": 81,
         "PASSPORT": 20,
         "AADHAAR": 8
       },
@@ -442,17 +442,16 @@
       "distinct_ifscs": [
         "FDRL0002101"
       ],
-      "utr_populated_count": 123,
+      "utr_populated_count": 122,
       "bad_year_dates_count": 0,
-      "repaired_rows_count": 17,
-      "date_anomaly_rows_count": 11,
+      "repaired_rows_count": 9,
+      "date_anomaly_rows_count": 14,
       "needs_review_pages": [
         1,
         2,
         3,
         5,
         6,
-        7,
         9,
         10,
         11,
@@ -461,8 +460,8 @@
     },
     "case_summary_ocr_block": {
       "total_pages": 16,
-      "needs_review_count": 10,
-      "mean_confidence": 92.54,
+      "needs_review_count": 9,
+      "mean_confidence": 94.53,
       "pages": [
         {
           "source_file": "1000281294.jpg",
@@ -470,9 +469,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "rapidocr",
           "languages": "en",
-          "confidence_score": 76.3,
+          "confidence_score": 88.06,
           "needs_review": false,
-          "text_chars": 1512
+          "text_chars": 670
         },
         {
           "source_file": "1000288011.jpg",
@@ -480,9 +479,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "rapidocr",
           "languages": "en",
-          "confidence_score": 92.14,
+          "confidence_score": 98.98,
           "needs_review": false,
-          "text_chars": 624
+          "text_chars": 612
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -490,9 +489,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 96.47,
+          "confidence_score": 96.4,
           "needs_review": true,
-          "text_chars": 4785
+          "text_chars": 4569
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -500,9 +499,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 89.0,
+          "confidence_score": 88.56,
           "needs_review": true,
-          "text_chars": 4326
+          "text_chars": 4330
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -510,9 +509,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 93.54,
+          "confidence_score": 93.69,
           "needs_review": true,
-          "text_chars": 3162
+          "text_chars": 3388
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -520,9 +519,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 94.04,
+          "confidence_score": 95.2,
           "needs_review": false,
-          "text_chars": 5558
+          "text_chars": 5489
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -530,9 +529,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 80.91,
+          "confidence_score": 94.99,
           "needs_review": true,
-          "text_chars": 6148
+          "text_chars": 6098
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -540,9 +539,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 96.79,
+          "confidence_score": 95.1,
           "needs_review": true,
-          "text_chars": 6274
+          "text_chars": 6182
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -550,9 +549,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 91.1,
-          "needs_review": true,
-          "text_chars": 6308
+          "confidence_score": 91.6,
+          "needs_review": false,
+          "text_chars": 6139
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -560,9 +559,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 97.11,
+          "confidence_score": 93.94,
           "needs_review": false,
-          "text_chars": 6348
+          "text_chars": 6198
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -570,9 +569,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 96.04,
+          "confidence_score": 96.91,
           "needs_review": true,
-          "text_chars": 6523
+          "text_chars": 6311
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -580,9 +579,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 95.03,
+          "confidence_score": 95.04,
           "needs_review": true,
-          "text_chars": 6231
+          "text_chars": 6013
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -590,9 +589,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 93.16,
+          "confidence_score": 95.41,
           "needs_review": true,
-          "text_chars": 6205
+          "text_chars": 6069
         },
         {
           "source_file": "kvbfedral.pdf",
@@ -600,9 +599,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "scanned_uvdoc_rapiddoc",
           "languages": "auto",
-          "confidence_score": 95.88,
+          "confidence_score": 95.89,
           "needs_review": true,
-          "text_chars": 6176
+          "text_chars": 6023
         },
         {
           "source_file": "scanned_caf_512.pdf",
@@ -610,9 +609,9 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "rapidocr",
           "languages": "en",
-          "confidence_score": 98.49,
+          "confidence_score": 99.07,
           "needs_review": false,
-          "text_chars": 306
+          "text_chars": 307
         },
         {
           "source_file": "tamil_fir_scan_512.png",
@@ -620,14 +619,14 @@
           "extract_label": "processed extract (OCR)",
           "ocr_engine": "tesseract",
           "languages": "tam+eng",
-          "confidence_score": 94.61,
+          "confidence_score": 93.66,
           "needs_review": false,
           "text_chars": 271
         }
       ]
     },
     "case_summary_gaps_and_next_leads": [
-      "10 OCR page(s) flagged for IO review (low OCR confidence, math-repaired ledger rows, date anomalies, or printed-summary conflicts; needs_review=true); verify processed extract (OCR) against original scanned file before citing (FR-6.4, FR-6.5).",
+      "9 OCR page(s) flagged for IO review (low OCR confidence, math-repaired ledger rows, date anomalies, or printed-summary conflicts; needs_review=true); verify processed extract (OCR) against original scanned file before citing (FR-6.4, FR-6.5).",
       "6 same-day sweep(s) (statement has dates only, no exact time); examine beneficiary accounts and bank KYC/alert mobile details.",
       "Bank name is UNKNOWN for accounts in kvbfedral.pdf; do NOT group these accounts under banks named in other files — verify issuing bank/branch via account master, IFSC, or NPCI."
     ]
@@ -885,7 +884,7 @@
     "after_confirm_ocr_pages_written": [
       {
         "page_number": 2,
-        "confidence_score": 95.88
+        "confidence_score": 95.89
       }
     ],
     "after_confirm_rows_rejected": 0,
@@ -908,5 +907,5 @@
     "sbi_false_bridge_blocked": true
   },
   "overall_passed": true,
-  "total_elapsed_sec": 136.363
+  "total_elapsed_sec": 436.084
 }

@@ -1,0 +1,128 @@
+{
+  "suite": "user_11_pdfs",
+  "total_pdfs": 11,
+  "wall_s": 220.53,
+  "results": [
+    {
+      "file": "1040-ECE-Full-time.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 85.56,
+      "chars": 602777,
+      "tables_count": 481,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "1040-SEM-03.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 0.63,
+      "chars": 5912,
+      "tables_count": 4,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "1040-SEM-05.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 0.65,
+      "chars": 5729,
+      "tables_count": 4,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "111_cons_result_apr2026.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 43.33,
+      "chars": 589262,
+      "tables_count": 400,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "2040-SEM-03.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 0.36,
+      "chars": 2210,
+      "tables_count": 2,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "2040-SEM-05.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 0.59,
+      "chars": 1766,
+      "tables_count": 2,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "2040-SEM-07.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 0.32,
+      "chars": 1726,
+      "tables_count": 2,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "kvbfedral.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 50.77,
+      "chars": 185283,
+      "tables_count": 21,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": "LEDGER VERIFICATION COMPLETE | sections=2 | json=/home/user/bench_run/results_official_prod/user11_out/kvbfedral/ledger_verified.json\nJSON schema: list of section dicts with keys: \"section_index\", \"label\", \"pages\", \"status\", \"chronological_order\", \"opening_balance\", \"closing_balance\", \"debit_count\", \"debit_sum\", \"credit_count\", \"credit_sum\", \"total_entries\", \"endpoint_diff\", \"transactions\"\nTransaction item keys: \"index\", \"page\", \"date\", \"type\" (\"debit\"|\"credit\"), \"amount\" (float), \"debit\" (float), \"credit\" (float), \"balance\" (float), \"description\" (str), \"repaired\" (bool)\n\n--- Section 1: Karur Vysya Bank | THE KARUR VYSYA BANK LTD. BRANCH : KOVAIPUDUR STATEMENT OF ACCOUNT ---\n  Pages          : [1, 2, 3] | Tables: [1, 3, 4, 6, 8, 9]\n  Status         : RECONCILED (order=oldest_first, chronological_order=forward)\n  Debits         : 41 | Sum = 8755065.71\n  Credits        : 7 | Sum = 5711075.00\n  Total Entries  : 48\n  Opening -> End : 4914928.83 -> 1870938.12 | Endpoint Diff = 0.00\n  Audit          : direct_exact=42 | math_locked_ocr_repairs=5 | unresolved=0\n  Largest Debit  : 2,000,000.00 on 26/11/25 (p2)\n  Largest Credit : 1,680,158.00 on 11/04/25 (p1)\n  Printed Summary:\n    - p3: Opening Balance 49,14,928.83\n    - p3: Total Credit Amount 57,11,075.00 | Credit Count | :7\n    - p3: Total Debit Amount 87,55,065.71 | Debit Count | :41\n    - p3: Closing Balance 18,70,938.12\n\n--- Section 2: FEDERAL BANK ANKING PARTNER ---\n  Pages          : [4, 5, 6, 7, 8, 9, 10, 11, 12] | Tables: [13, 14, 15, 16, 17, 18, 19, 20, 21]\n  Status         : RECONCILED (order=oldest_first, chronological_order=forward)\n  Debits         : 244 | Sum = 6338310.65\n  Credits        : 33 | Sum = 6509308.00\n  Total Entries  : 277\n  Opening -> End : 11828.00 -> 182825.35 | Endpoint Diff = 0.00\n  Audit          : direct_exact=265 | math_locked_ocr_repairs=7 | unresolved=0\n  Largest Debit  : 700,000.00 on 29-11-2025 (p9)\n  Largest Credit : 927,604.00 on 22-09-2025 (p8)\n  Printed Summary:\n    - p12: GRAND TOTAL | 5338310.05 | 6509308.00\n\n--- Cross-Section Verified Extremes (All Reconciled Accounts) ---\n  Overall Largest Debit  : 2,000,000.00 on 26/11/25 (p2) | Account: Karur Vysya Bank | THE KARUR VYSYA BANK LTD. BRANCH : KOVAIPUDUR STATEMENT OF ACCOUNT\n  Overall Largest Credit : 1,680,158.00 on 11/04/25 (p1) | Account: Karur Vysya Bank | THE KARUR VYSYA BANK LTD. BRANCH : KOVAIPUDUR STATEMENT OF ACCOUNT"
+    },
+    {
+      "file": "os-84-of-2026-doc-no-2-1.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 10.42,
+      "chars": 13095,
+      "tables_count": 0,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "os-84-of-2026-doc-no-4.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 13.84,
+      "chars": 54074,
+      "tables_count": 9,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    },
+    {
+      "file": "plaint-copy-os-84-of-2026.pdf",
+      "ok": true,
+      "pages": null,
+      "elapsed_s": 13.98,
+      "chars": 14789,
+      "tables_count": 1,
+      "page_routes": null,
+      "ledger_verification": null,
+      "verify_ledger_stdout": null
+    }
+  ]
+}

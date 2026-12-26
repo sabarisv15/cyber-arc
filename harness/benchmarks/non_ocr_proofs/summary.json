@@ -1,0 +1,63 @@
+{
+  "benchmark_group": "Cyber-Arc Non-OCR Hackathon Submission Proof Suite (CPU Local)",
+  "timestamp_utc": "2026-12-26T12:27:03.460233+00:00",
+  "suites": {
+    "suite_a_fr43_export": {
+      "status": "pass",
+      "live_legal_db_citations": 6,
+      "formats_generated": [
+        "pdf",
+        "docx",
+        "xlsx",
+        "eml",
+        "md"
+      ],
+      "xlsx_formulas_verified": 19,
+      "xlsx_formula_errors": 0,
+      "reconciliation_variance_inr": 0,
+      "visual_inspection_status": "pass",
+      "total_elapsed_ms": 2874.07,
+      "report_json": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_fr43_export.json"
+    },
+    "suite_b_resilience": {
+      "status": "pass",
+      "passed": 3,
+      "total": 3,
+      "encrypted_pdf_no_pw_rc": 3,
+      "encrypted_pdf_with_pw_rc": 0,
+      "parse_records_corrupt_folder_rc": 0,
+      "sigkill_rc": -9,
+      "sigkill_post_resume_rows": 60000,
+      "sigkill_zero_duplicates": true,
+      "sigkill_exact_baseline_match": true,
+      "honest_gaps": [
+        "extract_pdf.py emitted Python traceback on zero_byte.pdf",
+        "extract_pdf.py emitted Python traceback on truncated_half.pdf",
+        "extract_pdf.py emitted Python traceback on random_garbage.pdf"
+      ],
+      "total_elapsed_ms": 16711.2,
+      "report_json": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_b_resilience.json"
+    },
+    "suite_c_security": {
+      "status": "pass_with_gaps",
+      "passed": 3,
+      "pass_with_gaps": 1,
+      "failed": 0,
+      "total": 4,
+      "offline_external_network_attempts": 0,
+      "offline_tasks_succeeded": 4,
+      "multi_case_canary_leaks": 0,
+      "readonly_evidence_hash_match": true,
+      "readonly_zero_temp_files": true,
+      "pii_structured_pattern_recall_pct": 100.0,
+      "pii_overall_recall_pct": 83.33,
+      "honest_gaps": [
+        "name_labeled_freetext: _RE_LABELED_NAME in cyber_db.py matched 'Suspect Nam' instead of 'Selvakumar Natarajan' in 'Suspect Name: Selvakumar Natarajan'.",
+        "name_unlabeled_freetext: Unregistered free-text person names ('Karthikeyan Velmurugan') not in CAF/Bank tables require an NER pass beyond regex/dictionary scrubbing."
+      ],
+      "total_elapsed_ms": 2953.98,
+      "report_json": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_c_security.json"
+    }
+  },
+  "artifacts_dir": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs"
+}

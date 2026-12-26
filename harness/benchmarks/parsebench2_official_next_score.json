@@ -1,0 +1,194 @@
+{
+  "next_score": 0.49872037972550926,
+  "missing_dimensions": [],
+  "dimensions": {
+    "text": {
+      "score": 0.708734905516007,
+      "missing_subsets": [],
+      "slots": [
+        {
+          "subset": "text",
+          "metric": "text_next",
+          "weight": 1.0,
+          "score": 0.708734905516007,
+          "documents": 508
+        }
+      ]
+    },
+    "formatting": {
+      "score": 0.8202666868313132,
+      "missing_subsets": [],
+      "slots": [
+        {
+          "subset": "text",
+          "metric": "formatting_v2",
+          "weight": 0.75,
+          "score": 0.8648703581684576,
+          "documents": 508
+        },
+        {
+          "subset": "headings",
+          "metric": "formatting_v2",
+          "weight": 0.125,
+          "score": 0.9417370851370852,
+          "documents": 100
+        },
+        {
+          "subset": "strikeout",
+          "metric": "formatting_v2",
+          "weight": 0.0625,
+          "score": 0.35308084136563067,
+          "documents": 128
+        },
+        {
+          "subset": "underline",
+          "metric": "formatting_v2",
+          "weight": 0.0625,
+          "score": 0.5092676796397204,
+          "documents": 125
+        }
+      ]
+    },
+    "tables": {
+      "score": 0.6706701566339819,
+      "missing_subsets": [],
+      "slots": [
+        {
+          "subset": "tables",
+          "metric": "table_next",
+          "weight": 0.5,
+          "score": 0.6981040325372583,
+          "documents": 500
+        },
+        {
+          "subset": "complex_table_headers",
+          "metric": "table_next",
+          "weight": 0.125,
+          "score": 0.6598270541589619,
+          "documents": 149
+        },
+        {
+          "subset": "financial_tables",
+          "metric": "table_next",
+          "weight": 0.125,
+          "score": 0.7299518077738364,
+          "documents": 319
+        },
+        {
+          "subset": "insurance_filing_tables",
+          "metric": "table_next",
+          "weight": 0.125,
+          "score": 0.6103159315172829,
+          "documents": 412
+        },
+        {
+          "subset": "dense_tables",
+          "metric": "table_next",
+          "weight": 0.125,
+          "score": 0.5728503294727411,
+          "documents": 373
+        }
+      ]
+    },
+    "charts": {
+      "score": 0.00605942029247487,
+      "missing_subsets": [],
+      "slots": [
+        {
+          "subset": "charts",
+          "metric": "chart_next",
+          "weight": 1.0,
+          "score": 0.00605942029247487,
+          "documents": 568
+        }
+      ]
+    },
+    "layout": {
+      "score": 0.0,
+      "missing_subsets": [],
+      "slots": [
+        {
+          "subset": "layout",
+          "metric": "layout_grounding_pass_rate",
+          "weight": 1.0,
+          "score": 0.0,
+          "documents": 535
+        }
+      ]
+    },
+    "forms": {
+      "score": 0.7865911090792783,
+      "missing_subsets": [],
+      "slots": [
+        {
+          "subset": "forms",
+          "metric": "forms_v2",
+          "weight": 0.875,
+          "score": 0.770832950245883,
+          "documents": 500
+        },
+        {
+          "subset": "fillable_forms",
+          "metric": "forms_v2",
+          "weight": 0.125,
+          "score": 0.8968982209130456,
+          "documents": 100
+        }
+      ]
+    }
+  },
+  "subsets": {
+    "text": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/text",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/text"
+    },
+    "headings": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/headings",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/headings"
+    },
+    "strikeout": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/strikeout",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/strikeout"
+    },
+    "underline": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/underline",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/underline"
+    },
+    "tables": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/tables",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/tables"
+    },
+    "complex_table_headers": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/complex_table_headers",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/complex_table_headers"
+    },
+    "financial_tables": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/financial_tables",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/financial_tables"
+    },
+    "insurance_filing_tables": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/insurance_filing_tables",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/insurance_filing_tables"
+    },
+    "dense_tables": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/dense_tables",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/dense_tables"
+    },
+    "charts": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/charts",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/charts"
+    },
+    "layout": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/layout",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/layout"
+    },
+    "forms": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/forms",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/forms"
+    },
+    "fillable_forms": {
+      "output_dir": "/home/user/bench_run/parsebench2_results/fillable_forms",
+      "test_cases_dir": "/home/user/bench_run/official_eval/ParseBench/data_parsebench-2/fillable_forms"
+    }
+  }
+}

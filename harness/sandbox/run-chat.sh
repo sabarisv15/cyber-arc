@@ -181,9 +181,10 @@ exec bwrap \
   --setenv CYBERARC_ROLE "${CYBERARC_ROLE:-IO}" \
   --setenv CYBERARC_MODEL_VERSION "${CYBERARC_MODEL_VERSION:-}" \
   --setenv MUSE_BASE_URL "${MUSE_BASE_URL:-http://127.0.0.1:8080/v1}" \
-  --setenv MUSE_API_KEY "${MUSE_API_KEY:-}" \
-  --setenv VLLM_BASE_URL "${VLLM_BASE_URL:-http://127.0.0.1:8000/v1}" \
-  --setenv VLLM_API_KEY "${VLLM_API_KEY:-}" \
-  --setenv ADAPTION_API_KEY "${ADAPTION_API_KEY:-}" \
+  --setenv MUSE_API_KEY "${MUSE_API_KEY:-arcnave-local}" \
+  --setenv CYBERARC_PADDLEOCRVL_SERVICE_URL "${CYBERARC_PADDLEOCRVL_SERVICE_URL:-http://127.0.0.1:8119}" \
+  --setenv CYBERARC_VLM_FALLBACK_URL "${CYBERARC_VLM_FALLBACK_URL:-http://127.0.0.1:8080/v1}" \
+  --setenv CYBERARC_VLM_FALLBACK_KEY "${CYBERARC_VLM_FALLBACK_KEY:-arcnave-local}" \
+  --setenv CYBERARC_VLM_FALLBACK_MODEL "${CYBERARC_VLM_FALLBACK_MODEL:-muse-glimmer-1.5}" \
   --setenv PATH "/sandbox/home/.opencode/bin:/usr/local/bin:/usr/bin:/bin" \
   "${OPENCODE_CMD[@]}"

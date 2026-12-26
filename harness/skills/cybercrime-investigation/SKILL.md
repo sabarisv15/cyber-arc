@@ -35,7 +35,7 @@ All scripts run 100% offline against the local loopback PostgreSQL database (`CY
   Optional flags:
   - `--files "file1.csv,file2.xlsx"` to parse only a user-selected subset.
   - `--type-override "log.csv=IPDR,cust.csv=CAF"` when a non-standard file needs manual record-type override.
-  - `--no-pdf-ocr` if scanned PDFs must wait for explicit IO confirmation before OCR.
+  - `--ocr` only after explicit IO confirmation to run OCR on scanned PDFs and images (FR-6.2 fail-closed default: OCR is OFF unless `--ocr` is explicitly passed; `--no-pdf-ocr` remains supported for explicit override).
 
 Always report the import counts cleanly: files loaded, files skipped with reasons, rows loaded, and `rows_rejected` with reasons (never hide rejected or unparsed rows).
 

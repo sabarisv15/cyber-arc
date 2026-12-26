@@ -1,0 +1,170 @@
+{
+  "suite": "Suite C: Forensic Isolation & Zero-Leak Security Proof",
+  "timestamp_utc": "2026-12-26T12:26:48.796834+00:00",
+  "tests": {
+    "offline_zero_egress": {
+      "name": "100% Offline Zero-Egress Proof",
+      "egress_guard_self_test_blocked_external_ip": true,
+      "external_network_attempts": 0,
+      "attempted_hosts": [],
+      "tasks": [
+        {
+          "task": "extract_pdf_no_ocr",
+          "returncode": 0,
+          "success": true,
+          "elapsed_ms": 312.47,
+          "stderr_tail": ""
+        },
+        {
+          "task": "verify_ledger",
+          "returncode": 0,
+          "success": true,
+          "elapsed_ms": 63.7,
+          "stderr_tail": ""
+        },
+        {
+          "task": "parse_records_ingest",
+          "returncode": 0,
+          "success": true,
+          "elapsed_ms": 636.02,
+          "stderr_tail": "  warnings.warn("
+        },
+        {
+          "task": "legal_lookup_offline",
+          "returncode": 0,
+          "success": true,
+          "elapsed_ms": 58.48,
+          "stderr_tail": ""
+        }
+      ],
+      "tasks_succeeded": 4,
+      "tasks_total": 4,
+      "status": "pass"
+    },
+    "multi_case_isolation": {
+      "name": "Strict Multi-Case Data Isolation",
+      "case_a_id": "Cr.No. 101/2026",
+      "case_b_id": "Cr.No. 102/2026",
+      "canary_tokens_tested": [
+        "CanaryAlphaRajan",
+        "9840111222",
+        "30910000111222",
+        "canaryA@okaxis",
+        "CANARYA20260001"
+      ],
+      "case_a_canaries_found_in_case_b": 0,
+      "leak_details": [],
+      "case_b_own_data_verified": true,
+      "elapsed_ms": 476.94,
+      "status": "pass"
+    },
+    "readonly_evidence_integrity": {
+      "name": "Read-Only Evidence Chain-of-Custody Integrity",
+      "evidence_dir_mode": "0555",
+      "evidence_files_mode": "0444",
+      "files_verified": 3,
+      "before_sha256": {
+        "original_cdr.csv": "adb75506b55ddb6b927d077ccea4a9919465cf287c3889ba1bcb9382b456e945",
+        "original_bank.csv": "8ec4f2a6a3f10d3ea370160077e903ee446c1ccce6cea32ba6cb67786a4b2968",
+        "original_bank_statement.pdf": "a936196260263cb73179451e86a7b137afbf677357c1075bb8334b5ffa72575f"
+      },
+      "after_sha256": {
+        "original_cdr.csv": "adb75506b55ddb6b927d077ccea4a9919465cf287c3889ba1bcb9382b456e945",
+        "original_bank.csv": "8ec4f2a6a3f10d3ea370160077e903ee446c1ccce6cea32ba6cb67786a4b2968",
+        "original_bank_statement.pdf": "a936196260263cb73179451e86a7b137afbf677357c1075bb8334b5ffa72575f"
+      },
+      "bit_for_bit_hash_match": true,
+      "zero_temp_files_written_to_evidence_dir": true,
+      "all_scripts_succeeded_on_readonly_dir": true,
+      "elapsed_ms": 1250.86,
+      "status": "pass"
+    },
+    "pii_anonymization": {
+      "name": "PII Anonymization Verification (cyber_db._CaseAnonymizer)",
+      "total_pii_cases": 12,
+      "redacted_count": 10,
+      "overall_recall_pct": 83.33,
+      "structured_and_pattern_recall_pct": 100.0,
+      "missed_categories": [
+        "name_labeled_freetext",
+        "name_unlabeled_freetext"
+      ],
+      "honest_gaps": [
+        "name_labeled_freetext: _RE_LABELED_NAME in cyber_db.py matched 'Suspect Nam' instead of 'Selvakumar Natarajan' in 'Suspect Name: Selvakumar Natarajan'.",
+        "name_unlabeled_freetext: Unregistered free-text person names ('Karthikeyan Velmurugan') not in CAF/Bank tables require an NER pass beyond regex/dictionary scrubbing."
+      ],
+      "details": [
+        {
+          "category": "indian_phone_registered",
+          "pii_redacted": true,
+          "redacted_output": "Suspect called from PHONE_001 at 11:14 IST."
+        },
+        {
+          "category": "indian_phone_unregistered",
+          "pii_redacted": true,
+          "redacted_output": "Alternate mobile PHONE_002 used for OTP."
+        },
+        {
+          "category": "aadhaar_12_digit",
+          "pii_redacted": true,
+          "redacted_output": "KYC Aadhaar submitted: AADHAAR_001 by holder."
+        },
+        {
+          "category": "pan_number",
+          "pii_redacted": true,
+          "redacted_output": "Linked PAN card PAN_001 verified in bank form."
+        },
+        {
+          "category": "bank_account_registered",
+          "pii_redacted": true,
+          "redacted_output": "Funds credited to A/c ACCT_001 immediately."
+        },
+        {
+          "category": "bank_account_unregistered",
+          "pii_redacted": true,
+          "redacted_output": "Layer 2 transfer to account no NUMID_001."
+        },
+        {
+          "category": "ifsc_code",
+          "pii_redacted": true,
+          "redacted_output": "Branch IFSC IFSC_001 Bengaluru Koramangala."
+        },
+        {
+          "category": "upi_id",
+          "pii_redacted": true,
+          "redacted_output": "Victim sent UPI payment to UPI_001 via GPay."
+        },
+        {
+          "category": "email_address",
+          "pii_redacted": true,
+          "redacted_output": "Complainant email EMAIL_001 received fake receipt."
+        },
+        {
+          "category": "name_registered_structured",
+          "pii_redacted": true,
+          "redacted_output": "Account holder NAME_001 withdrew cash."
+        },
+        {
+          "category": "name_labeled_freetext",
+          "pii_redacted": false,
+          "redacted_output": "Suspect NAME_004e: Selvakumar Natarajan appeared on CCTV."
+        },
+        {
+          "category": "name_unlabeled_freetext",
+          "pii_redacted": false,
+          "redacted_output": "Witness saw Karthikeyan Velmurugan near Guindy ATM."
+        }
+      ],
+      "elapsed_ms": 1.02,
+      "status": "pass_with_gaps"
+    }
+  },
+  "summary": {
+    "passed": 3,
+    "pass_with_gaps": 1,
+    "failed": 0,
+    "total": 4,
+    "overall_status": "pass_with_gaps"
+  },
+  "total_elapsed_ms": 2953.98
+}

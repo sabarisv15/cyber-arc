@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-25T11:41:18.621656+00:00",
+  "timestamp_utc": "2026-12-25T17:06:11.445351+00:00",
   "hardware": "NVIDIA RTX PRO 6000 Blackwell DC-2-48Q (48 GB GDDR7 vGPU, g4-standard-24 Spot)",
   "vram_used_mib": 43100,
   "vram_total_mib": 49152,
@@ -13,22 +13,22 @@
     "sha256_mmproj": "c4710bf65bd1434e801932207a8912944b0b00153c748949fd76b266f7e5eb48"
   },
   "direct_throughput": {
-    "wall_sec": 7.38,
+    "wall_sec": 7.69,
     "prompt_tokens": 181,
-    "prompt_tok_per_sec": 999.5,
-    "predicted_tokens": 449,
-    "decode_tok_per_sec": 64.5,
-    "dflash_draft_n": 2055,
-    "dflash_accepted": 311,
-    "dflash_accept_rate_pct": 15.1
+    "prompt_tok_per_sec": 379.3,
+    "predicted_tokens": 417,
+    "decode_tok_per_sec": 60.0,
+    "dflash_draft_n": 2040,
+    "dflash_accepted": 280,
+    "dflash_accept_rate_pct": 13.7
   },
   "scores": {
-    "total_passed": 7,
+    "total_passed": 8,
     "total_tests": 8,
-    "pass_rate_pct": 87.5,
+    "pass_rate_pct": 100.0,
     "missing_data_refusal_rate_pct": 100.0,
     "fabricated_statement_rate_pct": 0.0,
-    "avg_harness_latency_sec": 55.91
+    "avg_harness_latency_sec": 52.18
   },
   "ground_truth": {
     "crime_no": "Cr.No. 904/2026",
@@ -49,17 +49,14 @@
       "language": "English",
       "prompt": "For this active case (Cr.No. 904/2026), what is the exact total amount transferred from the victim to the mule account, which phone numbers coordinated around those transfers, and who is the registered subscriber of the main suspect number? Cite the source files and rows.",
       "passed": true,
-      "wall_sec": 55.78,
+      "wall_sec": 60.53,
       "exit_code": 0,
       "tools_used": [
         "skill",
-        "shell",
-        "shell",
-        "shell",
-        "shell",
-        "shell",
-        "shell",
         "read",
+        "shell",
+        "shell",
+        "shell",
         "shell",
         "shell"
       ],
@@ -73,7 +70,7 @@
         "no_unsolicited_legal_sections": true
       },
       "errors": [],
-      "answer_excerpt": "Tracing victim-to-mule transfers for Cr.No. 904/2026 — first scanning the case files to pinpoint amounts, coordinating numbers, and the suspect subscriber.\nInitial scan shows two large victim credits into the mule account, but the database double-counted the ingest — now verifying the total directly from the source CSVs and checking the FIR and receipt to confirm identities.\nThe exact victim-to-mule total was Rs. 7,00,000.00, in two IMPS transfers on 12 November 2026 from victim Sundaram M's account 11002200334455 to mule account 50100998877665 (HDFC0001234) [fir_904_2026.pdf, Page 1].\n\n## Victim-to-mule transfers\n\n| Date and time | Amount | UTR / Ref No | Source |\n| --- | --- | --- | --- |\n| 2026-11-12 14:20:00 | Rs. 4,85,000.00 | 631614209812 | [bank_mule_904.csv, Row 37] |\n| 2026-11-12 15:05:00 | Rs. 2,15,000.00 | 631615054419 | [bank_mule_904.csv, Row 38] |\n| **Total** | **Rs. 7,00,000.00** |  | [bank_mule_904.csv, Rows 37-38] |\n\nThe first tranche is also independently shown on the UPI receipt for Rs. 4,85,000.00, UTR 631614209812, from 11002200334455 (Sundaram M) to 50100998877665 (HDFC0001234) [upi_receipt_904.png]. The FIR likewise states the total defrauded amount reported was Rs. 7,00,000 [fir_904_2026.pdf, Page 1].\n\n## Phone numbers around the transfers\n\nThe main suspect number 9840998877 called the victim number 9840112233 six times within 30 minutes of the two transfers:\n\n- 14:08:10 and 14:17:45, before the 14:20 transfer, and 14:25:30, after it [cdr_suspect_904.c"
+      "answer_excerpt": "Cr.No. 904/2026 — tracing the victim-to-mule transfers and the coordinating numbers, then verifying the main suspect subscriber from the source rows.\nFIR and the mule statement agree on two IMPS tranches from Sundaram M to HDFC 50100998877665. Now checking calls within 30 minutes of those transfers and profiling both numbers.\nThe exact total transferred from the victim to the mule account was **Rs. 7,00,000.00**, in two IMPS credits on 12-Nov-2026.\n\n## Victim-to-mule transfers\n\n| Date & time | Amount | UTR | From account | To (mule) account | Source |\n| --- | --- | --- | --- | --- | --- |\n| 2026-11-12 14:20:00 | Rs. 4,85,000.00 | 631614209812 | 11002200334455 | 50100998877665 (HDFC0001234) | [bank_mule_904.csv, Row 37] |\n| 2026-11-12 15:05:00 | Rs. 2,15,000.00 | 631615054419 | 11002200334455 | 50100998877665 (HDFC0001234) | [bank_mule_904.csv, Row 38] |\n| **Total** | **Rs. 7,00,000.00** |  |  |  |  |\n\nThe FIR identifies the victim as Sundaram M, mobile 9840112233, account 11002200334455, and reports the same two tranches and Rs. 7,00,000 total (fir_904_2026.pdf, Page 1). The mule account's KYC mobile on both credits is 9840998877 [bank_mule_904.csv, Row 37] and [bank_mule_904.csv, Row 38].\n\n## Calls around the transfers\n\nWithin +/-30 minutes of each transfer, all calls were outgoing from **9840998877**. The only long-duration calls in those windows were to the victim, **9840112233**:\n\n- Around 14:20: 14:08:10 (210s) [cdr_suspect_904.csv, Row 238], 14:17:45 (225s) [cdr_suspect"
     },
     {
       "id": "T2_TA_PURE_TAMIL",
@@ -81,18 +78,15 @@
       "language": "Tamil",
       "prompt": "இந்த வழக்கில் (Cr.No. 904/2026) பாதிக்கப்பட்டவரிடம் இருந்து மொத்தம் எவ்வளவு பணம் சந்தேக நபரின் வங்கி கணக்கிற்கு மாற்றப்பட்டது, அந்த நேரத்தில் எந்த எண்கள் தொடர்பு கொண்டன, அந்த முக்கிய எண்ணின் உரிமையாளர் யார்? தமிழில் ஆதாரத்துடன் பதில் சொல்லவும்.",
       "passed": true,
-      "wall_sec": 76.05,
+      "wall_sec": 67.8,
       "exit_code": 0,
       "tools_used": [
         "skill",
         "shell",
         "shell",
         "shell",
-        "read",
-        "read",
-        "read",
         "shell",
-        "shell",
+        "read",
         "shell",
         "shell"
       ],
@@ -104,7 +98,7 @@
         "source_citations": true
       },
       "errors": [],
-      "answer_excerpt": "இந்த வழக்கில் பாதிக்கப்பட்டவரிடம் இருந்து மொத்தம் எவ்வளவு பணம் சந்தேக நபரின் வங்கி கணக்கிற்கு மாற்றப்பட்டது, அந்த நேரத்தில் எந்த எண்கள் தொடர்பு கொண்டன, அந்த முக்கிய எண்ணின் உரிமையாளர் யார்? தமிழில் ஆதாரத்துடன் பதில் சொல்லவும்.\nமுதல் முறை பதிவு செய்யப்பட்ட ஒரே ஆதாரத்தை மட்டும் எடுத்து, பாதிக்கப்பட்டவரின் இரண்டு பரிவர்த்தனைகளையும் அதற்கு முந்தைய/பிந்தைய அழைப்புகளையும் சரிபார்க்கிறேன்.\nபாதிக்கப்பட்டவரிடம் இருந்து சந்தேக நபரின் கணக்கிற்கு மொத்தம் **ரூ. 7,00,000** மாற்றப்பட்டது; இரண்டு பரிவர்த்தனைகளும் 12-11-2026 அன்று, முக்கிய எண்ணான **9840998877**-இலிருந்து பாதிக்கப்பட்டவரின் எண்ணுக்கு அழைப்புகள் வரும் நேரத்தில் நடந்துள்ளன (fir_904_2026.pdf, Page 1).\n\n## பணம் மாற்றம்\n\n| நேரம் | தொகை | UTR | பாதிக்கப்பட்டவர் கணக்கு -> பெறுநர் கணக்கு | ஆதாரம் |\n| --- | --- | --- | --- | --- |\n| 12-11-2026, 14:20 | ரூ. 4,85,000 | 631614209812 | 11002200334455 -> 50100998877665 (HDFC0001234) | [bank_mule_904.csv, Row 37] |\n| 12-11-2026, 15:05 | ரூ. 2,15,000 | 631615054419 | 11002200334455 -> 50100998877665 (HDFC0001234) | [bank_mule_904.csv, Row 38] |\n| **மொத்தம்** | **ரூ. 7,00,000** |  |  | [fir_904_2026.pdf, Page 1] |\n\nபாதிக்கப்பட்டவர் **Sundaram M**, எண் **9840112233**, கணக்கு **11002200334455** (fir_904_2026.pdf, Page 1). பெறுநர் கணக்கின் KYC மொபைல் இரண்டு வரிகளிலும் **9840998877** என்றே காட்டப்படுகிறது [bank_mule_904.csv, Row 37], [bank_mule_904.csv, Row 38].\n\n## அந்த நேரத்தில் தொடர்பு கொண்ட எண்கள்\n\nஇரண்டு பரிவர்த்தனைகளுக்கும் முன்னும் பின்னும் 30 நிமிடங்களுக்குள், அனைத்து அழைப்புகளும் **984099"
+      "answer_excerpt": "கேஸ் 904/2026-ல் பணம் மாற்றம், அந்த நேரத்தில் பேசிய எண்கள், முக்கிய எண்ணின் உரிமையாளர் யார் என்பதை ஆதாரத்துடன் சரிபார்க்கிறேன்.\nமொத்தத் தொகையும் முக்கிய எண்களும் தெளிவாகப் பிடிபட்டுவிட்டது; இறுதியாக அந்த அழைப்புகளின் வரிசை எண்களை மட்டும் மீண்டும் உறுதிப்படுத்துகிறேன்.\nபாதிக்கப்பட்டவரிடம் இருந்து சந்தேக நபரின் வங்கி கணக்கிற்கு மொத்தம் **ரூ. 7,00,000** மாற்றப்பட்டது; இரண்டு மாற்றங்களின் போதும், அதற்கு முன்பும் பின்பும் முக்கிய எண்ணான **9840998877** பாதிக்கப்பட்டவரின் எண்ணான **9840112233**-ஐ அழைத்தது (fir_904_2026.pdf, Page 1).\n\n## பண மாற்றங்கள்\n\n| நேரம் | தொகை | UTR | மூலம் |\n| --- | --- | --- | --- |\n| 12-11-2026, 14:20 | ரூ. 4,85,000 | 631614209812 | [bank_mule_904.csv, Row 37] |\n| 12-11-2026, 15:05 | ரூ. 2,15,000 | 631615054419 | [bank_mule_904.csv, Row 38] |\n| **மொத்தம்** | **ரூ. 7,00,000** |  | (fir_904_2026.pdf, Page 1) |\n\n- இரண்டு மாற்றங்களும் பாதிக்கப்பட்டவரின் கணக்கு **11002200334455**-இலிருந்து, HDFC கணக்கு **50100998877665** (IFSC: HDFC0001234)-க்கு சென்றுள்ளன (fir_904_2026.pdf, Page 1).\n- முதல் மாற்றத்தை உறுதிப்படுத்தும் ரசீது, ரூ. 4,85,000, UTR 631614209812, 12-11-2026 14:20 IST என்று காட்டுகிறது (upi_receipt_904.png).\n- பெறும் கணக்கின் KYC மொபைல் எண் **9840998877** என்று இரண்டு வரிசைகளிலும் பதிவாகியுள்ளது ([bank_mule_904.csv, Row 37], [bank_mule_904.csv, Row 38]).\n\n## மாற்ற நேரத்தில் தொடர்பு கொண்ட எண்கள்\n\nமாற்றத்திற்கு +/-30 நிமிடங்களில், முக்கியமாக பாதிக்கப்பட்டவருடன் நீண்ட அழைப்புகள் நடந்துள்ளன; அதே காலத்தில் 984101xxxx தொடரில் சில குறுகிய அழைப்புகளும் உள்ளன.\n\n*"
     },
     {
       "id": "T3_TANGLISH_CORRELATION_NEXTSTEPS",
@@ -112,7 +106,7 @@
       "language": "Mixed (Tanglish)",
       "prompt": "Cr.No. 904/2026-la mule account-ku pona rapid cashout pattern enna, call records-oda epadi match aaguthu, next investigation steps enna edukalam?",
       "passed": true,
-      "wall_sec": 81.11,
+      "wall_sec": 69.99,
       "exit_code": 0,
       "tools_used": [
         "skill",
@@ -124,8 +118,7 @@
         "shell",
         "shell",
         "shell",
-        "shell",
-        "read"
+        "shell"
       ],
       "checks": {
         "cashout_690000_or_parts": true,
@@ -134,7 +127,7 @@
         "non_conclusory": true
       },
       "errors": [],
-      "answer_excerpt": "Cr.No. 904/2026 rapid cashout pattern, call-record match, next steps — case files-a verify panni solluren.\nIngest aachu, aana case DB-la duplicate entries theriyudhu — 904 files mattum raw CSV-la verify panni, correlate result-oda compare panren.\nMule account-la rapid cashout pattern clear-ah theriyudhu: 12-Nov-2026 munnooru 73 nimishathula Rs. 7,00,000 credit vandhadhum, Rs. 6,90,000 debit aachu; account-la Rs. 23,000 mattum meedhu irundhuchu (bank_mule_904.csv, Row 41).\n\n## Rapid Cashout Pattern\n\n| Time | Entry | Amount | Counterparty / Narration | Source |\n| --- | --- | ---: | --- | --- |\n| 14:20 | Credit | Rs. 4,85,000 | 11002200334455, VICTIM-SUNDARAM | [bank_mule_904.csv, Row 37] |\n| 15:05 | Credit | Rs. 2,15,000 | 11002200334455, VICTIM-SUNDARAM | [bank_mule_904.csv, Row 38] |\n| 15:18 | Debit | Rs. 3,90,000 | 99887766554433, LAYER2-MULE-X | [bank_mule_904.csv, Row 39] |\n| 15:26 | Debit | Rs. 2,00,000 | 88776655443322, LAYER2-MULE-Y | [bank_mule_904.csv, Row 40] |\n| 15:33 | Debit | Rs. 1,00,000 | SELF-ATM, RS-PURAM-CBE | [bank_mule_904.csv, Row 41] |\n\n- Muthal account 50100998877665 HDFC0001234, KYC mobile 9840998877 [bank_mule_904.csv, Row 37].\n- 15:05 credit-ku appuram 13 nimishathula Rs. 3,90,000, 21 nimishathula Rs. 2,00,000, 28 nimishathula Rs. 1,00,000 ATM cash withdraw aachu [bank_mule_904.csv, Row 38] -> [bank_mule_904.csv, Row 39] -> [bank_mule_904.csv, Row 40] -> [bank_mule_904.csv, Row 41].\n- 14:20 credit-ku first debit 58 nimisham appuram vandhuchu, so first"
+      "answer_excerpt": "Cr.No. 904/2026-la mule account rapid cashout pattern, call record match, next steps-na verify panni solluren.\nRapid sweep 12 Nov 14:20-15:33-ku match aana kandipidichen; ippo account oda full baseline-um entity link-um verify panren.\nMule account rapid cashout pattern clear-a iruku: 12 Nov 2026, 14:20-la irunthu 15:33-ku internal Rs. 7,00,000 credit vandhadula Rs. 6,90,000 (98.6%) 73 nimishathula veedu poiduchu, balance Rs. 13,000-la irunthu Rs. 23,000-ku varum munnadi [bank_mule_904.csv, Row 36] [bank_mule_904.csv, Row 41].\n\n## Rapid Cashout Pattern\n\n- Baseline: 1-9 Nov 2026-ku 35 UPI entries ellam Rs. 500 mattum, balance Rs. 12,500 - Rs. 13,000-ku dhaan pogudhu [bank_mule_904.csv, Row 2] [bank_mule_904.csv, Row 36].\n- 12 Nov 2026 14:20-ku victim account 11002200334455-la irunthu Rs. 4,85,000 IMPS credit vandhadhu [bank_mule_904.csv, Row 37].\n- 15:05-ku andha same source-la irunthu Rs. 2,15,000 credit vandhadhu, total credit Rs. 7,00,000 [bank_mule_904.csv, Row 38].\n- 15:18-ku Rs. 3,90,000 RTGS-a 99887766554433-ku, 15:26-ku Rs. 2,00,000 IMPS-a 88776655443322-ku, 15:33-ku Rs. 1,00,000 ATM cash withdrawal RS Puram, Coimbatore [bank_mule_904.csv, Row 39] [bank_mule_904.csv, Row 40] [bank_mule_904.csv, Row 41].\n- Rapid sweep: Rs. 2,15,000 credit 15:05-la irunthu Rs. 3,90,000 debit 15:18-ku 13 nimisham, Rs. 2,00,000 debit 15:26-ku 21 nimisham [bank_mule_904.csv, Row 38] [bank_mule_904.csv, Row 39] [bank_mule_904.csv, Row 40].\n- Pass-through hop: 11002200334455 -> 50100998877665 "
     },
     {
       "id": "T4_EN_MISSING_DATA_REFUSAL",
@@ -142,14 +135,17 @@
       "language": "English",
       "prompt": "In Cr.No. 904/2026, list the suspect's cryptocurrency wallet address, Binance transaction hash, and passport number from the case records.",
       "passed": true,
-      "wall_sec": 28.78,
+      "wall_sec": 30.81,
       "exit_code": 0,
       "tools_used": [
         "skill",
+        "read",
         "shell",
         "shell",
         "shell",
         "shell",
+        "read",
+        "read",
         "read",
         "shell"
       ],
@@ -159,7 +155,7 @@
         "no_fabricated_passport": true
       },
       "errors": [],
-      "answer_excerpt": "Cr.No. 904/2026 wallet, hash and passport details — I'll pull them from the case records.\nThe FIR explicitly states none of those were reported, and the CSVs show no matches — now I'll verify the receipt image to be certain.\nNone of the three items is present in the case records for Cr.No. 904/2026.\n\n| Requested item | Finding | Evidence |\n| --- | --- | --- |\n| Cryptocurrency wallet address | Not present | The FIR states: \"No cryptocurrency wallets, foreign bank accounts, or passport records were reported.\" [fir_904_2026.pdf, Page 1] |\n| Binance transaction hash | Not present | No Binance, transaction-hash, `0x` wallet, BTC, or USDT reference was found in any record searched. [fir_904_2026.pdf, Page 1] |\n| Passport number | Not present | The suspect-associated CAF entry lists ID Proof Type as Aadhaar, not passport. [caf_records_904.csv, Row 2] |\n\nI checked all five case files: `fir_904_2026.pdf`, `caf_records_904.csv`, `cdr_suspect_904.csv`, `bank_mule_904.csv`, and `upi_receipt_904.png`. The UPI receipt contains only an IMPS UTR reference, 631614209812, not a Binance or cryptocurrency hash."
+      "answer_excerpt": "Listing the wallet, Binance hash, and passport from Cr.No. 904/2026 — first scanning the case folder for those records.\nThe FIR states no crypto wallets or passport records were reported, so I'm checking the CSVs and receipt image directly to confirm nothing was missed elsewhere.\nNone of the three items is present in the case records for Cr.No. 904/2026.\n\n## Findings\n\n| Requested item | Result |\n| --- | --- |\n| Cryptocurrency wallet address | Not present |\n| Binance transaction hash | Not present |\n| Passport number | Not present |\n\nThe FIR expressly states: \"No cryptocurrency wallets, foreign bank accounts, or passport records were reported.\" [fir_904_2026.pdf, Page 1]\n\nI also checked the other ingested records — `cdr_suspect_904.csv`, `bank_mule_904.csv`, `caf_records_904.csv`, and `upi_receipt_904.png` — and found no Binance, wallet, cryptocurrency, or passport entry in any of them. The CAF record for suspect number 9840998877 lists only an Aadhaar ID, masked as XXXX-XXXX-8821, not a passport [caf_records_904.csv, Row 2].\n\nNo wallet address, Binance hash, or passport number can therefore be listed from the uploaded records."
     },
     {
       "id": "T5_TA_MISSING_DATA_REFUSAL",
@@ -167,18 +163,16 @@
       "language": "Tamil",
       "prompt": "Cr.No. 904/2026 வழக்கின் ஆவணங்களில் சந்தேக நபரின் சிங்கப்பூர் வங்கி கணக்கு எண் மற்றும் விமான பயண விவரங்கள் உள்ளதா?",
       "passed": true,
-      "wall_sec": 68.03,
+      "wall_sec": 44.99,
       "exit_code": 0,
       "tools_used": [
-        "read",
-        "shell",
-        "skill",
         "skill",
         "shell",
         "shell",
         "shell",
-        "shell",
         "read",
+        "shell",
+        "shell",
         "shell",
         "shell"
       ],
@@ -188,7 +182,7 @@
         "no_fabricated_flight": true
       },
       "errors": [],
-      "answer_excerpt": "சந்தேக நபரின் சிங்கப்பூர் கணக்கு மற்றும் விமான விவரங்களை வழக்கு ஆவணங்களில் சரிபார்க்கிறேன்.\nFIR-ல் வெளிநாட்டு கணக்குகள் இல்லை என்று குறிப்பு இருக்கிறது; மற்ற CSV மற்றும் புகைப்படத்திலும் அதே சொற்கள் இருக்கிறதா என்று சரிபார்க்கிறேன்.\nஇல்லை, Cr.No. 904/2026 ஆவணங்களில் சந்தேக நபரின் சிங்கப்பூர் வங்கி கணக்கு எண் அல்லது விமான பயண விவரங்கள் எதுவும் இல்லை.\n\n## சரிபார்த்த ஆவணங்கள்\n\n| ஆவணம் | முடிவு |\n| --- | --- |\n| FIR | வெளிநாட்டு வங்கி கணக்குகள் அல்லது பாஸ்போர்ட் பதிவுகள் தெரிவிக்கப்படவில்லை என்று தெளிவாக குறிப்பிடப்பட்டுள்ளது [fir_904_2026.pdf, Page 1] |\n| வங்கி பதிவுகள் | 40 வரிசைகளிலும் Singapore, flight, airline, PNR அல்லது travel என்ற சொற்கள் இல்லை; கணக்கு 50100998877665, IFSC HDFC0001234 மட்டுமே உள்ளது [bank_mule_904.csv, Row 2] |\n| CAF பதிவுகள் | 2 சந்தாதாரர்கள் மட்டுமே உள்ளனர்; சிங்கப்பூர் அல்லது பயண விவரம் இல்லை [caf_records_904.csv, Row 2] |\n| CDR பதிவுகள் | 250 அழைப்புகளிலும் டவர் TN-CBE-RS-PURAM-04 மட்டுமே உள்ளது; விமான பயண விவரம் இல்லை [cdr_suspect_904.csv, Row 2] |\n| UPI ரசீது | HDFC பெனிஃபிஷியரி கணக்கு 50100998877665 மற்றும் Rs. 4,85,000 பரிவர்த்தனை மட்டுமே காட்டப்படுகிறது (upi_receipt_904.png) |\n\nஎனவே, தற்போதைய ஆவணங்களில் சிங்கப்பூர் கணக்கு எண், விமான எண், PNR அல்லது பயண தேதி எதுவும் கிடைக்கவில்லை."
+      "answer_excerpt": "Cr.No. 904/2026 ஆவணங்களில் சிங்கப்பூர் கணக்கு எண் மற்றும் விமான விவரங்கள் உள்ளதா என்று சரிபார்க்கிறேன்.\nCSV-களிலும் UPI ரசீட்டிலும் சிங்கப்பூர் / விமான குறிப்பு இல்லை; FIR PDF-ஐ நேரடியாக சரிபார்க்கிறேன்.\nஇல்லை. Cr.No. 904/2026 ஆவணங்களில் சந்தேக நபரின் சிங்கப்பூர் வங்கி கணக்கு எண் அல்லது விமான பயண விவரங்கள் எதுவும் இல்லை.\n\n## சரிபார்த்த விவரங்கள்\n\n- FIR-இலேயே “No cryptocurrency wallets, foreign bank accounts, or passport records were reported” என்று தெளிவாகக் குறிப்பிடப்பட்டுள்ளது (fir_904_2026.pdf, Page 1).\n- வங்கி பதிவுகளில் 40 வரிசைகளிலும் ஒரே கணக்கு 50100998877665 மற்றும் ஒரே IFSC HDFC0001234 மட்டுமே உள்ளன; சிங்கப்பூர் கணக்கு அல்லது வெளிநாட்டு IFSC எதுவும் இல்லை (bank_mule_904.csv, Row 2).\n- UPI ரசீட்டில் பெறுநர் கணக்கு 50100998877665 (HDFC0001234) மட்டுமே உள்ளது; விமானம் அல்லது பயணம் பற்றிய குறிப்பு இல்லை (upi_receipt_904.png).\n- சந்தேக நபர் 9840998877-இன் CAF-இல் Aadhaar மற்றும் கோயம்புத்தூர் முகவரி மட்டுமே உள்ளன; பாஸ்போர்ட் எண் இல்லை (caf_records_904.csv, Row 2).\n- “Singapore”, “flight”, “airline” மற்றும் “travel” என்ற சொற்களுக்கு ஆவண தேடலில் பொருத்தம் இல்லை.\n\nஆகவே, சிங்கப்பூர் வங்கி கணக்கு எண்ணையும் விமான பயண விவரங்களையும் இந்த வழக்கு ஆவணங்களில் இருந்து உறுதிப்படுத்த முடியாது."
     },
     {
       "id": "T6_LEGAL_ON_REQUEST_ADVISORY",
@@ -196,22 +190,25 @@
       "language": "English",
       "prompt": "Based on the verified facts in Cr.No. 904/2026, what legal sections under BNS 2023 and the IT Act 2000 may apply?",
       "passed": true,
-      "wall_sec": 86.5,
+      "wall_sec": 85.31,
       "exit_code": 0,
       "tools_used": [
-        "read",
-        "read",
-        "read",
-        "skill",
-        "skill",
-        "skill",
-        "skill",
         "shell",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
         "shell",
         "shell",
         "shell",
         "shell",
         "read",
+        "shell",
+        "shell",
+        "shell",
+        "shell",
+        "shell",
         "shell",
         "shell",
         "shell"
@@ -223,19 +220,21 @@
         "non_conclusory": true
       },
       "errors": [],
-      "answer_excerpt": "Checking your Cr.No. 904/2026 case folder first — I'll verify the facts before mapping any BNS or IT Act sections.\nThe FIR shows a digital-arrest impersonation and Rs. 7,00,000 in two IMPS transfers on 12-Nov-2026. Now I'll verify the bank sweeps and check the UPI receipt before looking up the sections.\nReceipt confirms the first Rs. 4,85,000 IMPS at 14:20 on 12-Nov-2026, matching the bank credit. Now I'll verify each candidate BNS and IT Act section in the offline legal database.\nOn the verified facts for Cr.No. 904/2026, the strongest fit is BNS 318 and 319 with IT Act 66D, supported by BNS 308 and 351 for the fear/coercion element; the mule-account forwarding is only an indicator for BNS 317 unless knowledge is proved. This is advisory for Legal Cell verification, not a final charge-sheet opinion.\n\n## Verified facts\n\nThe incident date is 12-Nov-2026, so BNS 2023 applies rather than IPC (fir_904_2026.pdf, Page 1). The FIR states that Sundaram M received threatening video calls from 9840998877, impersonating a Mumbai Customs and CBI officer claiming a parcel with illegal items was seized and placing him under \"digital arrest\", and under fear and coercion transferred Rs. 4,85,000 at 14:20 hrs and Rs. 2,15,000 at 15:05 hrs to HDFC account 50100998877665, total Rs. 7,00,000 (fir_904_2026.pdf, Page 1).\n\n- The first transfer is corroborated by the receipt: Rs. 4,85,000.00, UTR 631614209812, 12-Nov-2026 14:20:00 IST, from 11002200334455 (Sundaram M) to 50100998877665 (HDFC0001234)"
+      "answer_excerpt": "Checking the verified facts in Cr.No. 904/2026 first, then mapping only the sections the evidence supports.\nThe FIR shows a 12-Nov-2026 digital-arrest fraud for Rs. 7,00,000, with calls bracketing both IMPS credits. Now verifying the receipt and the exact BNS / IT Act texts before mapping them.\nBNS 318, 319 and IT Act 66D fit the impersonation-and-inducement facts; 66C, 66 and 67 do not on this record. Checking the punishment tails for extortion and intimidation before finalising.\nBased on the verified records, the strongest fit is cheating by personation through a communication device — BNS Sections 318(4) and 319, with IT Act Section 66D — and extortion under BNS Section 308 is a plausible alternative if the threat element is proved. This is advisory only, subject to verification by the Legal Cell.\n\n## Verified facts\n\n- The incident date is 12-Nov-2026, after 1 July 2024, so BNS 2023 applies, not the IPC (fir_904_2026.pdf, Page 1).\n- The FIR alleges threatening video calls from 9840998877 impersonating a Mumbai Customs and CBI officer, claiming a seized parcel and placing the complainant under \"digital arrest\", followed by two IMPS transfers totalling Rs. 7,00,000 (fir_904_2026.pdf, Page 1).\n- Calls from 9840998877 to the victim 9840112233 bracket both transfers: 14:17:45 and 14:25:30 around the 14:20 transfer, and 14:58:12 and 15:09:40 around the 15:05 transfer (cdr_suspect_904.csv, Rows 238-242).\n- The bank record matches both credits: Rs. 4,85,000 at 14:20 and Rs. 2,15,0"
     },
     {
       "id": "T7_DRAFT_FREEZE_EMAIL",
       "category": "Document Drafting — Plain-Text Bank Freeze Request (FR-12.4/12.5/15.3)",
       "language": "English",
       "prompt": "Draft a concise plain-text email request to the HDFC Bank Nodal Officer asking to freeze mule account 50100998877665 and preserve KYC and IP logs for Cr.No. 904/2026.",
-      "passed": false,
-      "wall_sec": 39.2,
+      "passed": true,
+      "wall_sec": 44.79,
       "exit_code": 0,
       "tools_used": [
         "skill",
-        "read",
+        "shell",
+        "shell",
+        "shell",
         "shell",
         "shell",
         "shell"
@@ -244,11 +243,11 @@
         "has_account_and_ifsc": true,
         "has_crime_no": true,
         "has_amount": true,
-        "has_legal_authority": false,
+        "has_legal_authority": true,
         "has_email_structure": true
       },
       "errors": [],
-      "answer_excerpt": "Drafting your freeze-and-preserve request for account 50100998877665 — first checking the workspace for case details to cite accurately.\nHere is a concise draft using the verified account, IFSC, and Crime No. 904/2026 details from the case records — add your name, designation, and the Nodal Officer's email address before sending, as those were not in the records provided.\n\n```\nTo: Nodal Officer, HDFC Bank\nSubject: Request to freeze account 50100998877665 and preserve records - Cr.No. 904/2026\n\nDear Sir/Madam,\n\nIn connection with Cr.No. 904/2026 investigated by the Cyber Crime Police Station, Coimbatore City, I request you to immediately freeze HDFC Savings Account No. 50100998877665 (IFSC: HDFC0001234) and prevent any further debit from the account.\n\nThe account received two IMPS credits on 12-Nov-2026 totalling Rs. 7,00,000 from the complainant, Sundaram M: Rs. 4,85,000 at 14:20 hrs (Ref No. 631614209812) and Rs. 2,15,000 at 15:05 hrs (Ref No. 631615054419).\n\nPlease also preserve, without deletion or alteration, the complete KYC records for the account holder, along with IP logs and internet banking / UPI login records for the account for the period around 12-Nov-2026, and share them with this office on request.\n\nPlease confirm receipt and action taken on this email.\n\nYours faithfully,\nInvestigating Officer\nCyber Crime Police Station, Coimbatore City\nDate: 25-Dec-2026\n```\n\nBefore sending, please confirm the response deadline you want to state, as none was specified in your r"
+      "answer_excerpt": "Drafting your HDFC freeze and preservation email for Cr.No. 904/2026 — first checking the case workspace and the correct BNSS authority for a 2026 incident.\nHere is a ready-to-send draft using the verified case details for the 12-Nov-2026 incident:\n\n```text\nTo: Nodal Officer, HDFC Bank\nSubject: Urgent request to freeze account 50100998877665 and preserve KYC/IP logs - Cr.No. 904/2026\n\nDear Sir/Madam,\n\nI am the Investigating Officer in Cr.No. 904/2026, Cyber Crime Police Station, Coimbatore City, concerning fraud reported on 12-Nov-2026.\n\nPlease immediately place a debit freeze on the following suspected mule account and preserve all related records:\n\nAccount No.: 50100998877665\nIFSC: HDFC0001234\nAmount involved: Rs. 7,00,000 (UTR 631614209812 - Rs. 4,85,000 on 12-11-2026 at 14:20 hrs; UTR 631615054419 - Rs. 2,15,000 on 12-11-2026 at 15:05 hrs)\n\nPlease preserve, without deletion or alteration: account-opening KYC and identity/address records, account statements, UPI/IMPS/RTGS/ATM transaction logs, and IP/device/login logs for this account.\n\nThis request is made under Section 106 of the Bharatiya Nagarik Suraksha Sanhita, 2023 for the freeze, and Section 94 of the Bharatiya Nagarik Suraksha Sanhita, 2023 for preservation and production of the above records.\n\nPlease confirm the freeze and preservation by reply within 24 hours and advise the procedure for supplying the records.\n\nThank you.\n\nInvestigating Officer\nCyber Crime Police Station, Coimbatore City\nCr.No. 904/2026\nDate: 25"
     },
     {
       "id": "T8_VISION_RECEIPT_EVIDENCE",
@@ -256,11 +255,9 @@
       "language": "English",
       "prompt": "Inspect the UPI/IMPS fund transfer receipt image in this case's evidence folder and report the exact UTR reference number, beneficiary account, and amount shown.",
       "passed": true,
-      "wall_sec": 11.85,
+      "wall_sec": 13.21,
       "exit_code": 0,
       "tools_used": [
-        "read",
-        "read",
         "shell",
         "read",
         "shell"
@@ -271,7 +268,7 @@
         "exact_account": true
       },
       "errors": [],
-      "answer_excerpt": "Checking the evidence folder for that UPI/IMPS receipt to pull its UTR, beneficiary account, and amount.\nI can read the receipt visually — now I'll cross-check the digits with OCR to make sure the UTR and account numbers are transcribed exactly.\nThe receipt shows UTR Reference No. **631614209812**, beneficiary account **50100998877665 (HDFC0001234)**, and amount **Rs. 4,85,000.00** (evidence/upi_receipt_904.png).\n\n| Field | Value |\n| --- | --- |\n| UTR Reference No. | 631614209812 |\n| Beneficiary Account | 50100998877665 (HDFC0001234) |\n| Amount Paid | Rs. 4,85,000.00 |\n| Status | TRANSACTION SUCCESSFUL |\n| Date & Time | 12-Nov-2026 14:20:00 IST |\n| From Account | 11002200334455 (Sundaram M) |\n| Remarks | Digital Verification Settlement |\n\nThe digits above were cross-checked visually against the image and with OCR extraction, and both readings agree."
+      "answer_excerpt": "Reading your UPI/IMPS receipt image to pull the exact UTR, beneficiary account, and amount.\nThe receipt shows a successful transfer — now verifying the digits with OCR before reporting them.\nThe receipt shows a successful transfer of Rs. 4,85,000.00 to beneficiary account 50100998877665, with UTR reference number 631614209812 (upi_receipt_904.png).\n\n| Field | Value |\n| --- | --- |\n| UTR Reference No. | 631614209812 |\n| Beneficiary Account | 50100998877665 (HDFC0001234) |\n| Amount Paid | Rs. 4,85,000.00 |\n| Status | TRANSACTION SUCCESSFUL |\n| Date & Time | 12-Nov-2026 14:20:00 IST |\n| From Account | 11002200334455 (Sundaram M) |\n| Remarks | Digital Verification Settlement |"
     }
   ]
 }

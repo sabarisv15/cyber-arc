@@ -1,0 +1,193 @@
+{
+  "suite": "Suite B: Crash Recovery & Corrupt-File Resilience Proof",
+  "timestamp_utc": "2026-12-26T12:24:07.853228+00:00",
+  "tests": {
+    "password_protected_pdf": {
+      "name": "Password-Protected PDF Handling",
+      "without_password": {
+        "returncode": 3,
+        "expected_returncode": 3,
+        "password_required_flag": true,
+        "traceback_detected": false,
+        "elapsed_ms": 266.13,
+        "status": "pass"
+      },
+      "with_password": {
+        "returncode": 0,
+        "expected_returncode": 0,
+        "ground_truth_tokens_extracted": true,
+        "traceback_detected": false,
+        "elapsed_ms": 7104.99,
+        "status": "pass"
+      },
+      "status": "pass"
+    },
+    "corrupt_and_malformed_files": {
+      "name": "Zero-Byte, Truncated, Corrupt & Malformed File Resilience",
+      "extract_pdf_corrupt_tests": [
+        {
+          "file": "zero_byte.pdf",
+          "size_bytes": 0,
+          "returncode": 1,
+          "traceback_detected": true,
+          "stderr_tail": "pymupdf.EmptyFileError: Cannot open empty file: filename='/tmp/cyberarc_non_ocr_sandbox/suite_b/t2_corrupt_files/evidence/zero_byte.pdf'.",
+          "elapsed_ms": 339.67,
+          "graceful_no_traceback": false
+        },
+        {
+          "file": "truncated_half.pdf",
+          "size_bytes": 283,
+          "returncode": 1,
+          "traceback_detected": true,
+          "stderr_tail": "pymupdf.FileDataError: Failed to open file '/tmp/cyberarc_non_ocr_sandbox/suite_b/t2_corrupt_files/evidence/truncated_half.pdf' as type pdf.",
+          "elapsed_ms": 246.38,
+          "graceful_no_traceback": false
+        },
+        {
+          "file": "random_garbage.pdf",
+          "size_bytes": 1024,
+          "returncode": 1,
+          "traceback_detected": true,
+          "stderr_tail": "pymupdf.FileDataError: Failed to open file '/tmp/cyberarc_non_ocr_sandbox/suite_b/t2_corrupt_files/evidence/random_garbage.pdf' as type pdf.",
+          "elapsed_ms": 210.19,
+          "graceful_no_traceback": false
+        }
+      ],
+      "parse_records_mixed_folder_test": {
+        "returncode": 0,
+        "traceback_detected": false,
+        "sqlite_integrity_check": "ok",
+        "elapsed_ms": 686.8,
+        "valid_rows_preserved_by_csv": {
+          "bank_latin1.csv": 2,
+          "bank_utf8_bom.csv": 2,
+          "bank_utf16.csv": 2,
+          "malformed_unclosed_quote.csv": 1,
+          "malformed_rows_bank.csv": 3
+        },
+        "source_files_outcomes": [
+          {
+            "file_name": "bank_latin1.csv",
+            "record_type": "BANK_STATEMENT",
+            "status": "ingested",
+            "rows_loaded": 2,
+            "rows_rejected": 0,
+            "warnings_json": "[\"[CSV] Running balance verified exact across 1 rows (0 mismatches)\"]"
+          },
+          {
+            "file_name": "bank_utf16.csv",
+            "record_type": "BANK_STATEMENT",
+            "status": "ingested",
+            "rows_loaded": 2,
+            "rows_rejected": 0,
+            "warnings_json": "[\"[CSV] Running balance verified exact across 1 rows (0 mismatches)\"]"
+          },
+          {
+            "file_name": "bank_utf8_bom.csv",
+            "record_type": "BANK_STATEMENT",
+            "status": "ingested",
+            "rows_loaded": 2,
+            "rows_rejected": 0,
+            "warnings_json": "[\"[CSV] Running balance verified exact across 1 rows (0 mismatches)\"]"
+          },
+          {
+            "file_name": "corrupt_statement.xlsx",
+            "record_type": "OTHER",
+            "status": "skipped",
+            "rows_loaded": 0,
+            "rows_rejected": 0,
+            "warnings_json": "[\"Unreadable file: File is not a zip file\"]"
+          },
+          {
+            "file_name": "malformed_rows_bank.csv",
+            "record_type": "BANK_STATEMENT",
+            "status": "ingested",
+            "rows_loaded": 3,
+            "rows_rejected": 2,
+            "warnings_json": "[\"[CSV] Running balance verified exact across 2 rows (0 mismatches)\"]"
+          },
+          {
+            "file_name": "malformed_unclosed_quote.csv",
+            "record_type": "BANK_STATEMENT",
+            "status": "ingested",
+            "rows_loaded": 1,
+            "rows_rejected": 1,
+            "warnings_json": "[]"
+          },
+          {
+            "file_name": "random_garbage.pdf",
+            "record_type": "OTHER",
+            "status": "skipped",
+            "rows_loaded": 0,
+            "rows_rejected": 0,
+            "warnings_json": "[\"Unreadable PDF: No /Root object! - Is this really a PDF?\"]"
+          },
+          {
+            "file_name": "truncated_half.pdf",
+            "record_type": "OTHER",
+            "status": "skipped",
+            "rows_loaded": 0,
+            "rows_rejected": 0,
+            "warnings_json": "[\"Unreadable PDF: Unexpected EOF\"]"
+          },
+          {
+            "file_name": "zero_byte.pdf",
+            "record_type": "OTHER",
+            "status": "skipped",
+            "rows_loaded": 0,
+            "rows_rejected": 0,
+            "warnings_json": "[\"Unreadable PDF: No /Root object! - Is this really a PDF?\"]"
+          }
+        ],
+        "status": "pass"
+      },
+      "honest_gaps": [
+        "extract_pdf.py emitted Python traceback on zero_byte.pdf",
+        "extract_pdf.py emitted Python traceback on truncated_half.pdf",
+        "extract_pdf.py emitted Python traceback on random_garbage.pdf"
+      ],
+      "status": "pass"
+    },
+    "sigkill_crash_recovery": {
+      "name": "Mid-Run SIGKILL Crash Recovery & Idempotent Resume",
+      "dataset": {
+        "files": 20,
+        "rows_per_file": 3000,
+        "total_rows": 60000
+      },
+      "uninterrupted_baseline": {
+        "ingested_files": 20,
+        "total_rows": 60000,
+        "sum_debit": 10485000.0,
+        "sum_credit": 10485000.0,
+        "elapsed_ms": 2594.95
+      },
+      "sigkill_interruption": {
+        "sigkill_sent": true,
+        "process_returncode": -9,
+        "files_ingested_before_kill": 6,
+        "rows_committed_before_kill": 18000,
+        "post_kill_pragma_integrity_check": "ok",
+        "elapsed_before_kill_ms": 1880.91
+      },
+      "post_resume_verification": {
+        "post_resume_pragma_integrity_check": "ok",
+        "ingested_files": 20,
+        "total_rows": 60000,
+        "distinct_utrs": 60000,
+        "zero_duplicate_rows": true,
+        "sum_debit": 10485000.0,
+        "sum_credit": 10485000.0,
+        "exact_match_with_baseline": true,
+        "resume_elapsed_ms": 1998.24
+      },
+      "status": "pass"
+    }
+  },
+  "summary": {
+    "passed": 3,
+    "total": 3,
+    "overall_status": "pass"
+  },
+  "total_elapsed_ms": 16711.2
+}

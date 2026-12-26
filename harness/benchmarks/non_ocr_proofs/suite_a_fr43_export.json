@@ -1,0 +1,105 @@
+{
+  "suite": "Suite A: FR-4.3 Officer Report Template & Multi-Format Export Proof",
+  "timestamp_utc": "2026-12-26T12:19:56.064095+00:00",
+  "case_metadata": {
+    "crime_no": "Cr.No. 142/2026",
+    "ncrp_ack": "33102260048192",
+    "total_fraud_inr": 1850000.0,
+    "reconciliation_variance_inr": 0.0
+  },
+  "live_legal_db_lookup": {
+    "db_path": "/home/user/workspace/cyber-harness/skills/indian-legal-core/data/legal.db",
+    "citations_retrieved": 6,
+    "sections": [
+      "BNS 318",
+      "BNS 319",
+      "IT_ACT 66C",
+      "IT_ACT 66D",
+      "BNSS 94",
+      "BNSS 106"
+    ],
+    "elapsed_ms": 379.59,
+    "status": "pass"
+  },
+  "exports": {
+    "pdf": {
+      "status": "pass",
+      "path": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_artifacts/TN_Police_Case_Report_CrNo_142_2026.pdf",
+      "size_bytes": 126791,
+      "sha256": "20566d8b0a6c7f8855471348c2e1fab8da5abf37a47be03d179e7614d990532b",
+      "page_count": 3,
+      "has_tamil_unicode": true,
+      "has_zero_variance_check": true,
+      "rendered_pngs": [
+        "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/pdf_page_1.png",
+        "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/pdf_page_2.png",
+        "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/pdf_page_3.png"
+      ],
+      "elapsed_ms": 761.07,
+      "renderer_stdout": "TAMIL PDF RENDERED | backend=libreoffice | output=/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_artifacts/TN_Police_Case_Report_CrNo_142_2026.pdf | bytes=126791 | pages=3"
+    },
+    "docx": {
+      "status": "pass",
+      "path": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_artifacts/TN_Police_Case_Report_CrNo_142_2026.docx",
+      "size_bytes": 40038,
+      "sha256": "32e79441949a32d9200909cbef540274aee2c23517f65c426809b329cfc19ef5",
+      "tables_count": 5,
+      "rendered_page_count": 2,
+      "rendered_pngs": [
+        "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/docx_page_1.png",
+        "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/docx_page_2.png"
+      ],
+      "elapsed_ms": 61.6
+    },
+    "xlsx": {
+      "status": "pass",
+      "path": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_artifacts/TN_Police_Case_Workbook_CrNo_142_2026.xlsx",
+      "size_bytes": 9591,
+      "sha256": "2b36ad06c5540eb461f3bcbdc911d3daf05bab680a2ff262b071b610f690f273",
+      "sheets": [
+        "Case Summary",
+        "Suspect Timeline",
+        "Bank Reconciliation"
+      ],
+      "recalc_result": {
+        "status": "success",
+        "total_errors": 0,
+        "error_summary": {},
+        "total_formulas": 19
+      },
+      "verified_values": {
+        "total_loss_inr": 1850000,
+        "total_frozen_inr": 1120000,
+        "total_siphoned_inr": 730000,
+        "reconciliation_variance_inr": 0
+      },
+      "elapsed_ms": 864.8
+    },
+    "email_and_md": {
+      "status": "pass",
+      "md_path": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_artifacts/TN_Police_Bank_Freeze_Notice_CrNo_142_2026.md",
+      "eml_path": "/home/user/workspace/cyber-harness/benchmarks/non_ocr_proofs/suite_a_artifacts/TN_Police_Bank_Freeze_Notice_CrNo_142_2026.eml",
+      "md_size_bytes": 2875,
+      "eml_size_bytes": 4429,
+      "md_sha256": "295817bca825e6a147ee831771b8f7674b4def135034300543685f7926d2c998",
+      "eml_sha256": "12790d77607957f5a05b68f760bcb47b60b124cabc1b0a84d0702297f7cca7af",
+      "unresolved_placeholders": [],
+      "elapsed_ms": 6.0
+    }
+  },
+  "visual_inspection": {
+    "status": "pass",
+    "pdf_pages": [
+      "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/pdf_page_1.png",
+      "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/pdf_page_2.png",
+      "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/pdf_page_3.png"
+    ],
+    "docx_pages": [
+      "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/docx_page_1.png",
+      "/tmp/cyberarc_non_ocr_sandbox/suite_a/renders/docx_page_2.png"
+    ],
+    "notes": "All 3 PDF pages and 2 DOCX pages rendered at 150 DPI and visually inspected: crisp Tamil+English Unicode (zero tofu boxes), clean borders/margins, zero clipped or overflowing text, zero orphan lines, Rs. 0.00 variance clearly visible."
+  },
+  "overall_status": "pass",
+  "total_elapsed_ms": 2874.07
+}
