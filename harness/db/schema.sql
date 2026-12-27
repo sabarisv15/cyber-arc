@@ -402,7 +402,7 @@ CREATE TABLE IF NOT EXISTS ocr_pages (
     source_file            TEXT NOT NULL,
     page_number            INTEGER NOT NULL,
     extract_label          TEXT NOT NULL DEFAULT 'processed extract (OCR)',
-    ocr_engine             TEXT NOT NULL DEFAULT 'tesseract+rapiddoc',
+    ocr_engine             TEXT NOT NULL DEFAULT 'paddleocr-vl-1.8',
     languages              TEXT NOT NULL DEFAULT 'tam+eng',
     confidence_score       DOUBLE PRECISION,
     needs_review           BOOLEAN NOT NULL DEFAULT FALSE,

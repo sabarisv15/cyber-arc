@@ -11,7 +11,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MANIFEST="${SCRIPT_DIR}/rapid_doc_models.sha256"
 ALLOW_OFFLINE_MODEL=0
 
 for arg in "$@"; do
@@ -119,22 +118,17 @@ else
   fail "Bubblewrap (bwrap) not found in PATH"
 fi
 
-# 5. RapidDoc 12/12 ONNX Model SHA256 Manifest Verification
-RAPID_DIR="${RAPID_DOC_MODEL_DIR:-$HOME/.cache/rapid_doc/models}"
-if [[ ! -d "$RAPID_DIR" && -d "/opt/arcnave/rapid_doc/models" ]]; then
-  RAPID_DIR="/opt/arcnave/rapid_doc/models"
-fi
-
-if [[ -d "$RAPID_DIR" && -f "$MANIFEST" ]]; then
-  if (cd "$RAPID_DIR" && sha256sum -c "$MANIFEST" --quiet 2>/dev/null); then
-    ok "All 12/12 RapidDoc ONNX models verified (SHA256 match in $RAPID_DIR)"
-  else
-    MISSING_LIST="$(cd "$RAPID_DIR" && sha256sum -c "$MANIFEST" 2>&1 | grep -v ': OK$' | head -n 12 || true)"
-    fail "RapidDoc ONNX manifest check failed in $RAPID_DIR:
-$MISSING_LIST"
-  fi
+# 5. PaddleOCR-VL-1.8 Sole Default Tier-2 OCR Service Check
+PADDLE_URL="${CYBERARC_PADDLEOCRVL_SERVICE_URL:-http://127.0.0.1:8119}"
+PADDLE_HEALTH="${PADDLE_URL%/}/health"
+if curl -fsS -m 3 "$PADDLE_HEALTH" >/dev/null 2>&1; then
+  ok "PaddleOCR-VL-1.8 local OCR service reachable at $PADDLE_HEALTH"
 else
-  fail "RapidDoc ONNX model directory missing ($RAPID_DIR) or manifest missing ($MANIFEST)"
+  if [[ "$ALLOW_OFFLINE_MODEL" -eq 1 ]]; then
+    warn "PaddleOCR-VL-1.8 service not running at $PADDLE_HEALTH yet (--allow-offline-model)"
+  else
+    fail "PaddleOCR-VL-1.8 service not reachable at $PADDLE_HEALTH (launch harness/specs/serve-local-models.sh)"
+  fi
 fi
 
 # 6 & 7. Python OCR/Office Libraries + System Binaries Tested INSIDE Bubblewrap
@@ -148,32 +142,25 @@ if [[ "$BWRAP_OK" -eq 1 ]]; then
   [[ -d /lib64 ]] && BWRAP_CMD+=(--ro-bind /lib64 /lib64)
   [[ -d /etc ]] && BWRAP_CMD+=(--ro-bind /etc /etc)
   [[ -d "$HOME/.local/lib" ]] && BWRAP_CMD+=(--ro-bind "$HOME/.local/lib" "$HOME/.local/lib")
-  [[ -d "$HOME/.cache/rapid_doc" ]] && BWRAP_CMD+=(--ro-bind "$HOME/.cache/rapid_doc" "$HOME/.cache/rapid_doc")
   [[ -n "${VIRTUAL_ENV:-}" && -d "$VIRTUAL_ENV" ]] && BWRAP_CMD+=(--ro-bind "$VIRTUAL_ENV" "$VIRTUAL_ENV")
   [[ -d "/opt/arcnave/venv" ]] && BWRAP_CMD+=(--ro-bind /opt/arcnave/venv /opt/arcnave/venv)
-  [[ -d "/opt/arcnave/rapid_doc" ]] && BWRAP_CMD+=(--ro-bind /opt/arcnave/rapid_doc /opt/arcnave/rapid_doc)
 fi
 
-PY_CHECK='import rapid_doc_rust, fitz, pdfplumber, openpyxl, docx, pptx, pandas, cv2, onnxruntime; print("OK")'
+PY_CHECK='import fitz, pdfplumber, openpyxl, docx, pptx, pandas, cv2, onnxruntime, bs4, rapidfuzz; print("OK")'
 if "${BWRAP_CMD[@]}" python3 -c "$PY_CHECK" >/dev/null 2>&1; then
-  ok "All Python OCR/PDF/Office libraries import cleanly${BWRAP_OK:+ inside bwrap}"
+  ok "All Python PDF/Office/CV libraries import cleanly${BWRAP_OK:+ inside bwrap}"
 else
   fail "Python library import check failed${BWRAP_OK:+ inside bwrap}"
 fi
 
 SYS_MISSING=()
-for bin in pdftoppm pdftotext tesseract libreoffice qpdf sqlite3 rg; do
+for bin in pdftoppm pdftotext libreoffice qpdf sqlite3 rg; do
   if ! "${BWRAP_CMD[@]}" which "$bin" >/dev/null 2>&1; then
     SYS_MISSING+=("$bin")
   fi
 done
 if [[ "${#SYS_MISSING[@]}" -eq 0 ]]; then
-  if "${BWRAP_CMD[@]}" tesseract --list-langs 2>&1 | grep -qx "tam"; then
-    ok "System binaries (pdftoppm, pdftotext, tesseract eng+tam, libreoffice, qpdf, sqlite3, rg) verified${BWRAP_OK:+ inside bwrap}"
-  else
-    ok "Core system binaries (pdftoppm, pdftotext, tesseract eng, libreoffice, qpdf, sqlite3, rg) verified${BWRAP_OK:+ inside bwrap}"
-    warn "tesseract-ocr-tam (Tamil language pack) not installed — run: sudo apt-get install -y tesseract-ocr-tam"
-  fi
+  ok "Core system binaries (pdftoppm, pdftotext, libreoffice, qpdf, sqlite3, rg) verified${BWRAP_OK:+ inside bwrap}"
 else
   fail "Missing system binaries${BWRAP_OK:+ inside bwrap}: ${SYS_MISSING[*]}"
 fi

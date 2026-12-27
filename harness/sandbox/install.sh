@@ -15,7 +15,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-PROVIDER_MODE="vllm"
+PROVIDER_MODE="muse15"
 SKIP_OPENCODE=0
 
 for arg in "$@"; do
@@ -58,7 +58,6 @@ if [[ -d "$ROOT_DIR/db" ]]; then
 fi
 case "$PROVIDER_MODE" in
   muse15)   cp "$ROOT_DIR/config/opencode.muse15.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
-  adaption) cp "$ROOT_DIR/config/opencode.adaption.example.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
   *)        cp "$ROOT_DIR/config/opencode.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
 esac
 
@@ -79,7 +78,7 @@ chmod +x \
   "$ROOT_DIR/sandbox/run-chat.sh" \
   "$ROOT_DIR/sandbox/run-server.sh" \
   "$ROOT_DIR/sandbox/install.sh" \
-  "$ROOT_DIR/specs/vllm-gemma4-serving.sh"
+  "$ROOT_DIR/specs/serve-local-models.sh"
 
 if [[ -f "$ROOT_DIR/windows/wsl-bootstrap.sh" ]]; then
   chmod +x "$ROOT_DIR/windows/wsl-bootstrap.sh"

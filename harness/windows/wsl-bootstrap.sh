@@ -49,8 +49,6 @@ sudo apt-get install -y --no-install-recommends \
   qpdf \
   ripgrep \
   sqlite3 \
-  tesseract-ocr \
-  tesseract-ocr-tam \
   unzip
 
 echo "[2/5] Installing pinned Python document/OCR/data libraries..."
@@ -99,6 +97,10 @@ export OPENCODE_SESSION_BWRAP="auto"
 export OMP_NUM_THREADS="4"
 export OPENBLAS_NUM_THREADS="4"
 export OPENCODE_LOG_LEVEL="ERROR"
+export CYBERARC_PADDLEOCRVL_SERVICE_URL="${CYBERARC_PADDLEOCRVL_SERVICE_URL:-http://127.0.0.1:8119}"
+export CYBERARC_VLM_FALLBACK_URL="${CYBERARC_VLM_FALLBACK_URL:-http://127.0.0.1:8080/v1}"
+export CYBERARC_VLM_FALLBACK_KEY="${CYBERARC_VLM_FALLBACK_KEY:-arcnave-local}"
+export CYBERARC_VLM_FALLBACK_MODEL="${CYBERARC_VLM_FALLBACK_MODEL:-muse-glimmer-1.5}"
 [[ -f "$HOME/.config/opencode/cyberarc-pg.env" ]] && source "$HOME/.config/opencode/cyberarc-pg.env"
 EOF
 
@@ -109,6 +111,10 @@ opencode service set env OPENCODE_SESSION_BWRAP auto >/dev/null 2>&1 || true
 opencode service set env OMP_NUM_THREADS 4 >/dev/null 2>&1 || true
 opencode service set env OPENBLAS_NUM_THREADS 4 >/dev/null 2>&1 || true
 opencode service set env OPENCODE_LOG_LEVEL ERROR >/dev/null 2>&1 || true
+opencode service set env CYBERARC_PADDLEOCRVL_SERVICE_URL http://127.0.0.1:8119 >/dev/null 2>&1 || true
+opencode service set env CYBERARC_VLM_FALLBACK_URL http://127.0.0.1:8080/v1 >/dev/null 2>&1 || true
+opencode service set env CYBERARC_VLM_FALLBACK_KEY arcnave-local >/dev/null 2>&1 || true
+opencode service set env CYBERARC_VLM_FALLBACK_MODEL muse-glimmer-1.5 >/dev/null 2>&1 || true
 if [[ -n "${CYBERARC_DATABASE_URL:-}" ]]; then
   opencode service set env CYBERARC_DATABASE_URL "$CYBERARC_DATABASE_URL" >/dev/null 2>&1 || true
   opencode service set env CYBERARC_PG_SOCKET_DIR "${CYBERARC_PG_SOCKET_DIR:-/var/run/postgresql}" >/dev/null 2>&1 || true
@@ -146,7 +152,7 @@ fi
 echo ""
 echo "[verify] Engine version   : $(opencode --version 2>/dev/null || echo 'check PATH')"
 echo "[verify] Bubblewrap       : $(bwrap --version 2>/dev/null || echo 'missing')"
-echo "[verify] Tesseract OCR    : $(tesseract --version 2>/dev/null | head -n 1 || echo 'missing')"
+echo "[verify] OCR Engine       : PaddleOCR-VL-1.8 (default http://127.0.0.1:8119)"
 echo "[verify] Python libraries : $(python3 -c 'import fitz, pdfplumber, openpyxl, docx, pptx; print("OK")' 2>/dev/null || echo 'check pip')"
 echo ""
 echo "[DONE] ArcNave Sandbox + Harness + Skills installed cleanly."

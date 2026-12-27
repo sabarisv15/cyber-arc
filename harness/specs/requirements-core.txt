@@ -1,6 +1,10 @@
 # Cross-Python compatible document, OCR, PostgreSQL, and data libraries (Ubuntu 22.04/24.04/26.04, Python 3.10-3.13+)
-# rapid-doc-rust is pinned to 0.1.2 to match the verified 12-model ONNX SHA256 manifest.
+# Production 3-Tier Document Intelligence Stack:
+#   Tier-1: PyMuPDF 2.0+ (pymupdf + pymupdf-layout) & pdfplumber
+#   Tier-2: Official PaddleOCR 3.8+ (PaddleOCR-VL-1.8, sole default OCR engine)
+#   Tier-3: Muse Glimmer 1.5 Q8_0 (arithmetic Rs. 0.00 ledger gate & Tamil rescue)
 bcrypt>=4.1.0
+beautifulsoup4>=4.12.0
 chardet>=5.2.0
 charset-normalizer>=3.3.0
 cryptography>=42.0.0
@@ -14,21 +18,21 @@ odfpy>=1.4.1
 onnxruntime>=1.18.0
 opencv-python>=4.9.0
 openpyxl>=3.1.2
+paddleocr>=3.8.0
 pandas>=2.2.0
 pdf2docx>=0.5.8
 pdfplumber>=0.11.0
 pillow>=10.3.0
 psycopg[binary]>=3.2.0
-pymupdf>=1.24.0
+pymupdf>=1.25.0
+pymupdf-layout>=1.0.0
 pypdf>=4.2.0
 pypdfium2>=4.30.0
 python-calamine>=0.3.0
 python-docx>=1.1.0
 python-pptx>=1.0.0
 pyxlsb>=1.0.10
-rapid-doc-rust==0.1.2
-rapid_table>=3.0.0
-rapidocr>=3.0.0
+rapidfuzz>=3.9.0
 reportlab>=4.1.0
 scipy>=1.13.0
 weasyprint>=62.0
