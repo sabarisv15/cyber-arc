@@ -1,14 +1,14 @@
 {
-  // OpenCode V2 Cybercrime Investigation Harness Configuration (Default: Offline vLLM Gemma 4 31B)
-  // Official docs: https://opencode.ai/docs/configure/config/
-  // Swap with config/opencode.adaption.example.jsonc for Adaption Labs API testing.
+  // ArcNave Cybercrime Investigation Harness Configuration (Meta Muse Glimmer 1.5 30B via local llama-server)
+  // ArcNave runtime configuration (Muse Glimmer 1.5)
+  // Model parameters: high reasoning, temp=1.0, top_p=0.95, top_k=64
   "$schema": "https://opencode.ai/config.json",
   "update": "disable",
-  "model": "vllm-gemma/gemma-4-31b-it#think",
+  "model": "muse15/muse-glimmer-1.5#high",
   "default_agent": "build",
 
   // Disable unused auto-detected providers AND built-in cross-session tools
-  // so Case B can never search, read, or message Case A's investigation history.
+  // so Chat B can never search, read, or message Chat A's history.
   "plugins": [
     "-opencode.provider.ollama",
     "-opencode.provider.lmstudio",
@@ -17,8 +17,6 @@
     "-opencode.tool.cross-session"
   ],
 
-  // Async background compaction (OpenCode v2.6.3 + Perplexity architecture):
-  // summarizes ahead of time in background while reusing prompt cache.
   "compaction": {
     "auto": true,
     "background": true,
@@ -28,12 +26,7 @@
     "buffer": "15%"
   },
 
-  // Prefix cache warming (OpenCode v2.6.3): keeps local vLLM KV cache warm
-  // every 4 minutes across pauses/long commands for up to 30 minutes.
-  "warming": {
-    "interval": "auto",
-    "duration": "30 minutes"
-  },
+  "warming": false,
 
   "tool_output": {
     "max_lines": 2000,
@@ -43,8 +36,8 @@
   "media": {
     "image": {
       "auto_resize": true,
-      "max_width": 2000,
-      "max_height": 2000,
+      "max_width": 1568,
+      "max_height": 1568,
       "max_base64_bytes": 5242880
     }
   },
@@ -69,13 +62,9 @@
     { "action": "edit", "resource": "/workspace/input/*", "effect": "deny" }
   ],
 
-  // Air-gapped & strict case-isolation policies:
-  // - Only allow configured offline vLLM provider
-  // - Block all cross-session history/prompt tools (opencode_session_*)
-  // - Block web search, fetch, browser, MCP, and codemode execute
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
-    { "action": "provider.use", "resource": "vllm-gemma", "effect": "allow" },
+    { "action": "provider.use", "resource": "muse15", "effect": "allow" },
     { "action": "tool.use", "resource": "opencode_session_*:*", "effect": "deny" },
     { "action": "tool.use", "resource": "execute:*", "effect": "deny" },
     { "action": "tool.use", "resource": "websearch:*", "effect": "deny" },
@@ -89,71 +78,51 @@
 
   "agents": {
     "build": {
-      "model": "vllm-gemma/gemma-4-31b-it#think"
+      "model": "muse15/muse-glimmer-1.5#high"
     }
   },
 
   "providers": {
-    "vllm-gemma": {
-      "name": "Gemma 4 31B IT (Offline vLLM)",
+    "muse15": {
+      "name": "ArcNave — Muse Glimmer 1.5 (GPU)",
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
-        // Set before running:
-        //   export VLLM_BASE_URL="http://127.0.0.1:8000/v1"
-        //   export VLLM_API_KEY="your-secret-api-key"
-        "baseURL": "{env:VLLM_BASE_URL}",
-        "apiKey": "{env:VLLM_API_KEY}"
+        // Set before running (GCloud default: http://127.0.0.1:8080/v1):
+        //   export MUSE_BASE_URL="http://127.0.0.1:8080/v1"
+        //   export MUSE_API_KEY="arcnave-local"
+        "baseURL": "{env:MUSE_BASE_URL}",
+        "apiKey": "{env:MUSE_API_KEY}"
       },
       "models": {
-        "gemma-4-31b-it": {
-          "modelID": "google/gemma-4-31B-it",
-          "name": "Gemma 4 31B IT (Offline vLLM)",
+        "muse-glimmer-1.5": {
+          "name": "arc 30B",
           "capabilities": {
             "tools": true,
             "input": ["text", "image"],
             "output": ["text"],
             "reasoning": {
               "supported": true,
-              "effort": ["low", "medium", "high"]
+              "effort": ["low", "medium", "high", "xhigh"]
             }
           },
           "limit": {
-            "context": 131072,
-            "input": 110000,
+            "context": 1048576,
+            "input": 1032192,
             "output": 16384
           },
           "compatibility": {
+            "reasoningField": "reasoning_content",
             "requireReasoning": true
           },
           "body": {
             "temperature": 1.0,
             "top_p": 0.95,
-            "top_k": 64
-          },
-          "variants": [
-            {
-              "id": "think",
-              "body": {
-                "temperature": 1.0,
-                "top_p": 0.95,
-                "top_k": 64,
-                "chat_template_kwargs": {
-                  "enable_thinking": true
-                }
-              }
-            },
-            {
-              "id": "fast",
-              "body": {
-                "temperature": 1.0,
-                "top_p": 0.95,
-                "top_k": 64,
-                "chat_template_kwargs": {
-                  "enable_thinking": false
-                }
-              }
+            "top_k": 64,
+            "chat_template_kwargs": {
+              "reasoning_effort": "high"
             }
-          ]
+          },
+          "variants": [{"id": "low", "settings": {"reasoningEffort": "low"}, "body": {"chat_template_kwargs": {"reasoning_effort": "low"}}}, {"id": "medium", "settings": {"reasoningEffort": "medium"}, "body": {"chat_template_kwargs": {"reasoning_effort": "medium"}}}, {"id": "high", "settings": {"reasoningEffort": "high"}, "body": {"chat_template_kwargs": {"reasoning_effort": "high"}}}, {"id": "xhigh", "settings": {"reasoningEffort": "xhigh"}, "body": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}}}]
         }
       }
     }

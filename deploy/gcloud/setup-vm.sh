@@ -3,7 +3,6 @@
 # Tested on Ubuntu 22.04, 24.04, and 26.04.
 # Supports offline/air-gapped overrides via:
 #   OPENCODE_OFFLINE_BIN=/path/to/opencode-v2.6.7
-#   RAPID_DOC_OFFLINE_DIR=/path/to/12-onnx-models
 #   ARCNAVE_SKIP_WEB_BUILD_TOOLS=1   (skip Caddy/Node/Rust/pwsh if Desktop-only)
 set -euo pipefail
 
@@ -31,7 +30,7 @@ sudo apt-get install -y --no-install-recommends \
   libcairo2 libgl1 libglib2.0-0 libpango-1.0-0 libpangocairo-1.0-0 \
   libreoffice-calc libreoffice-core libreoffice-writer \
   pandoc poppler-utils postgresql postgresql-client python3 python3-pip python3-venv \
-  qpdf ripgrep rsync sqlite3 tesseract-ocr tesseract-ocr-tam unzip xz-utils
+  qpdf ripgrep rsync sqlite3 unzip xz-utils
 
 # Ensure Bubblewrap >= 0.9.0 for Copy-on-Write OverlayFS (--overlay-src / --overlay)
 BWRAP_VER="$(bwrap --version 2>/dev/null | awk '{print $2}' || echo '0.0.0')"
@@ -85,17 +84,9 @@ else
   echo "[2-3/7] Skipping Web UI build tools (ARCNAVE_SKIP_WEB_BUILD_TOOLS=1)."
 fi
 
-echo "[4/7] Installing Python document/OCR packages (cross-Python compatible)..."
+echo "[4/7] Installing Python document/OCR packages (PyMuPDF + PaddleOCR-VL-1.8)..."
 pip3 install --user --break-system-packages -r "$REPO_DIR/harness/specs/requirements-core.txt" \
   || pip3 install --user -r "$REPO_DIR/harness/specs/requirements-core.txt"
-
-echo "[4b/7] Ensuring RapidDoc ONNX model directory ($ARCNAAVE_HOME/.cache/rapid_doc/models)..."
-RAPID_DIR="$ARCNAAVE_HOME/.cache/rapid_doc/models"
-mkdir -p "$RAPID_DIR"
-if [[ -n "${RAPID_DOC_OFFLINE_DIR:-}" && -d "$RAPID_DOC_OFFLINE_DIR" ]]; then
-  cp -a "$RAPID_DOC_OFFLINE_DIR"/*.onnx "$RAPID_DIR/"
-  echo "  -> Copied offline RapidDoc ONNX models from $RAPID_DOC_OFFLINE_DIR"
-fi
 
 echo "[5/7] Installing Cyber-Arc runtime engine (verified v${OPENCODE_PIN_VERSION}) + Cyber-Arc Harness + Local PostgreSQL..."
 if [[ -n "${OPENCODE_OFFLINE_BIN:-}" && -x "$OPENCODE_OFFLINE_BIN" ]]; then
@@ -141,7 +132,7 @@ chmod +x "$REPO_DIR/deploy/gcloud/"*.sh "$REPO_DIR/deploy/scripts/"*.sh
 echo ""
 echo "[DONE] Next steps:"
 echo "  1. Edit /etc/arcnave/arcnave.env and set a strong OPENCODE_SERVER_PASSWORD"
-echo "  2. Place Muse Glimmer 1.5 GGUFs (Q8_0 + mmproj + dflash) in /opt/arcnave/models/"
-echo "  3. Place all 12 RapidDoc ONNX models in $RAPID_DIR"
+echo "  2. Place Muse Glimmer 1.5 + PaddleOCR-VL-1.8 GGUFs in /opt/arcnave/models/"
+echo "  3. Launch local model + OCR services: bash $REPO_DIR/harness/specs/serve-local-models.sh"
 echo "  4. Verify everything passes before serving users:"
 echo "       bash $REPO_DIR/deploy/scripts/preflight-check.sh"

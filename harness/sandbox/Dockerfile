@@ -17,6 +17,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     CYBERARC_PG_SOCKET_DIR=/home/user/.local/share/cyberarc/pgrun \
     CYBERARC_OUTPUT_ROOT=/home/user/.local/share/cyberarc/outputs \
     CYBERARC_ENV_FILE=/home/user/.config/opencode/cyberarc-pg.env \
+    CYBERARC_PADDLEOCRVL_SERVICE_URL=http://127.0.0.1:8119 \
+    CYBERARC_VLM_FALLBACK_URL=http://127.0.0.1:8080/v1 \
+    CYBERARC_VLM_FALLBACK_KEY=arcnave-local \
+    CYBERARC_VLM_FALLBACK_MODEL=muse-glimmer-1.5 \
     HOME=/home/user \
     PATH="/home/user/.opencode/bin:/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
@@ -47,8 +51,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     qpdf \
     ripgrep \
     sqlite3 \
-    tesseract-ocr \
-    tesseract-ocr-tam \
     unzip \
     && rm -rf /var/lib/apt/lists/*
 
@@ -63,7 +65,6 @@ RUN useradd -m -s /bin/bash user \
       /home/user/.local/share/cyberarc/pgrun \
       /home/user/.local/share/cyberarc/outputs \
       /home/user/.opencode/bin \
-      /home/user/.cache/rapid_doc/models \
       /home/user/workspace
 
 # 3. Install pinned Python packages (including psycopg[binary] + bcrypt)
@@ -74,22 +75,21 @@ RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements-cor
 # 4. Copy Cyber-Arc Harness config, PostgreSQL schema, plugins, skills, and sandbox launchers
 COPY config/AGENTS.md /home/user/.config/opencode/AGENTS.md
 COPY config/commands/ /home/user/.config/opencode/commands/
-COPY config/opencode.jsonc /home/user/.config/opencode/opencode.jsonc
+COPY config/opencode.muse15.jsonc /home/user/.config/opencode/opencode.jsonc
 COPY config/opencode.muse15.jsonc /home/user/.config/opencode/opencode.muse15.jsonc
-COPY config/opencode.adaption.example.jsonc /home/user/.config/opencode/opencode.adaption.example.jsonc
 COPY db/ /home/user/.config/opencode/db/
 COPY plugins/ /home/user/.config/opencode/plugins/
 COPY skills/ /home/user/.config/opencode/skills/
 COPY sandbox/init-postgres.sh /usr/local/bin/cyberarc-init-postgres
 COPY sandbox/run-chat.sh /usr/local/bin/cyberarc-chat
 COPY sandbox/run-server.sh /usr/local/bin/cyberarc-server
-COPY specs/vllm-gemma4-serving.sh /usr/local/bin/vllm-gemma4-serving.sh
+COPY specs/serve-local-models.sh /usr/local/bin/cyberarc-serve-models
 
 RUN chmod +x \
       /usr/local/bin/cyberarc-init-postgres \
       /usr/local/bin/cyberarc-chat \
       /usr/local/bin/cyberarc-server \
-      /usr/local/bin/vllm-gemma4-serving.sh \
+      /usr/local/bin/cyberarc-serve-models \
     && ln -sf /usr/local/bin/cyberarc-chat /usr/local/bin/opencode-chat \
     && ln -sf /usr/local/bin/cyberarc-server /usr/local/bin/opencode-server \
     && find /home/user/.config/opencode/skills -type f -name "*.py" -exec chmod +x {} + \

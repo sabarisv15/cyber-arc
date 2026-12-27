@@ -67,7 +67,6 @@ mkdir -p "$CYBERARC_OUTPUT_ROOT"
 
 OPENCODE_DIR="${OPENCODE_DIR:-$HOME/.opencode}"
 CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/opencode}"
-MODEL_CACHE="${MODEL_CACHE:-$HOME/.cache/rapid_doc}"
 LOCAL_LIB="${LOCAL_LIB:-$HOME/.local/lib}"
 
 SBX="$(mktemp -d /tmp/opencode_chat_sbx_XXXXXX)"
@@ -119,7 +118,6 @@ done
 EXTRA_BINDS=()
 [[ -d /lib64 ]] && EXTRA_BINDS+=(--ro-bind /lib64 /lib64)
 [[ -d "$LOCAL_LIB" ]] && EXTRA_BINDS+=(--ro-bind "$LOCAL_LIB" /sandbox/home/.local/lib)
-[[ -d "$MODEL_CACHE" ]] && EXTRA_BINDS+=(--ro-bind "$MODEL_CACHE" /sandbox/home/.cache/rapid_doc)
 PG_SOCK_DIR="${CYBERARC_PG_SOCKET_DIR:-/var/run/postgresql}"
 [[ -d "$PG_SOCK_DIR" ]] && EXTRA_BINDS+=(--bind "$PG_SOCK_DIR" "$PG_SOCK_DIR")
 [[ -f "$CYBERARC_ENV_FILE" ]] && EXTRA_BINDS+=(--ro-bind "$CYBERARC_ENV_FILE" /sandbox/home/.config/opencode/cyberarc-pg.env)
@@ -181,9 +179,10 @@ exec bwrap \
   --setenv CYBERARC_ROLE "${CYBERARC_ROLE:-IO}" \
   --setenv CYBERARC_MODEL_VERSION "${CYBERARC_MODEL_VERSION:-}" \
   --setenv MUSE_BASE_URL "${MUSE_BASE_URL:-http://127.0.0.1:8080/v1}" \
-  --setenv MUSE_API_KEY "${MUSE_API_KEY:-}" \
-  --setenv VLLM_BASE_URL "${VLLM_BASE_URL:-http://127.0.0.1:8000/v1}" \
-  --setenv VLLM_API_KEY "${VLLM_API_KEY:-}" \
-  --setenv ADAPTION_API_KEY "${ADAPTION_API_KEY:-}" \
+  --setenv MUSE_API_KEY "${MUSE_API_KEY:-arcnave-local}" \
+  --setenv CYBERARC_PADDLEOCRVL_SERVICE_URL "${CYBERARC_PADDLEOCRVL_SERVICE_URL:-http://127.0.0.1:8119}" \
+  --setenv CYBERARC_VLM_FALLBACK_URL "${CYBERARC_VLM_FALLBACK_URL:-http://127.0.0.1:8080/v1}" \
+  --setenv CYBERARC_VLM_FALLBACK_KEY "${CYBERARC_VLM_FALLBACK_KEY:-arcnave-local}" \
+  --setenv CYBERARC_VLM_FALLBACK_MODEL "${CYBERARC_VLM_FALLBACK_MODEL:-muse-glimmer-1.5}" \
   --setenv PATH "/sandbox/home/.opencode/bin:/usr/local/bin:/usr/bin:/bin" \
   "${OPENCODE_CMD[@]}"

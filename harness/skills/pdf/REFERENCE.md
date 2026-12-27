@@ -588,15 +588,9 @@ qpdf --replace-input corrupted.pdf
 ```
 
 ### Text Extraction Issues
-```python
-# Fallback to RapidDoc (layout + OCR + multi-page tables) for scanned PDFs
-from rapid_doc_rust import RapidDoc
-
-def extract_scanned_pdf(pdf_path, output_dir="./extracted"):
-    engine = RapidDoc(formula_enable=False)
-    outputs = engine(pdf_path, output_dir=output_dir)
-    item = outputs[0] if isinstance(outputs, list) else outputs
-    return item.markdown
+```bash
+# Default 3-tier extraction: Tier-1 PyMuPDF digital + Tier-2 PaddleOCR-VL-1.8 (127.0.0.1:8119) + Tier-3 Vision fallback
+python3 skills/pdf/scripts/extract_pdf.py scanned.pdf ./extracted
 ```
 
 ## License Information
@@ -609,6 +603,4 @@ def extract_scanned_pdf(pdf_path, output_dir="./extracted"):
 - **qpdf**: Apache License
 - **pdf-lib**: MIT License
 - **pdfjs-dist**: Apache License
-- **rapidocr**: Apache-2.0 License
-- **rapid-doc-rust**: Apache-2.0 License
-- **PaddlePaddle UVDoc (ONNX)**: Apache-2.0 License
+- **PaddleOCR-VL-1.8 (paddleocr)**: Apache-2.0 License
