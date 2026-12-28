@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 96" width="430" height="96" role="img" aria-label="Cyber-Arc">
+  <g transform="translate(8, 8) scale(0.08)">
+    <path fill="#F8FAFC" d="M 116 868 C 186 560, 294 318, 456 132 L 544 132 C 706 318, 814 560, 884 868 L 738 868 C 680 622, 602 434, 500 294 C 398 434, 320 622, 262 868 Z"/>
+    <path fill="#F59E0B" d="M 348 636 C 434 578, 566 578, 652 636 L 678 748 C 576 686, 424 686, 322 748 Z"/>
+  </g>
+  <text x="104" y="66" font-family="Montserrat, Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.2">
+    <tspan fill="#F8FAFC">Cyber-</tspan><tspan fill="#F59E0B">Arc</tspan>
+  </text>
+</svg>
