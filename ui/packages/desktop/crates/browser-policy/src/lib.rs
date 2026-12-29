@@ -329,14 +329,19 @@ pub fn searches(input: &str) -> bool {
     !named || destination_origin(&format!("https://{value}")).is_none()
 }
 
-/// Resolves user-typed address bar text to a destination or Google search (`address.ts:10-16`).
+/// Resolves user-typed address bar text to a destination. Offline-first: plain search queries
+/// stay on `about:blank` instead of leaking to Google Search unless `ARCNAVE_ALLOW_ONLINE=1`.
 pub fn resolve_address(input: &str) -> String {
     let value = input.trim();
     if value.is_empty() || value.eq_ignore_ascii_case("about:blank") {
         return "about:blank".into();
     }
     if searches(value) {
-        return format!("https://www.google.com/search?q={}", encode_query_component(value));
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::env::var("ARCNAVE_ALLOW_ONLINE").ok().as_deref() == Some("1") {
+            return format!("https://www.google.com/search?q={}", encode_query_component(value));
+        }
+        return "about:blank".into();
     }
     with_scheme(value)
 }

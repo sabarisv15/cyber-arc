@@ -12,37 +12,37 @@ expected="opencode-rune $version (${OPENCODE_RUNE_BUILD_CHANNEL:?})"
 # (packages/desktop/src/main/identity.ts; apps/desktop/src/workspace/lifecycle/launch/boot.rs).
 case $OPENCODE_RUNE_BUILD_CHANNEL in
   stable)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop}
+    app_name=${OPENCODE_RUNE_APP_NAME:-ArcNave}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-in.arcnave.desktop}
     icon_assets=$(dirname "$0")/../assets/icon-prod
-    slug=opencode
-    deb_replaces=$'Replaces: opencode\n'
-    compat_relaunch_dir=opt/OpenCode
-    compat_relaunch_link=opt/OpenCode/ai.opencode
+    slug=arcnave
+    deb_replaces=$'Replaces: arcnave\n'
+    compat_relaunch_dir=opt/ArcNave
+    compat_relaunch_link=opt/ArcNave/in.arcnave
     ;;
   dev)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop.dev}
+    app_name=${OPENCODE_RUNE_APP_NAME:-ArcNave Dev}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-in.arcnave.desktop.dev}
     icon_assets=$(dirname "$0")/../assets/icon-dev
-    slug=opencode-dev
-    deb_replaces=$'Replaces: opencode-dev\n'
-    compat_relaunch_dir="opt/OpenCode Dev"
-    compat_relaunch_link="opt/OpenCode Dev/ai.opencode.desktop.dev"
+    slug=arcnave-dev
+    deb_replaces=$'Replaces: arcnave-dev\n'
+    compat_relaunch_dir="opt/ArcNave Dev"
+    compat_relaunch_link="opt/ArcNave Dev/in.arcnave.desktop.dev"
     ;;
   beta)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode (Rune) Beta}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-opencode-rune}
+    app_name=${OPENCODE_RUNE_APP_NAME:-ArcNave Beta}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-in.arcnave.desktop.beta}
     icon_assets=$(dirname "$0")/../assets/icon
-    slug=opencode-rune
+    slug=arcnave-beta
     deb_replaces=
     compat_relaunch_dir=
     compat_relaunch_link=
     ;;
   *)
-    app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}
-    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop.local}
+    app_name=${OPENCODE_RUNE_APP_NAME:-ArcNave Dev}
+    wm_class=${OPENCODE_RUNE_BUNDLE_ID:-in.arcnave.desktop.local}
     icon_assets=$(dirname "$0")/../assets/icon-dev
-    slug=opencode-dev-local
+    slug=arcnave-dev-local
     deb_replaces=
     compat_relaunch_dir=
     compat_relaunch_link=
@@ -55,7 +55,7 @@ case $machine in
   aarch64) arch=arm64 deb_arch=arm64 runtime_asset_id=326011362 runtime_sha=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
   *) echo "Unsupported machine: $machine" >&2; exit 1 ;;
 esac
-stem="$out/OpenCode-Rune-$version-linux-$arch"
+stem="$out/ArcNave-$version-linux-$arch"
 work=$(mktemp -d "$out/.package.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -74,9 +74,9 @@ doc=share/doc/$slug
 scheme=${OPENCODE_RUNE_URL_SCHEME:-}
 if [[ -z $scheme ]]; then
   case $OPENCODE_RUNE_BUILD_CHANNEL in
-    stable|dev) scheme=opencode ;;
-    beta) scheme=opencode-rune-beta ;;
-    *) scheme=opencode-local ;;
+    stable|dev) scheme=arcnave ;;
+    beta) scheme=arcnave-beta ;;
+    *) scheme=arcnave-local ;;
   esac
 fi
 scheme=${scheme,,}
@@ -562,7 +562,7 @@ cat > "$root/DEBIAN/control" <<EOF
 Package: $slug
 Version: $pkg_version
 Architecture: $deb_arch
-Maintainer: Anomaly <support@opencode.ai>
+Maintainer: ArcNave <support@arcnave.in>
 ${deb_replaces}Depends: libc6, libgcc-s1, libstdc++6, libasound2t64 | libasound2, libfontconfig1, libxkbcommon0, libwayland-client0, libx11-6, libnss3, libnspr4, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2, libdrm2, libdbus-1-3, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libgbm1, libpango-1.0-0, libcairo2
 Description: $app_name native desktop client
 EOF

@@ -623,7 +623,7 @@
   "plugin.browser.signins.imported.other": "{{count}} cookies importados.",
   "plugin.browser.signins.imported.partial": "Importação concluída. Alguns sites solicitarão que você faça login novamente.",
   "plugin.browser.signins.imported.partial.named": "Importação do {{browser}} concluída. Alguns sites solicitarão que você faça login novamente.",
-  "plugin.browser.signins.keychain": "O macOS solicitará sua senha (exibida como \"OpenCode\") para importar as sessões do {{browser}}. Escolha Permitir, não Permitir Sempre, pois essa opção permite que o ArcNave as leia sem perguntar novamente.",
+  "plugin.browser.signins.keychain": "O macOS solicitará sua senha (exibida como \"ArcNave\") para importar as sessões do {{browser}}. Escolha Permitir, não Permitir Sempre, pois essa opção permite que o ArcNave as leia sem perguntar novamente.",
   "plugin.browser.signins.more": "Mais opções de importação",
   "plugin.browser.signins.other": "Importar de outro navegador",
   "plugin.browser.signins.protected": "Este navegador protege os logins contra o acesso de outros aplicativos. Faça login aqui.",

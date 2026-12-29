@@ -378,7 +378,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .map(|bar| if opening_inert { bar.inert() } else { bar });
     let composer_hash = composer_dock_hash(s, p, composer_surfaces_ver, Some((id, session_chrome_id)));
     // Unconditional `.shrink().min_h(0.0)` keeps the flex spine above `scroll-{id}` definite under
-    // Flexbox Â§4.5 so Rune's bounded `CommitKind::Remount` validates 100% of timeline scrollports.
+    // Flexbox §4.5 so Rune's bounded `CommitKind::Remount` validates 100% of timeline scrollports.
     let page = col()
         .key(page_key)
         .transition(rune::Transition::none())

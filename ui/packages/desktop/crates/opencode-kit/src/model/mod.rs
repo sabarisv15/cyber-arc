@@ -140,9 +140,8 @@ const OPENCODE_PROJECT_IDS: [&str; 3] = [
     "4b0ea68d7af9a6031a7ffda7ad66e0cb83315750",
 ];
 
-/// The drawing of `https://opencode.ai/favicon.svg` (`packages/ui/src/assets/favicon/favicon.svg`),
-/// which Desktop loads for those ids: carried here, so it shows on the first frame and offline.
-const OPENCODE_FAVICON: &str = "data:image/svg+xml;utf8,<svg width=\"512\" height=\"512\" viewBox=\"0 0 512 512\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"512\" height=\"512\" fill=\"#131010\"/><path d=\"M320 224V352H192V224H320Z\" fill=\"#5A5858\"/><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M384 416H128V96H384V416ZM320 160H192V352H320V160Z\" fill=\"white\"/></svg>";
+/// ArcNave's bundled brand mark data URI for workspace avatars (no network fetch).
+const OPENCODE_FAVICON: &str = "data:image/svg+xml;utf8,<svg width=\"512\" height=\"512\" viewBox=\"0 0 512 512\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"512\" height=\"512\" rx=\"112\" fill=\"%230A201E\"/><path d=\"M258 102H374C392 102 406 116 406 134V250C406 338 334 410 246 410H138C120 410 106 396 106 378V254C106 170 174 102 258 102Z\" fill=\"%23186452\"/><path d=\"M294 118H370C381 118 390 127 390 138V214C390 278 338 330 274 330H204C193 330 184 321 184 310V228C184 167 233 118 294 118Z\" fill=\"%2336AE8D\"/><path d=\"M312 126H368C376 126 382 132 382 140V196C382 248 340 290 288 290H240C232 290 226 284 226 276V212C226 164 264 126 312 126Z\" fill=\"%238DF0D6\"/><path d=\"M318 168H340C345 168 349 172 349 177V202C349 224 331 242 309 242H290C285 242 281 238 281 233V205C281 184 298 168 318 168Z\" fill=\"%23081C1A\"/></svg>";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tokens {

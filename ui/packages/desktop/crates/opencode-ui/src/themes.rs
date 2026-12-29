@@ -369,8 +369,9 @@ split_fn!(
 
 fn index_impl(id: &str) -> usize {
     if id.is_empty() || id == DEFAULT { return 0; }
+    let canonical = if id == crate::brand::LEGACY_THEME_ID { crate::brand::THEME_ID } else { id };
     let list = all_impl();
-    let found = list.iter().position(|t| t.id == id);
+    let found = list.iter().position(|t| t.id == canonical);
     #[cfg(target_arch = "wasm32")]
     match found {
         Some(i) if list[i].is_pending() => web::ensure_loaded(),

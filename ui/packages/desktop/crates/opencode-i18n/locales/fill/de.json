@@ -1302,7 +1302,7 @@
   "rune.storage.seedDroppedDrafts.descriptionPath": "Deine ArcNave-Desktop-Daten wurden nicht verändert und befinden sich weiterhin unter {{path}}.",
   "rune.storage.seedDroppedDrafts.titleMany": "{{count}} Entwürfe konnten nicht aus ArcNave Desktop übernommen werden",
   "rune.storage.seedDroppedDrafts.titleOne": "1 Entwurf konnte nicht aus ArcNave Desktop übernommen werden",
-  "rune.storage.seedFailed.descriptionFinal": "Einstellungen und Tabs konnten auch nach mehreren Versuchen nicht aus ArcNave Desktop importiert werden ({{why}}). Deine OpenCode-Desktop-Daten wurden nicht verändert.",
+  "rune.storage.seedFailed.descriptionFinal": "Einstellungen und Tabs konnten auch nach mehreren Versuchen nicht aus ArcNave Desktop importiert werden ({{why}}). Deine ArcNave-Desktop-Daten wurden nicht verändert.",
   "rune.storage.seedFailed.descriptionRetry": "Einstellungen und Tabs konnten nicht aus ArcNave Desktop importiert werden ({{why}}). Schließe ArcNave Desktop und starte es erneut, um es noch einmal zu versuchen. Deine Daten wurden nicht verändert.",
   "rune.storage.seedFailed.title": "Import aus ArcNave Desktop fehlgeschlagen",
   "rune.storage.waiting.description": "Du siehst den Stand deiner Arbeit beim letzten Speichern. Änderungen, die du jetzt vornimmst, werden möglicherweise nicht gespeichert.",

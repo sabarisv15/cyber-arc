@@ -43,28 +43,12 @@ pub const TRUST: &str = match option_env!("OPENCODE_OFFICE_ENGINE_TRUST") {
     None => DEV_TRUST,
 };
 
+// Offline-first default: never fetch the office engine from upstream internet endpoints.
+// Bundle a local archive and set `OPENCODE_OFFICE_ENGINE_SOURCE=file:...` + `TRUST=local`
+// (or an explicit internal LAN mirror) at build time for offline DOCX/XLSX/PPTX preview.
 const RELEASE_SOURCE: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(ch) if matches!(ch.as_bytes(), b"stable" | b"latest") => {
-        "https://opencode.ai/update/api/latest/office-engine/opencode"
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"dev") => {
-        "https://opencode.ai/update/api/dev/office-engine/opencode"
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"beta") => "",
-    None => {
-        if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/office-engine/opencode"
-        } else {
-            ""
-        }
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"" | b"local") => {
-        if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/office-engine/opencode"
-        } else {
-            ""
-        }
-    }
+    Some(ch) if matches!(ch.as_bytes(), b"stable" | b"latest" | b"dev" | b"beta" | b"" | b"local") => "",
+    None => "",
     Some(_) => panic!(
         "unknown OPENCODE_RUNE_BUILD_CHANNEL; expected 'dev', 'stable', 'latest', 'beta', or 'local'"
     ),

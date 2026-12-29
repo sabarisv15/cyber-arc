@@ -1,8 +1,6 @@
-//! Settings › About (`settings/about/about.tsx`): the version (pressing it copies it), the
-//! licence, the wordmark, the credits with the count of other contributors, where it was first
-//! published and illustrated, the site, the trademark, the typefaces, the third-party notices,
-//! the tagline, the MIT and globe marks and the copyright over Anomaly's brush mark, centred in
-//! a 560 pt column.
+//! Settings › About (`settings/about/about.tsx`): ArcNave brand wordmark, version (copyable),
+//! site link (`arcnave.in`), typefaces, MIT licence, third-party notices, and copyright.
+#![allow(dead_code, unused_imports)]
 
 #[cfg(not(target_arch = "wasm32"))]
 mod brush_native;
@@ -160,7 +158,7 @@ fn view_impl<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .dir(rune::Direction::Ltr)
         .font(BODY)
         .color(p.faint)
-        .link(Link::new(0..site_words.len(), "https://opencode.ai").role("link").label(site_words).hover(link_hover))
+        .link(Link::new(0..site_words.len(), "https://arcnave.in").role("link").label(site_words).hover(link_hover))
         .on_link(|s: &mut H, url: &str, tx: &mut Tx| crate::open_external(s, url, tx));
     let notices_words = t!("settings.about.notices.title");
     let notices = row()
@@ -187,7 +185,7 @@ fn view_impl<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
 }
 
 #[inline(never)]
-fn build_about_page(s: &dyn SettingsHost, p: &Pal, others: u32, parts: [El; 3], wire_link: fn(El) -> El) -> El {
+fn build_about_page(_s: &dyn SettingsHost, p: &Pal, _others: u32, parts: [El; 3], _wire_link: fn(El) -> El) -> El {
     let [version_button, site, notices] = parts;
     let line = |key: &str, words: &str, faint: bool| {
         text(words.to_owned())
@@ -197,31 +195,18 @@ fn build_about_page(s: &dyn SettingsHost, p: &Pal, others: u32, parts: [El; 3], 
             .wrap()
             .align(rune::Align::Center)
     };
-    let others_label = opencode_i18n::plural!("settings.about.otherContributor", others);
-    let mut writers: Vec<String> = WRITERS.iter().map(|w| (*w).to_owned()).collect();
-    writers.push(others_label.clone());
-    let mut writer_links: Vec<(String, String)> = WRITERS.iter().map(|w| ((*w).to_owned(), profile(w))).collect();
-    writer_links.push((others_label, "https://github.com/anomalyco/opencode/graphs/contributors".to_owned()));
-    let illustrator_links: Vec<(String, String)> = ILLUSTRATORS.iter().map(|w| ((*w).to_owned(), profile(w))).collect();
-    let ink = p.muted;
-    let (stem, weak) = (ink.alpha(ink.a * 0.2), ink.alpha(ink.a * 0.2 * 0.3));
-    let wordmark = wordmark(&s.settings_pages().wordmark.letters, 178.0 / 234.0, stem, weak).key("settings-about-wordmark");
-    let clipped = |key: &str, glyph: rune::IconSource, w: f32, h: f32| el().key(key.to_owned()).size(w, h).clip_soft(0.0).child(icon(glyph, w));
-    #[cfg(not(target_arch = "wasm32"))]
-    let brush = brush_native::icon().map(|ic| clipped("settings-about-anomaly-brush", ic.into(), 126.72, 48.384));
-    #[cfg(target_arch = "wasm32")]
-    let brush = brush_web::icon_for(s.waker()).map(|ic| clipped("settings-about-anomaly-brush", ic.into(), 126.72, 48.384));
     let heading = el()
         .key("settings-about-heading")
         .absolute(0.0, 0.0).w(1.0).h(1.0).clip_soft(0.0)
         .role("heading").level(1).label_static(t!("settings.tab.about"))
         .child(text(t!("settings.tab.about")).color(rune::Color::TRANSPARENT).nowrap());
-        let wordmark = opencode_ui::widgets::arcnave_wordmark(p).key("settings-about-wordmark");
+    let wordmark = opencode_ui::widgets::arcnave_wordmark(p).key("settings-about-wordmark");
     let content = col().key("settings-about-content").w_full().max_w(560.0).pt(74.0).pb(48.0).gap(18.0).items_center()
         .child(heading)
         .child(wordmark.transition(rune::Transition::offset(0.0, 9.0).combined(rune::Transition::opacity())).transition_motion(rune::Curve::tween(0.32, rune::Easing::ENTER), rune::Anim::INSTANT).enter_in_instant())
         .child(version_button)
-        .child(line("typeset", "Curious Sans & Curious Serif", true))
+        .child(site)
+        .child(line("typeset", "arcnave Glide, Curious Sans & Curious Serif", true))
         .child(line("license", t!("settings.about.license"), false))
         .child(notices)
         .child(line("copyright", t!("settings.about.copyright"), true));

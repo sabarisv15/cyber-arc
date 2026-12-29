@@ -530,7 +530,11 @@ pub trait ComposerHost: TimelineHost {
         None
     }
     fn composer_placeholder(&self) -> String {
-        opencode_i18n::t!("ui.promptInput.placeholder.normal", slash = "/", at = "@")
+        if opencode_i18n::locale().tag().starts_with("en") {
+            "Ask anything...".to_owned()
+        } else {
+            opencode_i18n::t!("ui.promptInput.placeholder.normal", slash = "/", at = "@")
+        }
     }
     /// Optional inline plugin ghost text `(text, kind)` (`"suggestion" | "hint" | "status"`),
     /// hidden while IME composing and rendered without shifting composer layout height.

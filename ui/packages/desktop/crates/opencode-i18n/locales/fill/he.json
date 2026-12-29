@@ -1308,7 +1308,7 @@
   "rune.storage.seedDroppedDrafts.titleMany": "לא ניתן היה להעביר {{count}} טיוטות מ-ArcNave Desktop",
   "rune.storage.seedDroppedDrafts.titleOne": "לא ניתן היה להעביר טיוטה אחת מ-ArcNave Desktop",
   "rune.storage.seedFailed.descriptionFinal": "לא ניתן היה לייבא הגדרות וכרטיסיות מ-ArcNave Desktop לאחר מספר ניסיונות ({{why}}). הנתונים שלך ב-ArcNave Desktop לא שונו.",
-  "rune.storage.seedFailed.descriptionRetry": "לא ניתן היה לייבא הגדרות וכרטיסיות מ-OpenCode Desktop ({{why}}). יש לסגור את ArcNave Desktop ולהפעיל מחדש כדי לנסות שוב; הנתונים שלך לא שונו.",
+  "rune.storage.seedFailed.descriptionRetry": "לא ניתן היה לייבא הגדרות וכרטיסיות מ-ArcNave Desktop ({{why}}). יש לסגור את ArcNave Desktop ולהפעיל מחדש כדי לנסות שוב; הנתונים שלך לא שונו.",
   "rune.storage.seedFailed.title": "לא ניתן היה לייבא מ-ArcNave Desktop",
   "rune.storage.waiting.description": "העבודה שלך מוצגת נכון לשמירה האחרונה, ושינויים שיבוצעו כעת עלולים שלא להישמר.",
   "rune.storage.waiting.title": "ArcNave מסיים שמירה",

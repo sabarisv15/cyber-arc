@@ -102,7 +102,7 @@ fn main() {
     } else {
         // A release build is a windowed program: no console window opens beside it from the Start
         // menu, a link or a toast (`launch::attach_console` still prints to a terminal that starts
-        // it), and no console host starts with it (about 17,000 Ãƒâ€šÃ‚Âµs per launch on a Windows dev box). A local
+        // it), and no console host starts with it (about 17,000 µs per launch on a Windows dev box). A local
         // `--release` build is one too, so what it measures is what ships. Debug builds keep their
         // console for logs.
         if env("OPENCODE_RUNE_BUILD_CHANNEL").is_some_and(|c| c != "local") || env("PROFILE").as_deref() == Some("release") {
@@ -110,7 +110,7 @@ fn main() {
             println!("cargo:rustc-link-arg-bin=opencode-desktop=/ENTRY:mainCRTStartup");
         }
         // System DLLs a first frame doesn't call load on first use instead of before `main`: the
-        // loader maps every static import first (43 DLLs, about 14,100 Ãƒâ€šÃ‚Âµs on a Windows dev box; comctl32 alone
+        // loader maps every static import first (43 DLLs, about 14,100 µs on a Windows dev box; comctl32 alone
         // 2,800). The delay-load helper resolves each on its first call.
         for dll in DELAY_LOADED {
             println!("cargo:rustc-link-arg-bin=opencode-desktop=/DELAYLOAD:{dll}");
@@ -130,7 +130,7 @@ fn main() {
     let title = env("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or_else(|| win_install::default_name(env("OPENCODE_RUNE_BUILD_CHANNEL").as_deref()).into());
     let version = env("OPENCODE_RUNE_VERSION").or_else(|| env("CARGO_PKG_VERSION")).unwrap_or_default();
     let dir = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR").unwrap_or_default());
-    let icon = dir.join(if env("OPENCODE_RUNE_BUILD_CHANNEL").as_deref() == Some("stable") { "assets/arcnave/icon.ico" } else { "assets/icon-dev/icon.ico" });
+    let icon = dir.join(if env("OPENCODE_RUNE_BUILD_CHANNEL").as_deref() == Some("stable") { "assets/icon-prod/icon.ico" } else { "assets/icon-dev/icon.ico" });
     let manifest = dir.join("assets/windows/app.manifest");
     println!("cargo:rerun-if-changed={}", icon.display());
     let resources = win_install::resources::Resources::new(&icon, &manifest, win_install::EXE, &version).names(&title, &title, win_install::PUBLISHER);

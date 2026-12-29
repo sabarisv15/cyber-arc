@@ -73,10 +73,15 @@ pub(crate) fn about_others() -> u32 {
     ABOUT_OTHERS.load(Ordering::Relaxed)
 }
 
-/// The contributors past the 16 credited, as GitHub's contributor list's last page says.
+/// The contributors past the 16 credited. Uses the static fallback in offline builds (default)
+/// and only queries GitHub when `ARCNAVE_ALLOW_ONLINE=1` is set.
 pub(super) fn about_other_contributors(s: &App) -> u32 {
     if !crate::headless() {
         ABOUT_ASKED.call_once(|| {
+            if std::env::var("ARCNAVE_ALLOW_ONLINE").ok().as_deref() != Some("1") {
+                ABOUT_OTHERS.store(pages::about::FALLBACK_OTHERS, Ordering::Relaxed);
+                return;
+            }
             let waker = (*s.waker).clone();
             opencode_kit::async_task::spawn_async("about-contributors", async move {
                 let agent = net_trust::build_agent(net_trust::agent_config().build());

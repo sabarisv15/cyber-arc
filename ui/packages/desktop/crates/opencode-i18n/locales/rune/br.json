@@ -640,7 +640,7 @@
   "rune.sidecar.startTimedOut": "Tempo esgotado aguardando a inicialização do serviço em segundo plano",
   "rune.sidecar.terminatedBySignal": "O processo do servidor foi encerrado pelo sinal {{signal}}",
   "rune.sidecar.terminatedUnexpectedly": "O processo do servidor foi encerrado inesperadamente",
-  "rune.sidecar.unsupportedCpuHint": ". Se isso acontecer em toda inicialização, esta CPU pode ser antiga demais para o ArcNave: https://opencode.ai/docs/troubleshooting#illegal-instruction-at-startup",
+  "rune.sidecar.unsupportedCpuHint": ". Se isso acontecer em toda inicialização, esta CPU pode ser antiga demais para o ArcNave: https://arcnave.in/docs/troubleshooting#illegal-instruction-at-startup",
   "rune.sidecar.versionMismatch.codemodeUnavailable": "Conectado ao ArcNave {{version}} ({{channel}}); as ferramentas completas do Code Mode não estão disponíveis.",
   "rune.sidecar.versionMismatch.description": "Conectado ao ArcNave {{version}} ({{channel}}) em vez da versão integrada {{bundled}}.",
   "rune.sidecar.versionMismatch.restart": "Reiniciar servidor local",

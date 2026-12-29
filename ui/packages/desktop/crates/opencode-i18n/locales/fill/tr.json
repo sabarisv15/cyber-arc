@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} çerez içe aktarıldı.",
   "plugin.browser.signins.imported.partial": "İçe aktarıldı. Bazı siteler yeniden oturum açmanızı isteyecektir.",
   "plugin.browser.signins.imported.partial.named": "{{browser}} tarayıcısından içe aktarıldı. Bazı siteler yeniden oturum açmanızı isteyecektir.",
-  "plugin.browser.signins.keychain": "macOS, {{browser}} oturum açma bilgilerini içe aktarmak için parolanızı ister (\"OpenCode\" olarak gösterilir). Her Zaman İzin Ver yerine İzin Ver seçeneğini seçin; Her Zaman İzin Ver, ArcNave'un bunları tekrar sormadan okumasına olanak tanır.",
+  "plugin.browser.signins.keychain": "macOS, {{browser}} oturum açma bilgilerini içe aktarmak için parolanızı ister (\"ArcNave\" olarak gösterilir). Her Zaman İzin Ver yerine İzin Ver seçeneğini seçin; Her Zaman İzin Ver, ArcNave'un bunları tekrar sormadan okumasına olanak tanır.",
   "plugin.browser.signins.more": "Diğer içe aktarma seçenekleri",
   "plugin.browser.signins.other": "Başka bir tarayıcıdan içe aktar",
   "plugin.browser.signins.protected": "Bu tarayıcı, oturum açma bilgilerini diğer uygulamalara kilitler. Bunun yerine burada oturum açın.",

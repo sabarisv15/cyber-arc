@@ -8,7 +8,7 @@ use rune_update::config::{
     DEFAULT_CHECK_INTERVAL, DEFAULT_INITIAL_DELAY, DEFAULT_MANIFEST_TIMEOUT,
     UpdaterConfig as RuneUpdaterConfig,
 };
-const DEFAULT_SERVICE_URL: &str = "https://opencode.ai/update";
+const DEFAULT_SERVICE_URL: &str = "";
 use rune_update::feed::{AnomalyFeed, AnomalyProtocol, Feed, allowed_update_url, is_loopback_http};
 use rune_update::hooks::{ExternalOpen, ProfileLease, UpdateHooks};
 use rune_update::model::BuildChannel;
@@ -99,10 +99,13 @@ const NIX_MACOS_BUNDLE_ID_TAG: &[u8] = b"<string>ai.opencode.desktop.nix</string
 #[cfg(target_os = "macos")]
 const INFO_PLIST_MAX_BYTES: u64 = 16 * 1024;
 
-/// True when `OPENCODE_DISABLE_AUTOUPDATE` is set to `1` or `true` (case-insensitive),
-/// matching `packages/cli/src/services/updater.ts`.
+/// True when auto-update is disabled by environment (`OPENCODE_DISABLE_AUTOUPDATE` or
+/// `ARCNAVE_DISABLE_AUTOUPDATE`) or when no update feed URL is configured (offline default).
 pub(crate) fn env_autoupdate_disabled() -> bool {
-    env("OPENCODE_DISABLE_AUTOUPDATE").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    let explicitly_off = env("OPENCODE_DISABLE_AUTOUPDATE")
+        .or_else(|| env("ARCNAVE_DISABLE_AUTOUPDATE"))
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    explicitly_off || active_service_url().trim().is_empty()
 }
 
 #[cfg(unix)]
@@ -164,7 +167,9 @@ pub(crate) fn is_nix_install() -> bool {
 }
 
 pub(crate) fn active_service_url() -> String {
-    debug_feed().unwrap_or_else(|| DEFAULT_SERVICE_URL.to_owned())
+    debug_feed()
+        .or_else(|| env("ARCNAVE_UPDATE_URL").filter(|v| !v.trim().is_empty()))
+        .unwrap_or_else(|| DEFAULT_SERVICE_URL.to_owned())
 }
 
 fn is_unified_service(service_base: &str) -> bool {

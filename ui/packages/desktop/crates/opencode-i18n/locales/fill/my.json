@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "ကွတ်ကီး {{count}} ခု တင်သွင်းပြီးပါပြီ။",
   "plugin.browser.signins.imported.partial": "တင်သွင်းပြီးပါပြီ။ အချို့ဝဘ်ဆိုက်များသည် သင့်အား ထပ်မံအကောင့်ဝင်ရန် တောင်းဆိုပါမည်။",
   "plugin.browser.signins.imported.partial.named": "{{browser}} မှ တင်သွင်းပြီးပါပြီ။ အချို့ဝဘ်ဆိုက်များသည် သင့်အား ထပ်မံအကောင့်ဝင်ရန် တောင်းဆိုပါမည်။",
-  "plugin.browser.signins.keychain": "{{browser}} ၏ အကောင့်ဝင်ရောက်မှုများကို တင်သွင်းရန် macOS သည် သင့်စကားဝှက်ကို (\"OpenCode\" အဖြစ် ပြသထားသည်) တောင်းဆိုပါမည်။ ArcNave အား ထပ်မံမမေးမြန်းဘဲ ဖတ်ရှုခွင့်ပေးသည့် Always Allow မဟုတ်ဘဲ Allow ကို ရွေးချယ်ပါ။",
+  "plugin.browser.signins.keychain": "{{browser}} ၏ အကောင့်ဝင်ရောက်မှုများကို တင်သွင်းရန် macOS သည် သင့်စကားဝှက်ကို (\"ArcNave\" အဖြစ် ပြသထားသည်) တောင်းဆိုပါမည်။ ArcNave အား ထပ်မံမမေးမြန်းဘဲ ဖတ်ရှုခွင့်ပေးသည့် Always Allow မဟုတ်ဘဲ Allow ကို ရွေးချယ်ပါ။",
   "plugin.browser.signins.more": "တင်သွင်းရန် နောက်ထပ်ရွေးချယ်စရာများ",
   "plugin.browser.signins.other": "အခြားဘရောက်ဇာမှ တင်သွင်းရန်",
   "plugin.browser.signins.protected": "ဤဘရောက်ဇာသည် ၎င်း၏ အကောင့်ဝင်ရောက်မှုများကို အခြားအက်ပ်များမှ မဝင်နိုင်အောင် လော့ခ်ချထားပါသည်။ ယင်းအစား ဤနေရာတွင် အကောင့်ဝင်ပါ။",

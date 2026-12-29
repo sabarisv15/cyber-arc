@@ -10,7 +10,7 @@
   "toast.latest.title": "אתה מעודכן",
   "toast.latest.description": "אתה מפעיל את הגרסה האחרונה של ArcNave.",
   "migration.title": "מעבר מבטא לגרסה יציבה",
-  "migration.description": "בשלב זה ArcNave Beta עובר ל-OpenCode Stable. יש להוריד את גרסה ⁨{{version}}⁩ ולאחר מכן להתקין את ArcNave מתמונת הדיסק כדי להמשיך לקבל עדכונים.",
+  "migration.description": "בשלב זה ArcNave Beta עובר ל-ArcNave Stable. יש להוריד את גרסה ⁨{{version}}⁩ ולאחר מכן להתקין את ArcNave מתמונת הדיסק כדי להמשיך לקבל עדכונים.",
   "section.title": "עדכונים",
   "releaseNotes.title": "הערות שחרור",
   "releaseNotes.description": "הצגת חלונות 'מה חדש' לאחר עדכונים",

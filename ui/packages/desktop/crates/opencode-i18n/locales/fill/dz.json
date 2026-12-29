@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "ཀུ་ཀི་ {{count}} ནང་འདྲེན་འབད་ཡོདཔ།",
   "plugin.browser.signins.imported.partial": "ནང་འདྲེན་འབད་ཡོདཔ། ས་ཁོངས་ལ་ལུ་ཅིག་གིས་ཁྱོད་ལུ་ལོག་ནང་འཛུལ་འབད་དགོཔ་འདྲི་འོང་།",
   "plugin.browser.signins.imported.partial.named": "{{browser}} ལས་ནང་འདྲེན་འབད་ཡོདཔ། ས་ཁོངས་ལ་ལུ་ཅིག་གིས་ཁྱོད་ལུ་ལོག་ནང་འཛུལ་འབད་དགོཔ་འདྲི་འོང་།",
-  "plugin.browser.signins.keychain": "{{browser}} གི་ནང་འཛུལ་ཚུ་ནང་འདྲེན་འབད་ནིའི་དོན་ལུ་ macOS གིས་ཁྱོད་ཀྱི་ཆོག་ཡིག་ (\"OpenCode\" སྦེ་སྟོན་ཡོདཔ) འདྲི་འོང་། Always Allow མེན་པར་ Allow གདམ་ཁ་རྐྱབས། དེ་གིས་ ArcNave ལུ་ལོག་མ་འདྲི་བར་དེ་ཚུ་ལྷག་ནིའི་གནང་བ་བྱིནམ་ཨིན།",
+  "plugin.browser.signins.keychain": "{{browser}} གི་ནང་འཛུལ་ཚུ་ནང་འདྲེན་འབད་ནིའི་དོན་ལུ་ macOS གིས་ཁྱོད་ཀྱི་ཆོག་ཡིག་ (\"ArcNave\" སྦེ་སྟོན་ཡོདཔ) འདྲི་འོང་། Always Allow མེན་པར་ Allow གདམ་ཁ་རྐྱབས། དེ་གིས་ ArcNave ལུ་ལོག་མ་འདྲི་བར་དེ་ཚུ་ལྷག་ནིའི་གནང་བ་བྱིནམ་ཨིན།",
   "plugin.browser.signins.more": "ནང་འདྲེན་གདམ་ཁ་གཞན་ཚུ",
   "plugin.browser.signins.other": "བརའུ་ཟར་གཞན་ལས་ནང་འདྲེན་འབད",
   "plugin.browser.signins.protected": "བརའུ་ཟར་འདི་གིས་ཨེཔ་གཞན་ཚུ་ལས་རང་གི་ནང་འཛུལ་ཚུ་ལྡེ་མིག་བརྐྱབས་ཏེ་བཞགཔ་ཨིན། དེ་གི་ཚབ་ལུ་ནཱ་ལུ་ནང་འཛུལ་འབད།",

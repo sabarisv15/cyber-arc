@@ -10,8 +10,7 @@ thread_local! {
 
 pub fn mark(tool: &str, running: bool, failed: bool, still: bool, width: f32) -> El {
     if tool == "create" {
-        return render(if still { "splash-static" } else { "splash" },
-            if still { include_bytes!("../assets/motion/still.png") } else { include_bytes!("../assets/motion/create-done.png") }, width);
+        return render_square("arcnave-brand-mark", include_bytes!("../assets/arcnave-mark.png"), width);
     }
     status(tool, running, failed, still, width)
 }
@@ -45,6 +44,17 @@ pub fn status(tool: &str, running: bool, failed: bool, still: bool, width: f32) 
         _ => asset!("still"),
     };
     render(name, bytes, width)
+}
+
+fn render_square(name: &'static str, bytes: &'static [u8], size: f32) -> El {
+    MARKS.with_borrow_mut(|marks| {
+        let image = marks.entry(name).or_insert_with(|| CACHE.with(|cache| cache.load(bytes)));
+        rune::el()
+            .size(size, size)
+            .pixels_fit(image.pixels(), SurfaceFit::Fit)
+            .a11y_hidden()
+            .inert()
+    })
 }
 
 fn render(name: &'static str, bytes: &'static [u8], width: f32) -> El {

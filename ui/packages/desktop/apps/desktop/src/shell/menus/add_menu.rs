@@ -46,7 +46,7 @@ pub enum Item {
 }
 
 impl Item {
-    pub const ALL: [Item; 4] = [Item::Attach, Item::Commands, Item::Context, Item::Shell];
+    pub const ALL: [Item; 3] = [Item::Attach, Item::Commands, Item::Context];
 
     fn key(self) -> &'static str {
         match self {

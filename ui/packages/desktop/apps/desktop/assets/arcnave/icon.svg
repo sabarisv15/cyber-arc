@@ -1,6 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="4096" viewBox="0 0 512 512"><g transform="translate(-135.875 -127.5) scale(1.25)">
-<g><g>
-<rect x="148" y="180" width="331" height="207" rx="40" fill="#ffffff" stroke="#39878A" stroke-width="18"/>
-<g><g transform="translate(0 284)"><g fill="#207678"><rect x="246.25" y="-33" width="34" height="66" rx="17"/></g><g fill="#207678"><rect x="346.75" y="-33" width="34" height="66" rx="17"/></g></g></g></g></g>
-<path d="M131 444 Q313.5 414 496 444" stroke="#39878A" stroke-linecap="round" stroke-width="23" fill="none"/>
-<g transform="translate(313.5 429)"><g><circle fill="#39878A" r="21"/></g></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A201E"/>
+      <stop offset="100%" stop-color="#061415"/>
+    </linearGradient>
+    <radialGradient id="s1" cx="75%" cy="25%" r="90%">
+      <stop offset="0%" stop-color="#186452"/>
+      <stop offset="100%" stop-color="#104438"/>
+    </radialGradient>
+    <radialGradient id="s2" cx="75%" cy="25%" r="90%">
+      <stop offset="0%" stop-color="#23866B"/>
+      <stop offset="100%" stop-color="#175E4C"/>
+    </radialGradient>
+    <radialGradient id="s3" cx="75%" cy="25%" r="90%">
+      <stop offset="0%" stop-color="#36AE8D"/>
+      <stop offset="100%" stop-color="#228068"/>
+    </radialGradient>
+    <radialGradient id="s4" cx="58%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#DCFFF5"/>
+      <stop offset="48%" stop-color="#5FD6B6"/>
+      <stop offset="100%" stop-color="#38A88E"/>
+    </radialGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <rect x="18" y="18" width="476" height="476" rx="106" stroke="#80E8D2" stroke-opacity="0.22" stroke-width="4"/>
+  <path d="M258 102H374C392 102 406 116 406 134V250C406 338 334 410 246 410H138C120 410 106 396 106 378V254C106 170 174 102 258 102Z" fill="url(#s1)"/>
+  <path d="M276 110H372C387 110 398 121 398 136V232C398 308 336 370 260 370H170C155 370 144 359 144 344V242C144 169 203 110 276 110Z" fill="url(#s2)"/>
+  <path d="M294 118H370C381 118 390 127 390 138V214C390 278 338 330 274 330H204C193 330 184 321 184 310V228C184 167 233 118 294 118Z" fill="url(#s3)"/>
+  <path d="M312 126H368C376 126 382 132 382 140V196C382 248 340 290 288 290H240C232 290 226 284 226 276V212C226 164 264 126 312 126Z" fill="url(#s4)"/>
+  <path d="M318 168H340C345 168 349 172 349 177V202C349 224 331 242 309 242H290C285 242 281 238 281 233V205C281 184 298 168 318 168Z" fill="#081C1A"/>
+</svg>

@@ -92,8 +92,9 @@ function encodeQuery(text) {
     return encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-address.searchUrl = function (text) {
-    return `https://www.google.com/search?q=${encodeQuery(text)}`;
+// Offline-first default: never send typed queries to external web search engines.
+address.searchUrl = function (_text) {
+    return "about:blank";
 };
 
 address.resolveUrl = function (input) {

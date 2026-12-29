@@ -448,12 +448,12 @@ impl MdStore {
         self.with_loaded_slot(directory, src, |bytes, _, _| bytes.clone())
     }
 
-    /// The favicon to draw before a link to `url`, once it has decoded: Google's favicon
-    /// service for a public host, as Desktop asks; `None` for GitHub (its mark), private and
-    /// local hosts, browser (`wasm32`) builds where cross-origin fetches fail CORS, and until it
-    /// loads.
+    /// External favicons are disabled in offline mode (default); falls back to local icons.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn favicon(&self, url: &str) -> Option<Pixels> {
+        if !allow_online_media() {
+            return None;
+        }
         let host = favicon_host(url)?;
         let url = format!("https://www.google.com/s2/favicons?domain={}&sz=32", percent_encode(&host));
         let image = self.get(SourceRef::Web(&url), FAVICON_MAX_PT)?;
@@ -464,11 +464,12 @@ impl MdStore {
     #[cfg(target_arch = "wasm32")]
     pub fn favicon(&self, _url: &str) -> Option<Pixels> { None }
 
-    /// Site `host`'s own favicon, as the Sources experiment's site icons ask the site for it
-    /// (`site-icon.tsx`: `https://<host>/favicon.ico`), and where it stands. A favicon that failed
-    /// stays failed until the fetches change, so later tiles of its host show the letter at once.
+    /// External site favicons are disabled in offline mode (default); falls back to letter icons.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn site_icon(&self, host: &str) -> SiteIcon {
+        if !allow_online_media() {
+            return SiteIcon::Failed;
+        }
         let url = format!("https://{host}/favicon.ico");
         let source = SourceRef::Web(&url);
         let image = self.get(source, FAVICON_MAX_PT);
@@ -718,6 +719,17 @@ fn local_image_source<'a>(directory: Option<&'a str>, path: &'a str) -> Option<S
 /// What image `src` reads: a public web URL as is; a verified local path (or `file:` URL)
 /// through the server, in its own directory when absolute, else in the session's. Refuses raw
 /// UNC/device paths and non-public web URLs before enqueuing any zero-click fetch.
+#[inline]
+fn allow_online_media() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    { false }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static ALLOW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ALLOW.get_or_init(|| std::env::var("ARCNAVE_ALLOW_ONLINE").ok().as_deref() == Some("1"))
+    }
+}
+
 fn image_source<'a>(directory: Option<&'a str>, src: &'a str) -> Option<SourceCow<'a>> {
     let raw = src.trim();
     if raw.is_empty() || browser_policy::is_raw_unc_href(raw) {
@@ -744,7 +756,9 @@ fn image_source<'a>(directory: Option<&'a str>, src: &'a str) -> Option<SourceCo
         Cow::Borrowed(raw)
     };
     if is_http_prefix(&value) {
-        return browser_policy::is_public_http_url(raw).then_some(SourceCow::Web(Cow::Borrowed(raw)));
+        return allow_online_media()
+            .then(|| browser_policy::is_public_http_url(raw).then_some(SourceCow::Web(Cow::Borrowed(raw))))
+            .flatten();
     }
     if value.is_empty() || value.starts_with("//") || value.chars().any(char::is_control) {
         return None;

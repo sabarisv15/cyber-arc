@@ -75,9 +75,10 @@ bash harness/sandbox/run-server.sh
 | Target | Entry Point | Notes |
 | --- | --- | --- |
 | Offline Single-PC Workstation | [`docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md`](docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md) | Zero-internet local deployment and hardware sizing reference |
-| Windows Desktop App (`.exe`) | [`ui/START-HERE.md`](ui/START-HERE.md) | Native desktop UI build and Inno Setup scripts in `deploy/windows/` |
+| Windows Unified Installer (`.exe`) | [`deploy/windows/Build-ArcNave-Desktop.ps1`](deploy/windows/Build-ArcNave-Desktop.ps1) | Single installer bundling `ArcNave.exe` + `harness\` + `sandbox\` (`sabarisv15/arcsand`) |
+| macOS Unified Bundle (`.dmg`) | [`.github/workflows/build-macos-desktop.yml`](.github/workflows/build-macos-desktop.yml) | Apple Silicon `.dmg` bundling `ArcNave.app` + `harness/` + `sandbox/` |
 | Departmental Linux GPU Server | [`deploy/gcloud/README.md`](deploy/gcloud/README.md) | Local/private server setup, systemd units, and preflight checks |
-| Standalone Sandbox API | [`sabarisv15/arcsand`](https://github.com/sabarisv15/arcsand) | Optional HTTP/SSE sandbox server (`arcsand-cyber` template) for macOS, Windows, and Linux |
+| Standalone Sandbox Platform | [`sabarisv15/arcsand`](https://github.com/sabarisv15/arcsand) | Separate reusable repo (`arcsand-cyber` template) bundled automatically at build time |
 
 ## Model configuration
 
@@ -119,7 +120,7 @@ Security and evidentiary controls:
 ## Repository layout
 
 ```text
-ui/                  Shared ArcNave Desktop and Web UI (bilingual Tamil/English workspace)
+ui/                  Offline-first shared ArcNave Desktop UI (packages/desktop + runtime/fonts + Lucide license)
 harness/             Cyber-Arc Investigation Harness (19 skills, plugins, sandbox, offline legal DB)
   config/            Agent instructions (AGENTS.md), /legal command, and provider config templates
   db/                Local case database schema and initialization assets
@@ -127,8 +128,10 @@ harness/             Cyber-Arc Investigation Harness (19 skills, plugins, sandbo
   sandbox/           Installers, single-case/multi-case launchers, Postgres init, and Ubuntu Dockerfile
   skills/            19 skills (5 cybercrime & Indian law + 14 general document/finance/data skills)
   benchmarks/        Reproducible forensic and document-intelligence evaluation scripts
+deploy/              Single source of truth for Windows unified (.exe/.zip), Linux/GCloud, and preflight scripts
+scripts/             Integrity verifier (`verify-cyber-arc.sh`) and locale brand normalizer (`brand-locales.py`)
 docs/                Harness architecture, offline deployment guide, benchmarks, and runbook
-deploy/              Linux server, systemd, Windows installer, and preflight deployment scripts
+.github/workflows/   Fast integrity CI (`verify.yml`), manual Windows/macOS unified builds, and upstream merge check
 ```
 
 ## License

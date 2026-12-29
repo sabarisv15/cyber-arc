@@ -117,7 +117,7 @@ impl<'de> Visitor<'de> for ProvidersVisitor {
         let mut order = Vec::with_capacity(seq.size_hint().unwrap_or(0));
         while let Some(p) = seq.next_element::<WireProvider>()? {
             let Some(id) = p.id else { continue };
-            if let Some(name) = p.name && !name.is_empty() && name != id { names.insert(id.clone(), name.replace("OpenCode", "ArcNave")); }
+            if let Some(name) = p.name && !name.is_empty() && name != id { names.insert(id.clone(), opencode_ui::brand::display_name(&name)); }
             if let Some(integration) = p.integration_id && !integration.is_empty() {
                 integrations.insert(id.clone(), integration);
             }

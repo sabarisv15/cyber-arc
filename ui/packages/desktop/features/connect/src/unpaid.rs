@@ -22,15 +22,8 @@ use crate::{ConnectHost, Modal, ModalEvent};
 /// Header title (`dialog.tsx` / `unpaid.tsx:87`): `15px`, `530`, `-0.13px`.
 const TITLE: TextStyle = TextStyle::new(15.0, 530.0).lh(16.0).tracking(-0.13);
 
-/// Featured provider order (`unpaid.tsx:19`): OpenCode, then top providers. Go connects through
-/// the OpenCode connection, so it is not featured (`#65466`).
-const FEATURED: [(&str, &str); 5] = [
-    ("opencode", "ArcNave"),
-    ("openai", "OpenAI"),
-    ("anthropic", "Anthropic"),
-    ("google", "Google"),
-    ("github-copilot", "GitHub Copilot"),
-];
+/// ArcNave offline-first default: do not promote third-party cloud providers as featured cards.
+const FEATURED: [(&str, &str); 0] = [];
 
 enum Target {
     Model {

@@ -104,7 +104,7 @@ pub fn status_row(p: &Pal, key: &str, label: &str) -> El {
 }
 
 /// `opencode-logo.tsx`: OpenCode's mark, which Desktop draws for the `opencode` provider.
-pub static OPENCODE_LOGO: Icon = Icon { name: "arcnave-mark", view: 24.0, body: r#"<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="4" width="19" height="12" rx="2.5"/><path d="M9 9v2 M15 9v2 M2 20Q12 18 22 20"/></g><circle cx="12" cy="19" r="1.2" fill="currentColor"/>"# };
+pub static OPENCODE_LOGO: Icon = Icon { name: "arcnave-mark", view: 24.0, body: r#"<path d="M12.5 3H19C20.1 3 21 3.9 21 5V11.5C21 16.75 16.75 21 11.5 21H5C3.9 21 3 20.1 3 19V12.5C3 7.25 7.25 3 12.5 3Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.5 6.5H17.2C17.64 6.5 18 6.86 18 7.3V11C18 14.31 15.31 17 12 17H8.3C7.86 17 7.5 16.64 7.5 16.2V12.5C7.5 9.19 10.19 6.5 13.5 6.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-opacity="0.72"/><path d="M13.8 9.8H15.2C15.53 9.8 15.8 10.07 15.8 10.4V11.8C15.8 13.24 14.64 14.4 13.2 14.4H11.8C11.47 14.4 11.2 14.13 11.2 13.8V12.4C11.2 10.96 12.36 9.8 13.8 9.8Z" fill="currentColor"/>"# };
 
 /// The dialog's own close cross (`overlays/dialog/dialog.tsx`): a 1 pt stroke corner to corner.
 pub static DIALOG_CLOSE: Icon = Icon { name: "dialog-close", view: 24.0, body: r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></g>"# };
@@ -290,12 +290,11 @@ pub fn status_dot(p: &Pal, status: &str) -> El {
     el().key("mcp-status").size(16.0, 16.0).center().child(dot)
 }
 
-pub fn arcnave_wordmark(p: &crate::palette::Pal) -> rune::El {
+pub fn arcnave_wordmark(_p: &crate::palette::Pal) -> rune::El {
     let reveal = |item: rune::El, dy, duration| item
         .transition(rune::Transition::offset(0.0, dy).combined(rune::Transition::opacity()))
         .transition_motion(rune::Curve::tween(duration, rune::Easing::ENTER), rune::Anim::INSTANT)
         .enter_in_instant();
-    rune::row().center().gap(7.0)
-        .child(reveal(crate::motion::mark("create", false, false, crate::odometer::reduced_motion(), 40.0).key("arc-mark"), 4.0, 0.32))
-        .child(reveal(rune::text("arcnave").key("arc-name").font(rune::TextStyle::new(34.0, 400.0).family(rune::Family::Named("Arcnave Neo"))).color(p.text), 6.0, 0.46))
+    rune::row().center()
+        .child(reveal(crate::motion::mark("create", false, false, crate::odometer::reduced_motion(), 30.0).key("arc-mark"), 4.0, 0.30))
 }

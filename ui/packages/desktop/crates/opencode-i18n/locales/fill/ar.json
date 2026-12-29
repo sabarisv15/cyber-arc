@@ -767,7 +767,7 @@
   "plugin.browser.signins.imported.other": "تم استيراد {{count}} من ملفات تعريف الارتباط.",
   "plugin.browser.signins.imported.partial": "تم الاستيراد. ستطلب منك بعض المواقع تسجيل الدخول مرة أخرى.",
   "plugin.browser.signins.imported.partial.named": "تم الاستيراد من {{browser}}. ستطلب منك بعض المواقع تسجيل الدخول مرة أخرى.",
-  "plugin.browser.signins.keychain": "يطلب نظام macOS كلمة المرور (يظهر باسم \"OpenCode\") لاستيراد تسجيلات الدخول من {{browser}}. اختر \"سماح\" وليس \"السماح دائمًا\" الذي يتيح لـ ArcNave قراءتها دون السؤال مرة أخرى.",
+  "plugin.browser.signins.keychain": "يطلب نظام macOS كلمة المرور (يظهر باسم \"ArcNave\") لاستيراد تسجيلات الدخول من {{browser}}. اختر \"سماح\" وليس \"السماح دائمًا\" الذي يتيح لـ ArcNave قراءتها دون السؤال مرة أخرى.",
   "plugin.browser.signins.more": "المزيد من خيارات الاستيراد",
   "plugin.browser.signins.other": "استيراد من متصفح آخر",
   "plugin.browser.signins.protected": "يقفل هذا المتصفح تسجيلات الدخول أمام التطبيقات الأخرى. سجّل الدخول هنا بدلًا من ذلك.",

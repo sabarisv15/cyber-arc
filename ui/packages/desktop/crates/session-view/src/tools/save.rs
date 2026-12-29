@@ -76,28 +76,86 @@ fn commit(path: &Path, write: impl FnOnce(File) -> io::Result<()>) -> io::Result
     Ok(())
 }
 
+/// Resolves a Python interpreter for offline Word/PowerPoint document export:
+/// 1. `ARCNAVE_PYTHON` environment variable (explicit override / managed deployment)
+/// 2. Bundled interpreter next to the ArcNave binary (`python/python.exe` or `python/bin/python3`)
+/// 3. Standard PATH interpreters (`python3`, `python`, or Windows Python launcher / user installs)
+fn find_python() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("ARCNAVE_PYTHON") {
+        let p = PathBuf::from(explicit);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        #[cfg(windows)]
+        let bundled = [dir.join("python").join("python.exe"), dir.join("python.exe")];
+        #[cfg(not(windows))]
+        let bundled = [dir.join("python").join("bin").join("python3"), dir.join("python3")];
+        for candidate in bundled {
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let base = PathBuf::from(local).join("Programs").join("Python");
+        for ver in ["Python313", "Python312", "Python311", "Python310"] {
+            let candidate = base.join(ver).join("python.exe");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    #[cfg(windows)]
+    let names = ["python.exe", "python3.exe"];
+    #[cfg(not(windows))]
+    let names = ["python3", "python"];
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            for name in names {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn export(format: &str, data: &str, path: &Path) -> io::Result<()> {
     if matches!(format, "txt" | "md" | "csv" | "json") {
         return write_atomic(path, data.as_bytes());
     }
+    use std::process::{Command, Stdio};
+    let python = find_python().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "Python interpreter not found. Install Python or set ARCNAVE_PYTHON for document export.",
+        )
+    })?;
+    let mut cmd = Command::new(python);
     #[cfg(windows)]
     {
-        use std::process::{Command,Stdio};
         use std::os::windows::process::CommandExt;
-        let python = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(io::ErrorKind::NotFound)?)
-            .join(r"Programs\Python\Python312\python.exe");
-        // Only the fixed formatter is executable. Model output travels on stdin.
-        let mut child = Command::new(python).creation_flags(0x08000000)
-            .args(["-I","-B","-c",include_str!("export.py"),format])
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-        let sent = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?.write_all(data.as_bytes());
-        let output = child.wait_with_output()?;
-        if !output.status.success() || output.stdout.is_empty() {
-            return Err(io::Error::other("Document conversion failed. Check the Python document libraries."));
-        }
-        sent?;
-        write_atomic(path,&output.stdout)
+        cmd.creation_flags(0x08000000);
     }
-    #[cfg(not(windows))]
-    Err(io::ErrorKind::Unsupported.into())
+    // Only the fixed formatter is executable. Model output travels on stdin.
+    let mut child = cmd
+        .args(["-I", "-B", "-c", include_str!("export.py"), format])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let sent = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?.write_all(data.as_bytes());
+    let output = child.wait_with_output()?;
+    if !output.status.success() || output.stdout.is_empty() {
+        return Err(io::Error::other("Document conversion failed. Check the Python document libraries."));
+    }
+    sent?;
+    write_atomic(path, &output.stdout)
 }

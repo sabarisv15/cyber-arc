@@ -60,19 +60,20 @@ impl Tip {
         }
     }
 
-    /// What its button opens.
+    /// External install tips are removed in offline-first ArcNave.
     pub fn url(self) -> &'static str {
-        match self {
-            Tip::Browse => "https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg?utm_source=opencode-desktop&utm_campaign=tip-browse",
-            // anoma.ly/hex 404s with a query string; the trailing slash is required.
-            Tip::Hex => "https://anoma.ly/hex/?utm_source=opencode-desktop&utm_campaign=tip-hex",
-            Tip::Mobile => "https://opencode.ai/mobile?utm_source=opencode-desktop&utm_campaign=tip-mobile",
-        }
+        let _ = self;
+        ""
     }
 
-    /// Desktop has no local install check for the phone app.
-    /// Matches `packages/app/src/tips/model.ts` (`#64583` suppresses Hex on `(hover: none)` devices).
-    fn applies(self, installed: &Installed) -> bool {
+    /// Promotional external-install tips (Chrome Web Store, Hex, mobile) are removed in ArcNave.
+    fn applies(self, _installed: &Installed) -> bool {
+        let _ = self;
+        false
+    }
+
+    #[allow(dead_code)]
+    fn _applies_upstream(self, installed: &Installed) -> bool {
         match self {
             Tip::Browse => !installed.browse,
             Tip::Hex => !installed.touch && installed.hex == Some(false),

@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "කුකී {{count}}ක් ආයාත කරන ලදී.",
   "plugin.browser.signins.imported.partial": "ආයාත කරන ලදී. සමහර අඩවි ඔබට නැවත පිවිසෙන ලෙස ඉල්ලා සිටිනු ඇත.",
   "plugin.browser.signins.imported.partial.named": "{{browser}} වෙතින් ආයාත කරන ලදී. සමහර අඩවි ඔබට නැවත පිවිසෙන ලෙස ඉල්ලා සිටිනු ඇත.",
-  "plugin.browser.signins.keychain": "{{browser}} හි පිවිසුම් ආයාත කිරීමට macOS ඔබගේ මුරපදය (\"OpenCode\" ලෙස පෙන්වයි) ඉල්ලයි. ArcNave හට නැවත නොඅසා ඒවා කියවීමට ඉඩ දෙන Always Allow නොව, Allow තෝරන්න.",
+  "plugin.browser.signins.keychain": "{{browser}} හි පිවිසුම් ආයාත කිරීමට macOS ඔබගේ මුරපදය (\"ArcNave\" ලෙස පෙන්වයි) ඉල්ලයි. ArcNave හට නැවත නොඅසා ඒවා කියවීමට ඉඩ දෙන Always Allow නොව, Allow තෝරන්න.",
   "plugin.browser.signins.more": "තවත් ආයාත විකල්ප",
   "plugin.browser.signins.other": "වෙනත් බ්‍රවුසරයකින් ආයාත කරන්න",
   "plugin.browser.signins.protected": "මෙම බ්‍රවුසරය අනෙකුත් යෙදුම් වලින් එහි පිවිසුම් අගුළු දමයි. ඒ වෙනුවට මෙහි පිවිසෙන්න.",

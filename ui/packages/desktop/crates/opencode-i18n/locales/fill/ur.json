@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} کوکیز درآمد کی گئیں۔",
   "plugin.browser.signins.imported.partial": "درآمد ہو گیا۔ کچھ سائٹس آپ سے دوبارہ سائن اِن کرنے کا کہیں گی۔",
   "plugin.browser.signins.imported.partial.named": "{{browser}} سے درآمد ہو گیا۔ کچھ سائٹس آپ سے دوبارہ سائن اِن کرنے کا کہیں گی۔",
-  "plugin.browser.signins.keychain": "{{browser}} کے سائن اِنز درآمد کرنے کے لیے macOS آپ سے پاس ورڈ مانگتا ہے (\"OpenCode\" کے طور پر ظاہر ہوتا ہے)۔ Allow منتخب کریں، نہ کہ Always Allow جو ArcNave کو دوبارہ پوچھے بغیر انہیں پڑھنے دیتا ہے۔",
+  "plugin.browser.signins.keychain": "{{browser}} کے سائن اِنز درآمد کرنے کے لیے macOS آپ سے پاس ورڈ مانگتا ہے (\"ArcNave\" کے طور پر ظاہر ہوتا ہے)۔ Allow منتخب کریں، نہ کہ Always Allow جو ArcNave کو دوبارہ پوچھے بغیر انہیں پڑھنے دیتا ہے۔",
   "plugin.browser.signins.more": "درآمد کے مزید اختیارات",
   "plugin.browser.signins.other": "کسی دوسرے براؤزر سے درآمد کریں",
   "plugin.browser.signins.protected": "یہ براؤزر دیگر ایپس کے لیے اپنے سائن اِنز مقفل رکھتا ہے۔ اس کے بجائے یہاں سائن اِن کریں۔",

@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} ކުކީ އިމްޕޯޓްކުރެވިއްޖެ.",
   "plugin.browser.signins.imported.partial": "އިމްޕޯޓްކުރެވިއްޖެ. ބައެއް ސައިޓްތަކުން އަލުން ސައިންއިންވުމަށް އެދޭނެ.",
   "plugin.browser.signins.imported.partial.named": "{{browser}} އިން އިމްޕޯޓްކުރެވިއްޖެ. ބައެއް ސައިޓްތަކުން އަލުން ސައިންއިންވުމަށް އެދޭނެ.",
-  "plugin.browser.signins.keychain": "{{browser}} ގެ ސައިންއިންތައް އިމްޕޯޓްކުރުމަށް macOS އިން ތިބާގެ ޕާސްވޯޑަށް (\"OpenCode\" ގެ ގޮތުގައި ފެންނަ) އެދޭނެ. Always Allow ގެ ބަދަލުގައި Allow ޚިޔާރުކުރޭ. Always Allow ދީފިނަމަ ދެން އިތުރަށް ނާހައި ArcNave އަށް އެތަކެތި ކިޔޭނެ.",
+  "plugin.browser.signins.keychain": "{{browser}} ގެ ސައިންއިންތައް އިމްޕޯޓްކުރުމަށް macOS އިން ތިބާގެ ޕާސްވޯޑަށް (\"ArcNave\" ގެ ގޮތުގައި ފެންނަ) އެދޭނެ. Always Allow ގެ ބަދަލުގައި Allow ޚިޔާރުކުރޭ. Always Allow ދީފިނަމަ ދެން އިތުރަށް ނާހައި ArcNave އަށް އެތަކެތި ކިޔޭނެ.",
   "plugin.browser.signins.more": "އިމްޕޯޓްކުރުމުގެ އިތުރު އިޚްތިޔާރުތައް",
   "plugin.browser.signins.other": "އެހެން ބްރައުޒަރަކުން އިމްޕޯޓްކުރޭ",
   "plugin.browser.signins.protected": "މި ބްރައުޒަރުން އޭގެ ސައިންއިންތައް އެހެން އެޕްތަކަށް ތަޅުލާފައި ހުރޭ. އޭގެ ބަދަލުގައި މިތަނުން ސައިންއިންވޭ.",

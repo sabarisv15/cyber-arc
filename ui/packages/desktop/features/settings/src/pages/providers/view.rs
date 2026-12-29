@@ -443,7 +443,7 @@ fn console_toggle_face(p: &Pal, count: usize, expanded: bool) -> El {
 fn console_item_face(p: &Pal, prov: &ProviderRow) -> El {
     with_prefixed_key("settings-provider-console-item-", &prov.id, |k| row().key(k)).role("button").label(prov.name.clone())
         .w_full().min_h(24.0).px(10.0).gap(2.0).center_y().radius(4.0).cursor(Cursor::Pointer).focus_default(p).hover(p.hover).hover_group_focus()
-        .child(text(prov.name.replace("OpenCode", "ArcNave")).font(NAME_REGULAR).color(p.text).truncate())
+        .child(text(opencode_ui::brand::display_name(&prov.name)).font(NAME_REGULAR).color(p.text).truncate())
         .child(opencode_ui::style::turn_icon(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon), -std::f32::consts::FRAC_PI_2).mirror_in_rtl().group_opacity(0.0, 1.0))
 }
 
@@ -535,7 +535,10 @@ fn connected_row_frame(p: &Pal, pi: &ProviderRow, integration: Option<&Integrati
         .child(widgets::provider_mark(&pi.id, if p.dark { Color::WHITE } else { Color::BLACK }))
         .child(
             row().gap(8.0).shrink().min_w(0.0).center_y()
-                .child(text(pi.name.replace("OpenCode", "ArcNave")).font(NAME).color(p.text).truncate().help_when_truncated(pi.name.replace("OpenCode", "ArcNave")).help_above())
+                .child({
+                    let label = opencode_ui::brand::display_name(&pi.name);
+                    text(label.clone()).font(NAME).color(p.text).truncate().help_when_truncated(label).help_above()
+                })
                 .child(badge(p, source(integration))),
         );
     let trailing = trailing.or_else(|| env_hint.then(|| {

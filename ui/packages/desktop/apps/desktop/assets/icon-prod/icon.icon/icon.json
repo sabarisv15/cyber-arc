@@ -1,10 +1,10 @@
 {
   "groups": [
     {
-      "name": "OpenCode",
+      "name": "ArcNave",
       "layers": [
         {
-          "name": "OpenCode",
+          "name": "ArcNave",
           "image-name": "icon.png",
           "glass": false
         }

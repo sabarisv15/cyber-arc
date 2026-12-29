@@ -441,7 +441,13 @@ pub(crate) fn show_failure_ready(s: &mut App, input: GoFailureInput) -> bool {
     )
 }
 
-fn show_failure(s: &mut App, server: ServerKey, session_id: &str, f: FailureRef<'_>) -> bool {
+#[allow(dead_code)]
+fn show_failure(_s: &mut App, _server: ServerKey, _session_id: &str, _f: FailureRef<'_>) -> bool {
+    false
+}
+
+#[allow(dead_code)]
+fn _show_failure_upstream(s: &mut App, server: ServerKey, session_id: &str, f: FailureRef<'_>) -> bool {
     if s.session(session_id).is_some_and(|i| i.parent.is_some()) {
         return false;
     }
@@ -486,20 +492,9 @@ fn show_failure(s: &mut App, server: ServerKey, session_id: &str, f: FailureRef<
     }
 }
 
-/// Handles a live `session.step.failed` event on the active session
-/// (`go-limit-tray.tsx:247-257`).
-pub(crate) fn on_step_failed(s: &mut App, session_id: &str, data: &Value) -> bool {
-    let err = &data["error"];
-    let ty = err["type"].as_str().unwrap_or("");
-    let status = err["status"].as_u64().filter(|n| (100..=599).contains(n)).map(|n| n as u16);
-    let created_ms = data["eventCreated"].as_i64().unwrap_or(*s.now_ms);
-    let retry_after_ms = err["retryAfterMs"]
-        .as_i64()
-        .or_else(|| err["retryAfterMs"].as_f64().filter(|x| x.is_finite() && *x >= 0.0).map(|x| x as i64));
-    let assistant_id = data["assistantMessageID"].as_str().unwrap_or("");
-    let body = err["response"]["body"].as_str();
-    let server = s.checkout.active_untracked().clone();
-    show_failure(s, server, session_id, FailureRef { assistant_id, created_ms, ty, status, retry_after_ms, body })
+/// Disabled in offline-first ArcNave: never show paid Go subscription limit trays.
+pub(crate) fn on_step_failed(_s: &mut App, _session_id: &str, _data: &Value) -> bool {
+    false
 }
 
 /// Clears the tray when `session_id`'s model selection changes (`go-limit-tray.tsx:236-245`).

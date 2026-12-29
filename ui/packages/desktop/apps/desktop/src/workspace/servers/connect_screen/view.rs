@@ -33,7 +33,7 @@ fn scan_error_words(e: ScanError) -> &'static str {
 
 /// 160 pt OpenCode wordmark matching `@opencode/ui/wordmark` (`screen.css:19-23`).
 fn brand_wordmark(p: &Pal) -> El {
-    rune::row().center().gap(8.0).child(rune::icon(&opencode_ui::widgets::OPENCODE_LOGO, 26.0).color(p.text)).child(rune::text("ArcNave").font(rune::TextStyle::new(23.0, 550.0)).color(p.text))
+    opencode_ui::widgets::arcnave_wordmark(p)
 }
 
 #[allow(deprecated)]

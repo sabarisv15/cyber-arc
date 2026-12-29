@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "Uvezeno {{count}} kolačića.",
   "plugin.browser.signins.imported.partial": "Uvezeno. Neki sajtovi će tražiti da se ponovo prijavite.",
   "plugin.browser.signins.imported.partial.named": "Uvezeno iz pregledača {{browser}}. Neki sajtovi će tražiti da se ponovo prijavite.",
-  "plugin.browser.signins.keychain": "macOS traži vašu lozinku (prikazano kao \"OpenCode\") za uvoz prijava iz pregledača {{browser}}. Odaberite Dozvoli, a ne Uvijek dozvoli, što omogućava da ih ArcNave čita bez ponovnog pitanja.",
+  "plugin.browser.signins.keychain": "macOS traži vašu lozinku (prikazano kao \"ArcNave\") za uvoz prijava iz pregledača {{browser}}. Odaberite Dozvoli, a ne Uvijek dozvoli, što omogućava da ih ArcNave čita bez ponovnog pitanja.",
   "plugin.browser.signins.more": "Više opcija za uvoz",
   "plugin.browser.signins.other": "Uvezi iz drugog pregledača",
   "plugin.browser.signins.protected": "Ovaj pregledač zaključava svoje prijave od drugih aplikacija. Umjesto toga se prijavite ovdje.",

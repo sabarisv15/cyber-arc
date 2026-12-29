@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "Tuotiin {{count}} evästettä.",
   "plugin.browser.signins.imported.partial": "Tuonti valmis. Osa sivustoista pyytää kirjautumaan uudelleen.",
   "plugin.browser.signins.imported.partial.named": "Tuonti selaimesta {{browser}} valmis. Osa sivustoista pyytää kirjautumaan uudelleen.",
-  "plugin.browser.signins.keychain": "macOS pyytää salasanaasi nimellä ”ArcNave”, jotta kirjautumiset voidaan tuoda selaimesta {{browser}}. Valitse ”Salli”. ”Salli aina” antaisi OpenCoden lukea ne jatkossa kysymättä.",
+  "plugin.browser.signins.keychain": "macOS pyytää salasanaasi nimellä ”ArcNave”, jotta kirjautumiset voidaan tuoda selaimesta {{browser}}. Valitse ”Salli”. ”Salli aina” antaisi ArcNaven lukea ne jatkossa kysymättä.",
   "plugin.browser.signins.more": "Lisää tuontivaihtoehtoja",
   "plugin.browser.signins.other": "Tuo toisesta selaimesta",
   "plugin.browser.signins.protected": "Tämä selain estää muita sovelluksia lukemasta kirjautumistietojaan. Kirjaudu sisään tässä selaimessa.",

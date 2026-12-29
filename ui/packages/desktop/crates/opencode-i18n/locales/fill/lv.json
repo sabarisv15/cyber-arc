@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "Importētas {{count}} sīkdatnes.",
   "plugin.browser.signins.imported.partial": "Importēts. Dažās vietnēs būs jāpierakstās vēlreiz.",
   "plugin.browser.signins.imported.partial.named": "Importēts no {{browser}}. Dažās vietnēs būs jāpierakstās vēlreiz.",
-  "plugin.browser.signins.keychain": "macOS pieprasa jūsu paroli (parādīts kā \"OpenCode\"), lai importētu {{browser}} pierakstīšanās datus. Izvēlieties \"Atļaut\", nevis \"Vienmēr atļaut\", kas ļauj ArcNave tos lasīt bez atkārtotas vaicāšanas.",
+  "plugin.browser.signins.keychain": "macOS pieprasa jūsu paroli (parādīts kā \"ArcNave\"), lai importētu {{browser}} pierakstīšanās datus. Izvēlieties \"Atļaut\", nevis \"Vienmēr atļaut\", kas ļauj ArcNave tos lasīt bez atkārtotas vaicāšanas.",
   "plugin.browser.signins.more": "Vairāk importēšanas opciju",
   "plugin.browser.signins.other": "Importēt no citas pārlūkprogrammas",
   "plugin.browser.signins.protected": "Šī pārlūkprogramma bloķē citu lietotņu piekļuvi pierakstīšanās datiem. Tā vietā pierakstieties šeit.",

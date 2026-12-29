@@ -412,6 +412,8 @@ self.addEventListener('install', event => {
     // (`only-if-cached` never touches the network, so it avoids duplicate wire downloads after Frame 1).
     // Each entry catches independently so a single miss never blocks the others.
     await Promise.all([
+      'fonts/arcnave-Glide.woff2',
+      'fonts/arcnave-Glide-Sans.woff2',
       'fonts/InterVariable.woff2',
       'fonts/OpenMono-Regular.woff2',
       'fonts/OpenMono-Bold.woff2',

@@ -346,8 +346,11 @@ pub(crate) fn estimated_bytes() -> usize {
 }
 
 /// Triggers a non-blocking background fetch for `url` when stale or missing, waking `waker` on
-/// completion.
+/// completion. Disabled by default in offline mode unless `ARCNAVE_ALLOW_ONLINE=1`.
 pub fn load(url: &str, waker: Option<rune::Waker>) {
+    if std::env::var("ARCNAVE_ALLOW_ONLINE").ok().as_deref() != Some("1") {
+        return;
+    }
     let Some(pr) = parse_github_pr(url) else { return };
     let now = Instant::now();
     let spawn = {

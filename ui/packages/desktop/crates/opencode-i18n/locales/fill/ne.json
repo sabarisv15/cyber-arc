@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} कुकीहरू आयात गरियो।",
   "plugin.browser.signins.imported.partial": "आयात गरियो। केही साइटहरूले तपाईंलाई फेरि साइन इन गर्न सोध्नेछन्।",
   "plugin.browser.signins.imported.partial.named": "{{browser}} बाट आयात गरियो। केही साइटहरूले तपाईंलाई फेरि साइन इन गर्न सोध्नेछन्।",
-  "plugin.browser.signins.keychain": "{{browser}} का साइन-इनहरू आयात गर्न macOS ले तपाईंको पासवर्ड (\"OpenCode\" को रूपमा देखाइएको) सोध्छ। Always Allow होइन, Allow छान्नुहोस्, जसले ArcNave लाई फेरि नसोधी तिनलाई पढ्न दिन्छ।",
+  "plugin.browser.signins.keychain": "{{browser}} का साइन-इनहरू आयात गर्न macOS ले तपाईंको पासवर्ड (\"ArcNave\" को रूपमा देखाइएको) सोध्छ। Always Allow होइन, Allow छान्नुहोस्, जसले ArcNave लाई फेरि नसोधी तिनलाई पढ्न दिन्छ।",
   "plugin.browser.signins.more": "थप आयात विकल्पहरू",
   "plugin.browser.signins.other": "अर्को ब्राउजरबाट आयात गर्नुहोस्",
   "plugin.browser.signins.protected": "यो ब्राउजरले आफ्ना साइन-इनहरूलाई अन्य एपहरूबाट लक गर्छ। सट्टामा यहाँ साइन इन गर्नुहोस्।",

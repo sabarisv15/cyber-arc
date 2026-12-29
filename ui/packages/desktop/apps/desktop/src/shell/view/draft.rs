@@ -2,16 +2,8 @@ use super::*;
 
 /// Whether the new-session Easter egg is live and requires mounting the composer inline outside
 /// `RetainedRegion`.
-pub(super) fn egg_live(s: &App) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        s.kernel.slots.untracked(&crate::egg::EGG).live.is_some()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = s;
-        false
-    }
+pub(super) fn egg_live(_s: &App) -> bool {
+    false
 }
 
 /// Untracked inputs shared between `draft` and its nested `draft-composer` region.
@@ -172,49 +164,31 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     });
     let wrap = rune::region_with("draft-composer", (composer_stamp(s, p), show_folder), || {
         let primary = if missing {
-            crate::location_missing::panel(s, p).max_w(612.0)
+            crate::location_missing::panel(s, p).max_w(680.0)
         } else if !egg
             && let Some(slot) = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION)
         {
-            composer_retained(s, p, &slot.draft_region, &slot.draft_submit_region).max_w(880.0)
+            composer_retained(s, p, &slot.draft_region, &slot.draft_submit_region).max_w(680.0)
         } else {
-            composer(s, p).max_w(612.0)
+            composer(s, p).max_w(680.0)
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let composer = crate::egg::view::composer_part(s, primary);
-            let composer = if egg { composer.paint_order(1) } else { composer };
-            let wrap = col()
-                .key("draft-composer")
-                .w_full()
-                .mt(61.0)
-                .gap(4.0)
-                .child(composer)
-                .children(crate::egg::view::front(s));
-            crate::egg::view::composer_wrap(s, wrap)
-        }
-        #[cfg(target_arch = "wasm32")]
         col()
             .key("draft-composer")
             .w_full()
-            .mt(61.0)
+            .mt(24.0)
             .gap(4.0)
             .child(primary)
     });
-    let draft_pills = match &*s.route {
-        Route::Draft(id) => crate::plugin_host::draft_pill_views(s, p, id),
-        _ => Vec::new(),
-    };
     let after = crate::plugin_host::draft_composer_after_slots(s, p);
     let content = col()
         .key("draft-content")
         .w_full()
-        .max_w(612.0)
+        .max_w(680.0)
         .child(crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark))
-        .child(row().key("welcome").w_full().h(31.0).mt(29.0).center()
+        .child(row().key("welcome").w_full().h(32.0).mt(12.0).center()
             .children((!egg && width > 400.0).then(|| {
                 let title = if opencode_i18n::locale().tag().starts_with("en") { "What do you want to know?" } else { opencode_i18n::t!("command.session.new") };
-                text(title).font(TextStyle::new(16.0, 400.0).lh(24.0).tracking(-0.25)).color(p.muted).truncate()
+                text(title).font(TextStyle::new(22.0, 500.0).lh(28.0).tracking(-0.35)).color(p.text).truncate()
             })))
         .child(wrap)
         .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
@@ -229,28 +203,9 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .grow(1.0)
         .w_full()
         .children(crate::speech::listening(s).then(draft_heading));
-    #[cfg(not(target_arch = "wasm32"))]
-    let root = root.children(crate::egg::view::under(s).into_iter().flatten());
-    #[cfg(not(target_arch = "wasm32"))]
-    let root = if egg || opencode_ui::odometer::reduced_motion() { root } else {
-        root.on_pointer_move_local(|app: &mut App, e: rune::PointerEvent, _: &mut rune::Tx| {
-            let state = app.kernel.slots.untracked(&crate::egg::EGG);
-            let geo = state.rest.get();
-            let scale = ((geo.panel[2] - 64.0) / 248.0).clamp(0.45, 1.0);
-            let dx = e.x as f64 - geo.panel[2]*0.5 + 100.0*scale;
-            let dy = e.y as f64 - geo.logo[1] - geo.logo[3]*0.5 + 5.0*scale;
-            let r = dx.hypot(dy).max(90.0);
-            let gaze = ((10.0*dx/r).round() as i8, (7.0*dy/r).round() as i8);
-            if gaze != state.gaze { app.kernel.slots.get_mut(&crate::egg::EGG).gaze = gaze; }
-        })
-    };
-    let root = root
+    root
         .child(row().key("header").h(48.0).pl(14.0).center_y().pr(9.0).window_drag().child(collapsed_slot(s)).child(el().grow(1.0)).child(location))
         .child(above)
         .child(col().key("draft-column").w_full().px(29.0).center().child(content))
         .child(el().key("below").grow(0.7))
-        .children(super::home::tip::new_session(s, p));
-    #[cfg(not(target_arch = "wasm32"))]
-    let root = root.children(crate::egg::view::over(s, p));
-    root
 }

@@ -290,9 +290,6 @@ pub(super) fn capture_cert_key(
     let sidecar_pub = crate::servers::sidecar::published_version();
     #[cfg(target_arch = "wasm32")]
     let sidecar_pub = 0_u64;
-    #[cfg(not(target_arch = "wasm32"))]
-    let egg_cap = crate::egg::sound::capturing();
-    #[cfg(target_arch = "wasm32")]
     let egg_cap = false;
     #[cfg(not(target_arch = "wasm32"))]
     let browser_dormancy_sig = super::browser::dormancy_sig(s, host_inbox_mail_seq, dormancy);

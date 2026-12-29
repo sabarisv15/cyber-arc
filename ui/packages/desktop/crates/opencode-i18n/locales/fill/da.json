@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} cookies importeret.",
   "plugin.browser.signins.imported.partial": "Importeret. Nogle websteder beder dig om at logge ind igen.",
   "plugin.browser.signins.imported.partial.named": "Importeret fra {{browser}}. Nogle websteder beder dig om at logge ind igen.",
-  "plugin.browser.signins.keychain": "macOS beder om din adgangskode (vist som \"OpenCode\") for at importere indlogninger fra {{browser}}. Vælg Tillad – ikke Tillad altid, da det giver ArcNave mulighed for at læse dem uden at spørge igen.",
+  "plugin.browser.signins.keychain": "macOS beder om din adgangskode (vist som \"ArcNave\") for at importere indlogninger fra {{browser}}. Vælg Tillad – ikke Tillad altid, da det giver ArcNave mulighed for at læse dem uden at spørge igen.",
   "plugin.browser.signins.more": "Flere importmuligheder",
   "plugin.browser.signins.other": "Importér fra en anden browser",
   "plugin.browser.signins.protected": "Denne browser beskytter sine loginoplysninger mod andre apps. Log ind her i stedet.",

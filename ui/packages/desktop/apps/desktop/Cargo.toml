@@ -1,7 +1,7 @@
 [package]
 name = "opencode-desktop"
 version = "0.0.1"
-description = "OpenCode (Rune), the native Rune desktop client for OpenCode"
+description = "ArcNave — offline-first native desktop client"
 edition.workspace = true
 license.workspace = true
 
@@ -17,7 +17,7 @@ path = "src/main.rs"
 test = false
 
 [features]
-default = ["embed-plugins", "knobs", "office", "perf-monitor", "stories"]
+default = ["embed-plugins", "office"]
 # Precompiles built-in plugin JS/TS modules and wasm32 host chunks to `.psbc` in `build.rs`.
 # Local native debug builds (and local non-packaged release/perf builds with
 # `OPENCODE_RUNE_DISK_BUILTINS=1`) omit it via `--no-default-features` so Cargo skips the host-side
@@ -127,10 +127,7 @@ browser-extensions = { path = "../../crates/browser-extensions" }
 browser-pane = { path = "../../crates/browser-pane" }
 # Random ids and passwords for plugins (System:RandomId, the askpass token).
 getrandom = "0.4"
-hex-client = { path = "../../crates/hex-client" }
 jpeg-encoder = { version = "0.6", default-features = false, features = ["std"] }
-opencode-feature-dictation = { path = "../../features/dictation" }
-opencode-feature-egg = { path = "../../features/egg" }
 opencode-feature-export-logs = { path = "../../features/export-logs" }
 opencode-feature-open-in = { path = "../../features/open-in" }
 opencode-feature-updater = { path = "../../features/updater" }

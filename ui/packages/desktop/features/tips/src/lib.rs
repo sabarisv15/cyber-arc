@@ -157,21 +157,6 @@ fn apply(host: &mut dyn TipsHost, effects: Vec<Effect>) -> bool {
     for effect in effects {
         match effect {
             Effect::SyncMcp => host.sync_mcp(),
-            #[cfg(not(target_arch = "wasm32"))]
-            Effect::CheckHex => {
-                let wake = host.waker();
-                if rune::task::spawn("tip-hex", move || {
-                    HEX_INSTALLED.get_or_init(hex_client::installed);
-                    if let Some(wake) = wake {
-                        wake();
-                    }
-                })
-                .is_err()
-                {
-                    let _ = HEX_INSTALLED.set(false).ok();
-                }
-            }
-            #[cfg(target_arch = "wasm32")]
             Effect::CheckHex => {}
             Effect::Show { tip, history } => {
                 let Some(claim) = queue::Claim::take() else { continue };

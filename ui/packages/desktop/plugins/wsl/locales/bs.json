@@ -35,7 +35,7 @@
   "error.executeDistro": "Nije moguće izvršiti komande u distribuciji",
   "error.installWsl": "Instalacija WSL-a nije uspjela",
   "error.installDistro": "Instalacija distribucije nije uspjela: {{distro}}",
-  "error.installOpencode": "Instalacija OpenCode-a nije uspjela",
+  "error.installOpencode": "Instalacija ArcNave-a nije uspjela",
   "error.alreadyAdded": "Distribucija {{distro}} je već dodana",
   "error.opencodeMissing": "opencode nije instaliran u ovoj distribuciji",
   "error.opencodeCannotRun": "opencode je instaliran, ali se ne može pokrenuti",
@@ -51,7 +51,7 @@
   "common.requestFailed": "Zahtjev nije uspio",
   "common.moreOptions": "Više opcija",
   "onboarding.updateOpencode": "Ažuriraj ArcNave",
-  "error.updateVersion": "Ažuriranje OpenCode-a je završeno, ali {{distro}} i dalje prijavljuje {{installed}}; očekivano je {{expected}}",
+  "error.updateVersion": "Ažuriranje ArcNave-a je završeno, ali {{distro}} i dalje prijavljuje {{installed}}; očekivano je {{expected}}",
   "error.noVersion": "nema verzije",
   "error.busy": "{{distro}} je zauzet drugim zadatkom. Pokušajte ponovo kada završi."
 }

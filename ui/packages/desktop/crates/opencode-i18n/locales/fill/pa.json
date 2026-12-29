@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} کوکیز امپورٹ ہو گئیاں۔",
   "plugin.browser.signins.imported.partial": "امپورٹ ہو گیا۔ کجھ سائٹاں تہانوں دوبارہ سائن ان کرن لئی کہن گیاں۔",
   "plugin.browser.signins.imported.partial.named": "{{browser}} توں امپورٹ ہو گیا۔ کجھ سائٹاں تہانوں دوبارہ سائن ان کرن لئی کہن گیاں۔",
-  "plugin.browser.signins.keychain": "{{browser}} دے سائن ان امپورٹ کرن لئی macOS تہاڈا پاس ورڈ منگدا اے (\"OpenCode\" دے طور تے وکھایا جاندا اے)۔ Allow چنو، Always Allow نئیں، جیہڑا ArcNave نوں دوبارہ پچھے بغیر اوہناں نوں پڑھن دیندا اے۔",
+  "plugin.browser.signins.keychain": "{{browser}} دے سائن ان امپورٹ کرن لئی macOS تہاڈا پاس ورڈ منگدا اے (\"ArcNave\" دے طور تے وکھایا جاندا اے)۔ Allow چنو، Always Allow نئیں، جیہڑا ArcNave نوں دوبارہ پچھے بغیر اوہناں نوں پڑھن دیندا اے۔",
   "plugin.browser.signins.more": "ہور امپورٹ آپشناں",
   "plugin.browser.signins.other": "کسے ہور براؤزر توں امپورٹ کرو",
   "plugin.browser.signins.protected": "ایہہ براؤزر اپنے سائن ان ہور ایپاں توں لاک رکھدا اے۔ ایہدی بجائے ایتھے سائن ان کرو۔",

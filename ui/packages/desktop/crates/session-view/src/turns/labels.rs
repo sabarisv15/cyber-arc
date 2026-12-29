@@ -1,6 +1,6 @@
 //! Activity group summary labels and rolling odometer counts as self-verbed train cars:
-//! `Read 2 files, 1 search` -> `Ran 1 command Â· Read 2 files, 1 search` ->
-//! `Edited a.rs, b.rs Â· Ran 2 commands Â· Read 2 files, 1 search`.
+//! `Read 2 files, 1 search` -> `Ran 1 command · Read 2 files, 1 search` ->
+//! `Edited a.rs, b.rs · Ran 2 commands · Read 2 files, 1 search`.
 //!
 //! Motion grammar (one unified `SLIDE` = Motion `{ visualDuration: 0.30, bounce: 0.0 }` clock):
 //! - Digits (`1 -> 2 -> 3`): vertical linear-masked `RollingText` wheels.
@@ -8,11 +8,11 @@
 //!   the shared stem at 100% opacity and softly dissolves only the `s`/`es`.
 //! - Trailing clauses (`, 1 search`, `, b.rs`): zero-delay soft leading reveal (`16 pt` feather +
 //!   quick opacity dissolve so the comma never pops).
-//! - Priority-first train cars (`Edited ... Â· `, `Ran ... Â· `): each car carries its own verb and
-//!   its own trailing ` Â· ` separator when another car sits to its right. When a new car inserts
+//! - Priority-first train cars (`Edited ... · `, `Ran ... · `): each car carries its own verb and
+//!   its own trailing ` · ` separator when another car sits to its right. When a new car inserts
 //!   at the front, surviving cars change ZERO children and glide right as 100% rigid blocks while
 //!   the new car unrolls from `delay = 0.0` behind a `14 pt` linear edge locked to the gliding
-//!   neighbour's left edge â€” zero gap, zero doubling, zero renames.
+//!   neighbour's left edge — zero gap, zero doubling, zero renames.
 
 use opencode_ui::inline::InlineSwap;
 use opencode_ui::roll::SLIDE;

@@ -554,7 +554,6 @@ pub fn parse_project(p: &Value) -> Option<Project> {
         });
     }
     let fallback = Some(crate::path::basename(&dir)).filter(|n| !n.is_empty()).unwrap_or(&dir);
-    let fallback = if fallback == "Lagoon-2.6.4" { "ArcNave" } else { fallback };
     let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(fallback).to_owned();
     if let Some(items) = p["sandboxes"].as_array() {
         let dir_trimmed = crate::path::trim(&dir);

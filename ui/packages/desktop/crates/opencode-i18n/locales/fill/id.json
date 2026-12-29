@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} cookie diimpor.",
   "plugin.browser.signins.imported.partial": "Berhasil diimpor. Beberapa situs akan meminta Anda masuk lagi.",
   "plugin.browser.signins.imported.partial.named": "Berhasil diimpor dari {{browser}}. Beberapa situs akan meminta Anda masuk lagi.",
-  "plugin.browser.signins.keychain": "macOS meminta kata sandi Anda (ditampilkan sebagai \"OpenCode\") untuk mengimpor info masuk {{browser}}. Pilih Izinkan, bukan Selalu Izinkan, yang memungkinkan ArcNave membacanya tanpa meminta lagi.",
+  "plugin.browser.signins.keychain": "macOS meminta kata sandi Anda (ditampilkan sebagai \"ArcNave\") untuk mengimpor info masuk {{browser}}. Pilih Izinkan, bukan Selalu Izinkan, yang memungkinkan ArcNave membacanya tanpa meminta lagi.",
   "plugin.browser.signins.more": "Opsi impor lainnya",
   "plugin.browser.signins.other": "Impor dari peramban lain",
   "plugin.browser.signins.protected": "Peramban ini mengunci info masuknya dari aplikasi lain. Masuk di sini saja.",

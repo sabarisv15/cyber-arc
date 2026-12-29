@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "U importuan {{count}} cookie.",
   "plugin.browser.signins.imported.partial": "U importua. Disa faqe do të kërkojnë të identifikohesh përsëri.",
   "plugin.browser.signins.imported.partial.named": "U importua nga {{browser}}. Disa faqe do të kërkojnë të identifikohesh përsëri.",
-  "plugin.browser.signins.keychain": "macOS kërkon fjalëkalimin tënd (shfaqet si \"OpenCode\") për të importuar identifikimet e {{browser}}. Zgjidh \"Lejo\" (Allow), jo \"Lejo gjithmonë\" (Always Allow), që e lejon ArcNave t'i lexojë ato pa pyetur përsëri.",
+  "plugin.browser.signins.keychain": "macOS kërkon fjalëkalimin tënd (shfaqet si \"ArcNave\") për të importuar identifikimet e {{browser}}. Zgjidh \"Lejo\" (Allow), jo \"Lejo gjithmonë\" (Always Allow), që e lejon ArcNave t'i lexojë ato pa pyetur përsëri.",
   "plugin.browser.signins.more": "Më shumë opsione importimi",
   "plugin.browser.signins.other": "Importo nga një shfletues tjetër",
   "plugin.browser.signins.protected": "Ky shfletues i bllokon identifikimet e veta për aplikacionet e tjera. Identifikohu drejtpërdrejt këtu.",

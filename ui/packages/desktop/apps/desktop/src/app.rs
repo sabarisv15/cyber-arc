@@ -295,7 +295,11 @@ impl App {
     }
 
     fn finish_bootstrap(&mut self, allow_knob_args: bool) {
-        let _ = rune::text::add_static_font(include_bytes!("../../../crates/opencode-ui/assets/ArcnaveNeo-Regular.ttf"));
+        let _ = rune::text::add_static_font(include_bytes!("../../../crates/opencode-ui/assets/fonts/arcnave-Glide.ttf"));
+        let _ = rune::text::add_static_font(include_bytes!("../../../crates/opencode-ui/assets/fonts/arcnave-Glide-Sans.ttf"));
+        let _ = rune::text::add_static_font(include_bytes!("../../../crates/opencode-ui/assets/fonts/CuriousSans-Regular.ttf"));
+        let _ = rune::text::add_static_font(include_bytes!("../../../crates/opencode-ui/assets/fonts/CuriousSerif-Regular.ttf"));
+        let _ = rune::text::add_static_font(include_bytes!("../../../crates/opencode-ui/assets/fonts/CuriousSerif-Italic.ttf"));
         appearance::apply_args(self);
         if let Some(layout) = arg("--tab-layout") {
             // `horizontal` shows Tabs, `vertical` the Sidebar sorted by Manual (side tabs).

@@ -504,14 +504,16 @@ command.archiveUrl = function archiveUrl(target, version) {
     if (!hasOwn(ARCHIVES, target)) {
         return null;
     }
-    return `https://registry.npmjs.org/@opencode/cli-${target}/-/cli-${target}-${version}.tgz`;
+    // Offline-first default: never auto-download CLI tarballs from registry.npmjs.org.
+    // Expect the runtime CLI to be pre-installed on the LAN host.
+    return null;
 };
 
 command.latestMetadataUrl = function latestMetadataUrl(target) {
     if (!hasOwn(ARCHIVES, target)) {
         return null;
     }
-    return `https://registry.npmjs.org/@opencode/cli-${target}/latest`;
+    return null;
 };
 
 // Installs the CLI from `url` into this app's own folder on the host, checking that it runs.

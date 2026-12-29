@@ -84,9 +84,13 @@ pub fn pack_dir() -> Option<PathBuf> {
     })
 }
 
-/// A file needs the CJK faces: fetches them unless they are here or on their way.
+/// A file needs the CJK faces: uses locally pre-installed packs only unless
+/// `ARCNAVE_ALLOW_ONLINE=1` explicitly opts into downloading from GitHub.
 pub fn want() {
     let _ = pack_dir();
+    if std::env::var("ARCNAVE_ALLOW_ONLINE").ok().as_deref() != Some("1") {
+        return;
+    }
     PACK.with_borrow_mut(|pack| {
         if !matches!(pack, Pack::Missing) || rune::is_headless() {
             return;

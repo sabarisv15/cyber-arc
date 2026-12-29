@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "Imporditi {{count}} küpsist.",
   "plugin.browser.signins.imported.partial": "Imporditud. Mõned saidid paluvad sul uuesti sisse logida.",
   "plugin.browser.signins.imported.partial.named": "Imporditud brauserist {{browser}}. Mõned saidid paluvad sul uuesti sisse logida.",
-  "plugin.browser.signins.keychain": "macOS küsib brauseri {{browser}} sisselogimiste importimiseks sinu parooli (kuvatakse nimega \"OpenCode\"). Vali \"Allow\" (Luba), mitte \"Always Allow\" (Luba alati), mis lubab ArcNave'il neid edaspidi küsimata lugeda.",
+  "plugin.browser.signins.keychain": "macOS küsib brauseri {{browser}} sisselogimiste importimiseks sinu parooli (kuvatakse nimega \"ArcNave\"). Vali \"Allow\" (Luba), mitte \"Always Allow\" (Luba alati), mis lubab ArcNave'il neid edaspidi küsimata lugeda.",
   "plugin.browser.signins.more": "Rohkem impordivalikuid",
   "plugin.browser.signins.other": "Impordi teisest brauserist",
   "plugin.browser.signins.protected": "See brauser hoiab oma sisselogimised teiste rakenduste eest lukus. Logi selle asemel siin sisse.",

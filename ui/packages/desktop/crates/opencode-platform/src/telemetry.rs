@@ -129,8 +129,9 @@ mod native {
 
     fn config() -> Config {
         static CONFIG: OnceLock<Config> = OnceLock::new();
+        // Offline-first default: never probe 127.0.0.1:27686 unless explicitly opted in.
         *CONFIG.get_or_init(|| match std::env::var_os("OPENCODE_RUNE_OTEL") {
-            None => otlp_lite::endpoint("1").map_or(Config::Off, Config::WhenListening),
+            None => Config::Off,
             Some(v) => v.to_str().and_then(otlp_lite::endpoint).map_or(Config::Off, Config::Always),
         })
     }

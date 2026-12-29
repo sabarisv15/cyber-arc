@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "Ներմուծվել է {{count}} քուքի։",
   "plugin.browser.signins.imported.partial": "Ներմուծված է։ Որոշ կայքեր կխնդրեն կրկին մուտք գործել։",
   "plugin.browser.signins.imported.partial.named": "Ներմուծվել է {{browser}}-ից։ Որոշ կայքեր կխնդրեն կրկին մուտք գործել։",
-  "plugin.browser.signins.keychain": "macOS-ը խնդրում է ձեր գաղտնաբառը (ցուցադրվում է որպես «ArcNave»)՝ {{browser}}-ի մուտքերը ներմուծելու համար։ Ընտրեք «Allow», ոչ թե «Always Allow», ինչը թույլ է տալիս OpenCode-ին կարդալ դրանք առանց կրկին հարցնելու։",
+  "plugin.browser.signins.keychain": "macOS-ը խնդրում է ձեր գաղտնաբառը (ցուցադրվում է որպես «ArcNave»)՝ {{browser}}-ի մուտքերը ներմուծելու համար։ Ընտրեք «Allow», ոչ թե «Always Allow», ինչը թույլ է տալիս ArcNave-ին կարդալ դրանք առանց կրկին հարցնելու։",
   "plugin.browser.signins.more": "Ներմուծման այլ տարբերակներ",
   "plugin.browser.signins.other": "Ներմուծել այլ բրաուզերից",
   "plugin.browser.signins.protected": "Այս բրաուզերը փակում է իր մուտքերը այլ հավելվածներից։ Դրա փոխարեն մուտք գործեք այստեղ։",

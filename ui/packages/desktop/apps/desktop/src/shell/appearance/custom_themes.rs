@@ -418,8 +418,8 @@ mod native {
 
     fn scan_entries(project_dir: Option<&Path>) -> Vec<ThemeEntry> {
         let mut merged = BTreeMap::new();
-        // Local theme files can override the bundled Lagoon defaults.
-        if let Some((id, name, tokens)) = parse_theme(Path::new("lagoon.json"), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lagoon.json"))) {
+        // Local theme files can override the bundled ArcNave defaults.
+        if let Some((id, name, tokens)) = parse_theme(Path::new("arcnave.json"), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../arcnave.json"))) {
             merged.insert(id, (name, tokens));
         }
         if let Some(user_dir) = user_themes_dir() {
@@ -430,7 +430,7 @@ mod native {
         }
         merged
             .into_iter()
-            .map(|(id, (name, tokens))| { let name = if id == "lagoon" { "ArcNave".to_owned() } else { name }; (id, name, tokens) })
+            .map(|(id, (name, tokens))| (id, name, tokens))
             .collect()
     }
 

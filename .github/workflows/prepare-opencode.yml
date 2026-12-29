@@ -1,11 +1,9 @@
-name: Prepare ArcNave updates
+name: Prepare Cyber-Arc upstream UI update
 on:
-  schedule:
-    - cron: '27 4 * * *'
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: arcnave-upstream
+concurrency: cyber-arc-upstream
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -30,7 +28,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -c http.https://github.com/.extraheader= fetch --no-tags --depth=1 https://github.com/anomalyco/opencode.git "refs/tags/$old:refs/arc/base" "refs/tags/$new:refs/arc/new"
           base=$(git commit-tree refs/arc/base:packages/desktop -m base)
-          ours=$(git commit-tree HEAD:ui/packages/desktop -p "$base" -m ArcNave)
+          ours=$(git commit-tree HEAD:ui/packages/desktop -p "$base" -m CyberArc)
           theirs=$(git commit-tree refs/arc/new:packages/desktop -p "$base" -m OpenCode)
           if ! git merge-tree --write-tree "$ours" "$theirs" > "$RUNNER_TEMP/merge"; then
             cat "$RUNNER_TEMP/merge" >> "$GITHUB_STEP_SUMMARY"
@@ -38,31 +36,15 @@ jobs:
             exit 1
           fi
           tree=$(head -1 "$RUNNER_TEMP/merge")
-          git diff --exit-code "$ours" "$tree" -- apps/desktop/assets/arcnave crates/opencode-ui/assets
-          for marker in arc-screen-lift arc-activity-badge status_face ARCNAVE_REMOTE_FILES read_session_file 'Arcnave Neo'; do
-            git grep -q -F "$marker" "$tree" -- '*.rs' || { echo "Missing $marker"; exit 1; }
-          done
+          git diff --exit-code "$ours" "$tree" -- apps/desktop/assets/arcnave apps/desktop/assets/icon-prod apps/desktop/assets/icon-dev crates/opencode-ui/assets/fonts
           git rm -qr --cached ui/packages/desktop
           git read-tree --prefix=ui/packages/desktop/ "$tree"
+          git checkout-index -a -f -- ui/packages/desktop
+          python3 scripts/brand-locales.py --apply
+          bash scripts/verify-cyber-arc.sh
           echo "$new" > deploy/windows/upstream-version.txt
-          git add deploy/windows/upstream-version.txt
-          git commit -m "Prepare ArcNave desktop update to $new"
+          git add ui/packages/desktop deploy/windows/upstream-version.txt
+          git commit -m "Prepare Cyber-Arc desktop update to $new"
           git push origin "HEAD:refs/heads/$branch"
           echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Review [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch) and test the installer before merging." >> "$GITHUB_STEP_SUMMARY"
-  test:
-    needs: prepare
-    if: needs.prepare.outputs.candidate != ''
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.candidate }}
-          persist-credentials: false
-      - shell: pwsh
-        run: ./deploy/windows/Build-ArcNave-Desktop.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ArcNave-test-installer
-          path: dist/*Setup.exe
-          if-no-files-found: error
+          echo "Review [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch) and test before merging." >> "$GITHUB_STEP_SUMMARY"

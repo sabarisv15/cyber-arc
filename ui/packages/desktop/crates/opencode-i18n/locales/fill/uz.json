@@ -624,7 +624,7 @@
   "plugin.browser.signins.imported.other": "{{count}} ta kuki import qilindi.",
   "plugin.browser.signins.imported.partial": "Import qilindi. Baʼzi saytlar qayta kirishni soʻrashi mumkin.",
   "plugin.browser.signins.imported.partial.named": "{{browser}} brauzeridan import qilindi. Baʼzi saytlar qayta kirishni soʻrashi mumkin.",
-  "plugin.browser.signins.keychain": "macOS {{browser}} kirish maʼlumotlarini import qilish uchun parolingizni soʻraydi (\"OpenCode\" deb koʻrsatiladi). \"Doim ruxsat berish\" emas, \"Ruxsat berish\" tugmasini tanlang — aks holda ArcNave ularni qayta soʻramasdan oʻqiy oladi.",
+  "plugin.browser.signins.keychain": "macOS {{browser}} kirish maʼlumotlarini import qilish uchun parolingizni soʻraydi (\"ArcNave\" deb koʻrsatiladi). \"Doim ruxsat berish\" emas, \"Ruxsat berish\" tugmasini tanlang — aks holda ArcNave ularni qayta soʻramasdan oʻqiy oladi.",
   "plugin.browser.signins.more": "Boshqa import parametrlari",
   "plugin.browser.signins.other": "Boshqa brauzerdan import qilish",
   "plugin.browser.signins.protected": "Ushbu brauzer kirish maʼlumotlarini boshqa ilovalardan himoyalaydi. Buning oʻrniga shu yerda kiring.",

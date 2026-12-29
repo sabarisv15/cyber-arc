@@ -206,6 +206,9 @@ fn split_authority(rest: &str) -> (&str, &str) {
 /// OS certificate store via `PlatformVerifier`, zero credentials).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn download_crx(target: &StoreTarget, chrome_version: &str) -> Option<Vec<u8>> {
+    if std::env::var("ARCNAVE_ALLOW_ONLINE").ok().as_deref() != Some("1") {
+        return None;
+    }
     use std::io::Read as _;
     use std::time::Duration;
     #[cfg(not(target_arch = "wasm32"))]

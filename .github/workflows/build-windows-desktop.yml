@@ -1,23 +1,42 @@
-name: Build ArcNave Windows Desktop
+name: Build Cyber-Arc Windows Desktop
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['ui/**', 'deploy/windows/**', '.github/workflows/build-windows-desktop.yml']
+    inputs:
+      arcsand_ref:
+        description: "ArcSand branch or tag to bundle into the Windows installer"
+        required: false
+        default: "main"
+        type: string
 permissions:
   contents: read
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/verify-cyber-arc.sh
+
   build-windows:
+    needs: verify
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Checkout ArcSand sandbox runtime
+        uses: actions/checkout@v4
+        with:
+          repository: sabarisv15/arcsand
+          ref: ${{ inputs.arcsand_ref || 'main' }}
+          path: dist/arcsand
+          persist-credentials: false
       - shell: pwsh
-        run: ./deploy/windows/Build-ArcNave-Desktop.ps1
+        run: ./deploy/windows/Build-ArcNave-Desktop.ps1 -ArcSandDir dist/arcsand
       - uses: actions/upload-artifact@v4
         with:
-          name: ArcNave-Windows
+          name: Cyber-Arc-Windows
           path: |
             dist/*Setup.exe
             dist/*.zip

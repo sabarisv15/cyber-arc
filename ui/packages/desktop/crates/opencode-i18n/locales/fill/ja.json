@@ -762,7 +762,7 @@
   "plugin.browser.signins.imported.other": "{{count}}件のCookieをインポートしました。",
   "plugin.browser.signins.imported.partial": "インポートしました。一部のサイトでは再度サインインが必要になります。",
   "plugin.browser.signins.imported.partial.named": "{{browser}}からインポートしました。一部のサイトでは再度サインインが必要になります。",
-  "plugin.browser.signins.keychain": "{{browser}}のサインイン情報をインポートするため、macOSがパスワード（「ArcNave」と表示）を求めます。「常に許可」ではなく「許可」を選択してください。「常に許可」を選ぶと、次回以降確認なしでOpenCodeが読み取れるようになります。",
+  "plugin.browser.signins.keychain": "{{browser}}のサインイン情報をインポートするため、macOSがパスワード（「ArcNave」と表示）を求めます。「常に許可」ではなく「許可」を選択してください。「常に許可」を選ぶと、次回以降確認なしでArcNaveが読み取れるようになります。",
   "plugin.browser.signins.more": "その他のインポートオプション",
   "plugin.browser.signins.other": "別のブラウザーからインポート",
   "plugin.browser.signins.protected": "このブラウザーは他のアプリからサインイン情報を保護しています。代わりにここでサインインしてください。",

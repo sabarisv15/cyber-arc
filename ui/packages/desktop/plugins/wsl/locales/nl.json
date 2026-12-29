@@ -51,7 +51,7 @@
   "common.requestFailed": "Verzoek mislukt",
   "common.moreOptions": "Meer opties",
   "onboarding.updateOpencode": "ArcNave bijwerken",
-  "error.updateVersion": "De OpenCode-update is voltooid, maar {{distro}} meldt nog steeds {{installed}}; verwacht: {{expected}}",
+  "error.updateVersion": "De ArcNave-update is voltooid, maar {{distro}} meldt nog steeds {{installed}}; verwacht: {{expected}}",
   "error.noVersion": "geen versie",
   "error.busy": "{{distro}} is bezig met een andere taak. Probeer het opnieuw wanneer die klaar is."
 }

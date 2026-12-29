@@ -48,5 +48,5 @@ if errorlevel 1 (
 
 echo [2/2] Launching ArcNave Desktop (remote file uploads enabled)...
 set "ARCNAVE_REMOTE_FILES=1"
-start "" "%APP_DIR%ArcNave.exe" --server http://127.0.0.1:%LOCAL_PORT% --color-theme lagoon --scheme light --tab-layout vertical --ui-font "Curious Sans"
+start "" "%APP_DIR%ArcNave.exe" --server http://127.0.0.1:%LOCAL_PORT% --color-theme arcnave --scheme light --tab-layout vertical --ui-font "Curious Sans"
 exit /b 0

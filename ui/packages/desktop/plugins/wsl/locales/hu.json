@@ -8,7 +8,7 @@
   "onboarding.distroNotInstalled": "A {{distro}} még nincs telepítve.",
   "onboarding.openDistroOnce": "Nyissa meg egyszer a {{distro}}-t a beállítás befejezéséhez.",
   "onboarding.updatingOpencode": "ArcNave frissítése…",
-  "onboarding.installOpencode": "Telepítse a OpenCode-t",
+  "onboarding.installOpencode": "Telepítse a ArcNave-t",
   "onboarding.installedDistros": "Telepített disztribúciók",
   "onboarding.checkAgain": "Ellenőrizze újra",
   "onboarding.distroStatus.ready": "Kész",
@@ -50,7 +50,7 @@
   "common.close": "Bezárás",
   "common.requestFailed": "A kérés sikertelen",
   "common.moreOptions": "További lehetőségek",
-  "onboarding.updateOpencode": "Frissítse a OpenCode-t",
+  "onboarding.updateOpencode": "Frissítse a ArcNave-t",
   "error.updateVersion": "Az ArcNave frissítése befejeződött, de a(z) {{distro}} továbbra is ezt jelenti: {{installed}}; a várt érték: {{expected}}",
   "error.noVersion": "nincs verzió",
   "error.busy": "A(z) {{distro}} egy másik feladattal foglalt. Próbálja újra, ha végzett."
