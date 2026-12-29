@@ -1,24 +1,18 @@
 use super::*;
 
-/// Whether the new-session Easter egg is live and requires mounting the composer inline outside
-/// `RetainedRegion`.
-pub(super) fn egg_live(_s: &App) -> bool {
-    false
-}
-
 /// Untracked inputs shared between `draft` and its nested `draft-composer` region.
 pub(super) fn composer_stamp(s: &App, p: &Pal) -> u64 {
     use std::hash::{Hash, Hasher};
     let missing = crate::location_missing::replaces_composer(s);
     let slot = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION);
-    let retained = !missing && !egg_live(s) && slot.is_some();
+    let retained = !missing && slot.is_some();
     // Refresh during every `Route::Draft` full view pass (including `draft_region` cache hits)
     // so `composer_on_change` re-arms `retained_only` once the sidebar has rendered the new title.
     if let Some(slot) = slot {
         slot.last_draft_title_hash
             .set(retained.then(|| super::composer::draft_title_hash(s)));
     }
-    // When falling back to a plain inline composer (egg active or region slot absent), keep
+    // When falling back to a plain inline composer (region slot absent), keep
     // stamping raw `s.composer` version because `composer_edit` reads it untracked.
     let fallback_edit_ver = (!missing && !retained).then(|| rune::Tracked::version(&s.composer));
     let pill_tip_ver = crate::plugin_host::ui::tooltip::slot_version_any(s, &["pill:"]);
@@ -44,7 +38,6 @@ pub(super) fn composer_stamp(s: &App, p: &Pal) -> u64 {
             crate::plugin_host::services::composer_state::ghost_version(s),
         ),
         (
-            s.kernel.slots.version(&crate::egg::EGG),
             s.kernel.slots.version(&crate::new_worktree::NEW_WORKTREE),
             s.kernel.slots.version(&crate::location_missing::LOCATION_MISSING),
             missing,
@@ -98,8 +91,7 @@ fn draft_heading() -> El {
 }
 
 /// The new-session page, as Desktop's `new-session/view.tsx`: the wordmark about a quarter of
-/// the way down, the composer 32 below it with where the session will start under that, and the
-/// wordmark's Easter egg (`egg`) about them while it's out.
+/// the way down, the composer 32 below it with where the session will start under that.
 /// `panel_sz`: the panel's `(width, height)` last frame, so Frame 1 positions the wordmark at
 /// its resting position without waiting a frame for `layout_with("draft")` (preventing any mid-fade jump).
 pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
@@ -132,13 +124,11 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let above_h = draft_h.map(|h| (0.40 * h - 168.0).max(0.0));
     // Isolate `draft-composer` from raw `panel_sz`: only the folder path visibility
     // (`width > 560.0`) depends on panel width, so wide-window sidebar toggles still update
-    // `egg::view::wordmark` with exact `width` (preserving `#3720` splash alignment and egg
-    // pointer geometry) while reusing the entire composer + location subtree untouched.
+    // the wordmark row while reusing the entire composer + location subtree untouched.
     let show_folder = width > 560.0;
     let missing = crate::location_missing::replaces_composer(s);
-    let egg = egg_live(s);
     if let Some(slot) = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION) {
-        let retained = !missing && !egg;
+        let retained = !missing;
         slot.last_draft_chrome_stamp
             .set(retained.then(|| super::composer::composer_chrome_stamp_hash(s)));
         if !retained {
@@ -165,8 +155,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let wrap = rune::region_with("draft-composer", (composer_stamp(s, p), show_folder), || {
         let primary = if missing {
             crate::location_missing::panel(s, p).max_w(680.0)
-        } else if !egg
-            && let Some(slot) = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION)
+        } else if let Some(slot) = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION)
         {
             composer_retained(s, p, &slot.draft_region, &slot.draft_submit_region).max_w(680.0)
         } else {
@@ -184,10 +173,11 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .key("draft-content")
         .w_full()
         .max_w(680.0)
-        .child(crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark))
+        // ArcNave new-session wordmark (`arcnave-mark.png` + `arcnave Glide`).
+        .child(row().key("wordmark-row").w_full().justify_center().child(opencode_ui::widgets::arcnave_wordmark(p)))
         .child(row().key("welcome").w_full().h(32.0).mt(12.0).center()
-            .children((!egg && width > 400.0).then(|| {
-                let title = if opencode_i18n::locale().tag().starts_with("en") { "What do you want to know?" } else { opencode_i18n::t!("command.session.new") };
+            .children((width > 400.0).then(|| {
+                let title = opencode_i18n::t!("rune.draft.heading");
                 text(title).font(TextStyle::new(22.0, 500.0).lh(28.0).tracking(-0.35)).color(p.text).truncate()
             })))
         .child(wrap)

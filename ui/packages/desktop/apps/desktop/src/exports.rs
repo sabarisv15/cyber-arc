@@ -25,7 +25,7 @@ pub(crate) use crate::shell::{
 #[allow(unused_imports)]
 pub(crate) use crate::session::{
     composer::{
-        add_selection, attachments, dictation, dropzone, free_limit, go_limit, line_comments, location_missing, mentions, pickers,
+        add_selection, attachments, dropzone, line_comments, location_missing, mentions, pickers,
         pill_menu, prompt_history, quote, quote::cards as quote_cards, slash, suggestions, undo,
     },
     events,
@@ -68,7 +68,7 @@ pub(crate) use crate::workspace::system::install;
 pub(crate) use crate::workspace::system::bundle;
 
 #[allow(unused_imports)]
-pub(crate) use crate::surfaces::{browser, egg, files, glitch, review, terminal, updater};
+pub(crate) use crate::surfaces::{browser, files, glitch, review, terminal, updater};
 #[cfg(feature = "office")]
 pub(crate) use crate::surfaces::office;
 

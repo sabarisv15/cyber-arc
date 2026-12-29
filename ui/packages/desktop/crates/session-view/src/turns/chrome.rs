@@ -704,7 +704,7 @@ pub(super) fn draw_group_inner(p: &Pal, a: DrawGroupArgs<'_>, h: &DrawGroupHooks
         (h.ends)().recall.marks(session).group_header(hk, sticky, el, p.bg_base, spring)
     });
     let mut trigger = trigger;
-    if !open && let Heading::Activity { motion, failed, .. } = heading {
+    if !open && let super::Heading::Activity { motion, failed, .. } = heading {
         let badge = crate::style::status_face(motion, live, *failed, (h.reduced_motion)())
             .key("arc-activity-badge").mr(6.0);
         trigger = trigger.child(badge);

@@ -35,8 +35,11 @@ pub fn profile(s: &App, p: &Pal) -> El {
         .child(icon(&ic::CHEVRON_DOWN, 15.0).icon_rotation(std::f32::consts::PI).color(p.icon_muted))
 }
 
-/// Help › Share feedback and Report a bug (`packages/app/src/shell/commands/desktop-menu.ts`,
-/// pointing at `anomalyco/opencode`'s `feature-request.yml` and `bug-report.yml` templates).
+/// Help › Documentation and Support: the repository README's Documentation section and the
+/// issue tracker (ArcNave has no hosted docs site and GitHub Discussions is not enabled).
+pub(crate) const DOCS_URL: &str = "https://github.com/sabarisv15/arcnave#documentation";
+pub(crate) const SUPPORT_URL: &str = "https://github.com/sabarisv15/arcnave/issues";
+/// Help › Share feedback and Report a bug: a new issue in the ArcNave repository.
 pub(crate) const FEEDBACK_URL: &str =
     "https://github.com/sabarisv15/arcnave/issues/new";
 pub(crate) const BUG_URL: &str =
@@ -155,8 +158,8 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         it(opencode_i18n::key!("desktop.menu.closeWindow"), Act::CloseWindow, Keys::None),
     ]),
     ("Help", opencode_i18n::key!("desktop.menu.help"), &[
-        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://arcnave.in/docs"), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://github.com/sabarisv15/arcnave/discussions"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open(DOCS_URL), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open(SUPPORT_URL), Keys::None),
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
         it(opencode_i18n::key!("plugin.updater.menu.check"), Act::CheckForUpdates, Keys::None),
         None,

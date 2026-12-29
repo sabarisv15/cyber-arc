@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Přidat do sekce",
   "rune.sidebar.unsentDraft": "Neodeslaný koncept",
   "rune.settings.appearance.row.screenReader.title": "Čtečka obrazovky",
-  "rune.settings.appearance.row.screenReader.description": "Oznamovat stav chatu a zapnout podporu čtečky obrazovky, nebo rozpoznávat automaticky"
+  "rune.settings.appearance.row.screenReader.description": "Oznamovat stav chatu a zapnout podporu čtečky obrazovky, nebo rozpoznávat automaticky",
+  "rune.composer.placeholder.ask": "Zeptejte se na cokoli…",
+  "rune.composer.placeholder.followUp": "Přidejte navazující zprávu…",
+  "rune.draft.heading": "Nová relace"
 }

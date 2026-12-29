@@ -5,7 +5,7 @@
 #   2. Pinned Python packages from specs/requirements-core.txt
 #   3. ArcNave runtime engine
 #   4. Harness config, per-session sandbox plugin, and all skills
-#   5. ArcNave background service configuration (127.0.0.1:49374)
+#   5. ArcNave background service configuration (127.0.0.1:4096; override with ARCNAVE_PORT / OPENCODE_PORT)
 set -euo pipefail
 
 BUNDLE_DIR="${1:?Usage: wsl-bootstrap.sh <bundle_dir> [muse15|vllm|adaption] [base_url] [api_key]}"
@@ -62,7 +62,8 @@ echo "[3/5] Installing ArcNave runtime engine..."
 if command -v opencode >/dev/null 2>&1; then
   echo "[3/5] ArcNave runtime already installed: $(opencode --version 2>/dev/null || echo ok)"
 else
-  curl -fsSL https://opencode.ai/v2/install | bash
+  # Version-pinned release archive, SHA-256 verified against sandbox/opencode-cli.sha256.
+  bash "$BUNDLE_DIR/sandbox/install-opencode.sh"
   export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
 fi
 
@@ -104,41 +105,58 @@ export CYBERARC_VLM_FALLBACK_MODEL="${CYBERARC_VLM_FALLBACK_MODEL:-muse-glimmer-
 [[ -f "$HOME/.config/opencode/cyberarc-pg.env" ]] && source "$HOME/.config/opencode/cyberarc-pg.env"
 EOF
 
-opencode service set hostname 127.0.0.1 >/dev/null 2>&1 || true
-opencode service set port 49374 >/dev/null 2>&1 || true
-opencode service set env OPENCODE_SESSION_ROOT /tmp/opencode-sessions >/dev/null 2>&1 || true
-opencode service set env OPENCODE_SESSION_BWRAP auto >/dev/null 2>&1 || true
-opencode service set env OMP_NUM_THREADS 4 >/dev/null 2>&1 || true
-opencode service set env OPENBLAS_NUM_THREADS 4 >/dev/null 2>&1 || true
-opencode service set env OPENCODE_LOG_LEVEL ERROR >/dev/null 2>&1 || true
-opencode service set env CYBERARC_PADDLEOCRVL_SERVICE_URL http://127.0.0.1:8119 >/dev/null 2>&1 || true
-opencode service set env CYBERARC_VLM_FALLBACK_URL http://127.0.0.1:8080/v1 >/dev/null 2>&1 || true
-opencode service set env CYBERARC_VLM_FALLBACK_KEY arcnave-local >/dev/null 2>&1 || true
-opencode service set env CYBERARC_VLM_FALLBACK_MODEL muse-glimmer-1.5 >/dev/null 2>&1 || true
+SERVICE_PORT="${ARCNAVE_PORT:-${OPENCODE_PORT:-4096}}"
+if ! [[ "$SERVICE_PORT" =~ ^[0-9]+$ ]] || (( SERVICE_PORT < 1 || SERVICE_PORT > 65535 )); then
+  echo "ERROR: invalid port '$SERVICE_PORT' (ARCNAVE_PORT / OPENCODE_PORT must be 1-65535)" >&2
+  exit 1
+fi
+
+# A failed setting means the background server would start with the wrong address, sandbox or
+# model endpoint, so every failure stops the installation with the reason.
+service_set() {
+  local output
+  if ! output="$(opencode service set "$@" 2>&1)"; then
+    echo "ERROR: 'opencode service set $1${2:+ $2}' failed:" >&2
+    echo "$output" >&2
+    exit 1
+  fi
+}
+
+service_set hostname 127.0.0.1
+service_set port "$SERVICE_PORT"
+service_set env OPENCODE_SESSION_ROOT /tmp/opencode-sessions
+service_set env OPENCODE_SESSION_BWRAP auto
+service_set env OMP_NUM_THREADS 4
+service_set env OPENBLAS_NUM_THREADS 4
+service_set env OPENCODE_LOG_LEVEL ERROR
+service_set env CYBERARC_PADDLEOCRVL_SERVICE_URL http://127.0.0.1:8119
+service_set env CYBERARC_VLM_FALLBACK_URL http://127.0.0.1:8080/v1
+service_set env CYBERARC_VLM_FALLBACK_KEY arcnave-local
+service_set env CYBERARC_VLM_FALLBACK_MODEL muse-glimmer-1.5
 if [[ -n "${CYBERARC_DATABASE_URL:-}" ]]; then
-  opencode service set env CYBERARC_DATABASE_URL "$CYBERARC_DATABASE_URL" >/dev/null 2>&1 || true
-  opencode service set env CYBERARC_PG_SOCKET_DIR "${CYBERARC_PG_SOCKET_DIR:-/var/run/postgresql}" >/dev/null 2>&1 || true
+  service_set env CYBERARC_DATABASE_URL "$CYBERARC_DATABASE_URL"
+  service_set env CYBERARC_PG_SOCKET_DIR "${CYBERARC_PG_SOCKET_DIR:-/var/run/postgresql}"
 fi
 
 if [[ "$PROVIDER_MODE" == "muse15" ]]; then
   MUSE_URL="${MODEL_BASE_URL:-http://127.0.0.1:8080/v1}"
   MUSE_KEY="${API_KEY_VALUE:-arcnave-local}"
-  opencode service set env MUSE_BASE_URL "$MUSE_URL" >/dev/null 2>&1 || true
-  opencode service set env MUSE_API_KEY "$MUSE_KEY" >/dev/null 2>&1 || true
+  service_set env MUSE_BASE_URL "$MUSE_URL"
+  service_set env MUSE_API_KEY "$MUSE_KEY"
   printf 'export MUSE_BASE_URL=%q\n' "$MUSE_URL" >> "$ENV_FILE"
   printf 'export MUSE_API_KEY=%q\n' "$MUSE_KEY" >> "$ENV_FILE"
 elif [[ "$PROVIDER_MODE" == "adaption" ]]; then
   if [[ -n "$API_KEY_VALUE" ]]; then
-    opencode service set env ADAPTION_API_KEY "$API_KEY_VALUE" >/dev/null 2>&1 || true
+    service_set env ADAPTION_API_KEY "$API_KEY_VALUE"
     printf 'export ADAPTION_API_KEY=%q\n' "$API_KEY_VALUE" >> "$ENV_FILE"
   fi
 else
   if [[ -n "$MODEL_BASE_URL" ]]; then
-    opencode service set env VLLM_BASE_URL "$MODEL_BASE_URL" >/dev/null 2>&1 || true
+    service_set env VLLM_BASE_URL "$MODEL_BASE_URL"
     printf 'export VLLM_BASE_URL=%q\n' "$MODEL_BASE_URL" >> "$ENV_FILE"
   fi
   if [[ -n "$API_KEY_VALUE" ]]; then
-    opencode service set env VLLM_API_KEY "$API_KEY_VALUE" >/dev/null 2>&1 || true
+    service_set env VLLM_API_KEY "$API_KEY_VALUE"
     printf 'export VLLM_API_KEY=%q\n' "$API_KEY_VALUE" >> "$ENV_FILE"
   fi
 fi

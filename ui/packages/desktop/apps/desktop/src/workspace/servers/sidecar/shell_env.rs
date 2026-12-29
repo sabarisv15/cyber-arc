@@ -100,7 +100,62 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
     }
 
+    if !isolated && let Some(harness) = bundled_harness_dir() {
+        apply_bundled_harness(env, &harness);
+    }
+
     apply_loopback_no_proxy(env);
+}
+
+/// Default ArcSand control-plane address used by the unified installer and DMG.
+const ARCSAND_DEFAULT_URL: &str = "http://127.0.0.1:8085";
+
+/// The `harness/` folder the unified installer ships with the app: `{app}\harness` on Windows,
+/// `Contents/Resources/harness` in the macOS bundle, and beside the binary (or under
+/// `<prefix>/share/<binary>/`) on Linux. `ARCNAVE_HARNESS_DIR` overrides the lookup.
+fn bundled_harness_dir() -> Option<PathBuf> {
+    if let Some(custom) = std::env::var_os("ARCNAVE_HARNESS_DIR").filter(|v| !v.is_empty()) {
+        let custom = PathBuf::from(custom);
+        return custom.join("config").is_dir().then_some(custom);
+    }
+    let exe = std::env::current_exe().ok()?;
+    let exe_dir = exe.parent()?;
+    let mut candidates = Vec::new();
+    #[cfg(target_os = "macos")]
+    if let Some(contents) = exe_dir.parent() {
+        candidates.push(contents.join("Resources").join("harness"));
+    }
+    candidates.push(exe_dir.join("harness"));
+    #[cfg(target_os = "linux")]
+    if let (Some(prefix), Some(stem)) = (exe_dir.parent(), exe.file_stem().and_then(|s| s.to_str())) {
+        candidates.push(prefix.join("share").join(stem).join("harness"));
+    }
+    candidates.into_iter().find(|dir| dir.join("config").is_dir())
+}
+
+/// Points the sidecar at the bundled harness so a fresh install runs with the shipped config,
+/// plugins and skills instead of an empty `~/.config/opencode`. Every value is a default: anything
+/// the user already exported (or saved in the service env) wins.
+fn apply_bundled_harness(env: &mut BTreeMap<String, String>, harness: &Path) {
+    let is_set = |env: &BTreeMap<String, String>, key: &str| lookup_env(Some(env), key).is_some_and(|v| !v.is_empty());
+    if !is_set(env, "ARCNAVE_HARNESS_DIR") {
+        env.insert("ARCNAVE_HARNESS_DIR".into(), harness.to_string_lossy().into_owned());
+    }
+    // An explicit config file or config folder from the user disables both bundled defaults, so a
+    // user config is never mixed with the bundled plugins and skills.
+    if !is_set(env, "OPENCODE_CONFIG") && !is_set(env, "OPENCODE_CONFIG_DIR") {
+        let config_dir = harness.join("config");
+        let config = config_dir.join("opencode.jsonc");
+        env.insert("OPENCODE_CONFIG_DIR".into(), config_dir.to_string_lossy().into_owned());
+        if config.is_file() {
+            env.insert("OPENCODE_CONFIG".into(), config.to_string_lossy().into_owned());
+        }
+    }
+    // The sandbox service is only part of the unified bundle: default its address when the
+    // installer shipped it next to the harness.
+    if !is_set(env, "ARCSAND_URL") && harness.parent().is_some_and(|root| root.join("sandbox").is_dir()) {
+        env.insert("ARCSAND_URL".into(), ARCSAND_DEFAULT_URL.into());
+    }
 }
 
 /// Full user environment merged with the cached Unix login-shell environment, for plugin child

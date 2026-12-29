@@ -499,15 +499,24 @@ pub(super) fn downloads<'a, S: TimelineHost>(s: &S, p: &Pal, session: &str, body
                                 s.save_remote_artifact(&remote_sid, remote_source, dest);
                                 return;
                             }
-                            let report = s.output_save_reporter();
-                            if let Err(e) = rune::task::spawn("save-artifact", move || {
-                                let result = match (content, verified) {
-                                    (Some(bytes), _) => crate::tools::save::export(&format, &bytes, &dest),
-                                    (_, Some(path)) => crate::tools::save::copy_atomic(Path::new(&path), &dest),
-                                    _ => return,
-                                };
-                                if let Err(e) = result { report(e.to_string()); }
-                            }) { s.output_save_failed(e.to_string()); }
+                            // A page has no filesystem to export to (`tools::save` is native-only).
+                            #[cfg(target_arch = "wasm32")]
+                            {
+                                let _ = (content, verified, dest, &format);
+                                s.output_save_failed(std::io::Error::from(std::io::ErrorKind::Unsupported).to_string());
+                            }
+                            #[cfg(not(target_arch = "wasm32"))]
+                            {
+                                let report = s.output_save_reporter();
+                                if let Err(e) = rune::task::spawn("save-artifact", move || {
+                                    let result = match (content, verified) {
+                                        (Some(bytes), _) => crate::tools::save::export(&format, &bytes, &dest),
+                                        (_, Some(path)) => crate::tools::save::copy_atomic(Path::new(&path), &dest),
+                                        _ => return,
+                                    };
+                                    if let Err(e) = result { report(e.to_string()); }
+                                }) { s.output_save_failed(e.to_string()); }
+                            }
                         }
                         Err(e) => s.output_save_failed(e.to_string()),
                         Ok(None) => {}

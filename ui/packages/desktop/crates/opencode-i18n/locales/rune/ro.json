@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Adaugă în secțiune",
   "rune.sidebar.unsentDraft": "Ciornă netrimisă",
   "rune.settings.appearance.row.screenReader.title": "Cititor de ecran",
-  "rune.settings.appearance.row.screenReader.description": "Anunță starea conversației și activează suportul pentru cititor de ecran, sau detectează automat"
+  "rune.settings.appearance.row.screenReader.description": "Anunță starea conversației și activează suportul pentru cititor de ecran, sau detectează automat",
+  "rune.composer.placeholder.ask": "Întreabă orice…",
+  "rune.composer.placeholder.followUp": "Adăugați un mesaj ulterior…",
+  "rune.draft.heading": "Sesiune nouă"
 }

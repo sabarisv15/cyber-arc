@@ -17,8 +17,6 @@ pub const SKIP_BRANCH_PICKER_IDLE: u64 = 1 << 7;
 pub const SKIP_MENTIONS_IDLE: u64 = 1 << 8;
 pub const SKIP_FIND_IDLE: u64 = 1 << 9;
 pub const SKIP_MODEL_PICKER_IDLE: u64 = 1 << 10;
-pub const SKIP_DICTATION_IDLE: u64 = 1 << 11;
-pub const SKIP_EGG_IDLE: u64 = 1 << 12;
 pub const SKIP_HOVER_PREFETCH_IDLE: u64 = 1 << 13;
 pub const SKIP_FILES_QUIET: u64 = 1 << 14;
 pub const SKIP_SLASH_IDLE: u64 = 1 << 15;
@@ -162,7 +160,7 @@ pub fn system_skip_flags(name: &'static str) -> u64 {
         "updater.poll" => SKIP_UPDATER_QUIET,
         "restore.places" | "restore.undo" | "appearance.icons" | "speech.poll"
         | "notifications.poll" | "deep_links.drain" | "flags.poll" | "quote.poll"
-        | "line_comments.poll" | "files.reply_links" | "turn_errors.poll" | "go_limit.poll" | "copied.poll"
+        | "line_comments.poll" | "files.reply_links" | "turn_errors.poll" | "copied.poll"
         | "diagram.poll" | "location_missing.poll"
         | "session_menu.poll_rename" | "session_menu.poll_delete" | "turn_diffs.poll"
         | "review.poll" | "plugin_host.inspector.poll" | "tab_hints.poll" | "tab_preview.poll"
@@ -197,8 +195,6 @@ pub fn system_skip_flags(name: &'static str) -> u64 {
         "mentions.poll" => SKIP_MENTIONS_IDLE | SKIP_DRAG,
         "find.poll" => SKIP_FIND_IDLE | SKIP_DRAG,
         "model_picker.hover" => SKIP_MODEL_PICKER_IDLE | SKIP_DRAG,
-        "dictation.poll" => SKIP_DICTATION_IDLE | SKIP_DRAG,
-        "egg.poll" => SKIP_EGG_IDLE | SKIP_DRAG,
         "hover_prefetch.poll" => SKIP_HOVER_PREFETCH_IDLE,
         "files.split" => SKIP_FILES_QUIET,
         "files.poll" => SKIP_FILES_QUIET | SKIP_DRAG,

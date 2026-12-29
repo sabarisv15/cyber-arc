@@ -402,5 +402,8 @@
   "rune.sections.addTo": "Dodaj do sekcji",
   "rune.sidebar.unsentDraft": "Niewysłana wersja robocza",
   "rune.settings.appearance.row.screenReader.title": "Czytnik ekranu",
-  "rune.settings.appearance.row.screenReader.description": "Ogłaszaj stan czatu i włącz obsługę czytnika ekranu lub wykrywaj automatycznie"
+  "rune.settings.appearance.row.screenReader.description": "Ogłaszaj stan czatu i włącz obsługę czytnika ekranu lub wykrywaj automatycznie",
+  "rune.composer.placeholder.ask": "Zapytaj o cokolwiek…",
+  "rune.composer.placeholder.followUp": "Dodaj kolejną wiadomość…",
+  "rune.draft.heading": "Nowa sesja"
 }

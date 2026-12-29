@@ -46,6 +46,45 @@ const NOTICE_KEYS: &[Trigger] = &[
 const STEP: &str = "msg_storyerrorstep";
 const RATE: &str = "Rate limit exceeded: Too many requests, please slow down.";
 
+/// Fixture console base for the `provider.go-*` error cards (never fetched).
+const GO_CONSOLE_URL: &str = "https://console.invalid/wrk_go";
+const GO_ACCESS_MSG: &str = "An active Go subscription is required.";
+
+fn go_action(kind: &str, path: &str) -> Value {
+    json!({ "kind": kind, "url": format!("{GO_CONSOLE_URL}{path}") })
+}
+
+/// Fixture `provider.go-access` (`403`) step error payload with structured notice metadata.
+fn go_access_error(reason: &str, product: Option<&str>, resumes_at: Option<&str>, action: (&str, &str)) -> Value {
+    let mut meta = json!({ "workspace": "wrk_go", "reason": reason, "action": go_action(action.0, action.1) });
+    if let Some(p) = product {
+        meta["product"] = json!(p);
+    }
+    if let Some(at) = resumes_at {
+        meta["resumesAt"] = json!(at);
+    }
+    let body = json!({ "error": { "type": "permission_error", "message": GO_ACCESS_MSG }, "metadata": meta }).to_string();
+    json!({ "type": "provider.go-access", "message": GO_ACCESS_MSG, "status": 403, "response": { "body": body } })
+}
+
+/// Fixture `provider.go-limit` (`429`) step error payload with structured notice metadata.
+fn go_limit_error(limit_name: &str, message: &str, action: Option<(&str, &str)>, secondary: Option<(&str, &str)>) -> Value {
+    let mut meta = json!({ "workspace": "wrk_go", "limitName": limit_name, "product": "go" });
+    if let Some((kind, path)) = action {
+        meta["action"] = go_action(kind, path);
+    }
+    if let Some((kind, path)) = secondary {
+        meta["secondary"] = go_action(kind, path);
+    }
+    let body = json!({
+        "type": "error",
+        "error": { "type": "GoUsageLimitError", "message": "Go usage limit reached" },
+        "metadata": meta,
+    })
+    .to_string();
+    json!({ "type": "provider.go-limit", "message": message, "status": 429, "retryAfterMs": 3_600_000, "response": { "body": body } })
+}
+
 fn prompt(s: &mut App, text: &str, tx: &mut Tx) {
     emit(s, "session.prompted", json!({ "messageID": "msg_storyerrorprompt", "text": text }), tx);
     emit(s, "session.step.started", json!({ "assistantMessageID": STEP }), tx);
@@ -75,10 +114,10 @@ fn error_open(s: &mut App, tx: &mut Play<App>) {
             3 => json!({ "type": "provider.go-limit", "message": "Go limit reached", "retryAfterMs": 3 * 86_400_000 }),
             4 => json!({ "type": "provider.budget-limit", "message": "Budget reached", "response": { "body": body } }),
             5 => json!({ "type": "provider.model-budget-limit", "message": "Budget reached", "response": { "body": body } }),
-            7 => crate::go_limit::go_access_error("ended", None, None, ("renew", "/go?comeback=1")),
-            8 => crate::go_limit::go_access_error("lapsed", Some("go-teams"), None, ("pay", "/go?pay=next-month")),
-            9 => crate::go_limit::go_access_error("paused", None, Some("2027-01-10T00:00:00.000Z"), ("resume", "/go?resume=1")),
-            10 => crate::go_limit::go_limit_error("5 hour", "Go limit reached", Some(("extra_usage", "/go?use_balance=1")), Some(("upgrade", "/go?upgrade=1"))),
+            7 => go_access_error("ended", None, None, ("renew", "/go?comeback=1")),
+            8 => go_access_error("lapsed", Some("go-teams"), None, ("pay", "/go?pay=next-month")),
+            9 => go_access_error("paused", None, Some("2027-01-10T00:00:00.000Z"), ("resume", "/go?resume=1")),
+            10 => go_limit_error("5 hour", "Go limit reached", Some(("extra_usage", "/go?use_balance=1")), Some(("upgrade", "/go?upgrade=1"))),
             _ => json!({ "type": "provider.free-limit", "message": "Free limit reached" }),
         };
         tx.after(0.4, move |s, tx| fail(s, error.clone(), tx));

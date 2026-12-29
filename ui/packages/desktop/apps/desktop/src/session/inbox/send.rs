@@ -28,7 +28,6 @@ pub(crate) enum PromptOrigin<'a> {
     Editor,
     // The editor may have moved while the session opened or choices loaded.
     Deferred,
-    Dictation(Option<&'a str>),
     Comment(Option<&'a str>),
 }
 
@@ -36,7 +35,7 @@ impl<'a> PromptOrigin<'a> {
     fn launch_from(self) -> Option<&'a str> {
         match self {
             Self::Editor | Self::Deferred => None,
-            Self::Dictation(key) | Self::Comment(key) => key,
+            Self::Comment(key) => key,
         }
     }
 }
@@ -79,10 +78,6 @@ impl App {
     }
 
     pub(crate) fn submit_mode_from(&mut self, mode: SubmitMode, origin: PromptOrigin<'_>, tx: &mut Tx) {
-        // Finish before capturing a draft or confirming a queue edit. Dictation
-        // resumes here with the original delivery mode and optional preview.
-        if matches!(origin, PromptOrigin::Editor | PromptOrigin::Deferred)
-            && crate::dictation::submit_mode(self, mode, tx) { return; }
         if crate::location_missing::replaces_composer(self) {
             return;
         }
@@ -205,7 +200,6 @@ impl App {
         let alternate = mode == SubmitMode::Alternate;
         // Held, not dropped, while the session still opens (`submit.rs`).
         if clear_draft && self.hold_submit(mode) { return; }
-        crate::free_limit::on_send(self);
         if self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
             if clear_draft {
                 self.flush_pending_draft();

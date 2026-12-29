@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Хэсэгт нэмэх",
   "rune.sidebar.unsentDraft": "Илгээгээгүй ноорог",
   "rune.settings.appearance.row.screenReader.title": "Дэлгэц уншигч",
-  "rune.settings.appearance.row.screenReader.description": "Чатын төлөвийг зарлаж, дэлгэц уншигчийн дэмжлэгийг идэвхжүүлэх эсвэл автоматаар таних"
+  "rune.settings.appearance.row.screenReader.description": "Чатын төлөвийг зарлаж, дэлгэц уншигчийн дэмжлэгийг идэвхжүүлэх эсвэл автоматаар таних",
+  "rune.composer.placeholder.ask": "Юу ч асуу…",
+  "rune.composer.placeholder.followUp": "Нэмэлт мессеж оруулна уу…",
+  "rune.draft.heading": "Шинэ сесс"
 }

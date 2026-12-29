@@ -400,5 +400,8 @@
   "rune.sections.addTo": "खण्डमा थप्नुहोस्",
   "rune.sidebar.unsentDraft": "नपठाइएको मस्यौदा",
   "rune.settings.appearance.row.screenReader.title": "स्क्रिन रिडर",
-  "rune.settings.appearance.row.screenReader.description": "च्याट स्थिति घोषणा गर्नुहोस् र स्क्रिन रिडर समर्थन सक्षम पार्नुहोस्, वा स्वतः पत्ता लगाउनुहोस्"
+  "rune.settings.appearance.row.screenReader.description": "च्याट स्थिति घोषणा गर्नुहोस् र स्क्रिन रिडर समर्थन सक्षम पार्नुहोस्, वा स्वतः पत्ता लगाउनुहोस्",
+  "rune.composer.placeholder.ask": "कुनै पनि कुरा सोध्नुहोस्…",
+  "rune.composer.placeholder.followUp": "फलो-अप थप्नुहोस्…",
+  "rune.draft.heading": "नयाँ सत्र"
 }

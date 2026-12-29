@@ -41,12 +41,40 @@
  *        - `read` checks the active session's `work/` first, then falls back
  *          to the project directory for read-only user input files.
  *   5. When a session is deleted (`session.deleted`), its private directory is removed.
+ *   6. On hosts without Bubblewrap (native Windows and macOS) `shell` commands run inside the
+ *      session's ArcSand sandbox (see `arcsand.ts`) instead of on the host:
+ *        - ArcSand is used when ARCSAND_URL is set (the desktop app sets it when the bundled
+ *          `sandbox/` folder is installed), or when a local ArcSand answers on
+ *          http://127.0.0.1:8085/healthz on a non-Linux host.
+ *        - With ARCSAND_URL set the plugin fails closed: if ArcSand cannot run the command it is
+ *          NOT run on the host (opt out with ARCSAND_ALLOW_HOST_FALLBACK=1).
+ *        - Bubblewrap stays the first choice wherever it works; set OPENCODE_SESSION_BWRAP=0 to
+ *          use ArcSand on a Linux host.
+ *      Uses ctx.shell.hook("create.before") to start the ArcSand client with the shell in use.
  */
 import { Plugin } from "@opencode/plugin"
 import { spawnSync } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
+import {
+  arcsandHealthy,
+  arcsandMarker,
+  arcsandSettings,
+  clientCommandLine,
+  deleteSessionSandbox,
+  guestPathToHost,
+  sessionMappings,
+  takeMarkedRequest,
+  writeArcSandRequest,
+} from "./arcsand.ts"
+
+// ArcSand template used for this product's sessions (override with ARCSAND_TEMPLATE).
+const ARCSAND_DEFAULT_TEMPLATE = "arcsand-cyber:latest"
+// Non-secret host variables passed through to commands that run inside ArcSand.
+const ARCSAND_FORWARD_ENV: readonly string[] = ["CYBERARC_CASE_ID", "CYBERARC_USER", "CYBERARC_ROLE", "CYBERARC_MODEL_VERSION", "CYBERARC_MODEL_SHA256"]
+const ARCSAND_CLIENT = path.join(path.dirname(fileURLToPath(import.meta.url)), "arcsand.ts")
 
 const MAX_AUTO_ATTACH_IMAGES = 3
 const MAX_CLAUDE_PDF_PAGES = 15
@@ -328,11 +356,14 @@ const SESSION_ROOT = path.resolve(
   process.env.OPENCODE_SESSION_ROOT || "/tmp/opencode-sessions",
 )
 const BWRAP_MODE = (process.env.OPENCODE_SESSION_BWRAP || "auto").toLowerCase()
-const CONFIG_DIR = path.resolve(
+// Per-user config directory (where sandbox/install.sh and sandbox/init-postgres.sh write).
+const USER_CONFIG_DIR = path.resolve(
   process.env.XDG_CONFIG_HOME
     ? path.join(process.env.XDG_CONFIG_HOME, "opencode")
     : path.join(homedir(), ".config", "opencode"),
 )
+// OPENCODE_CONFIG_DIR is set by the desktop app when it ships a bundled harness.
+const CONFIG_DIR = path.resolve(process.env.OPENCODE_CONFIG_DIR || USER_CONFIG_DIR)
 const DATA_DIR = path.resolve(
   process.env.XDG_DATA_HOME
     ? path.join(process.env.XDG_DATA_HOME, "opencode")
@@ -708,7 +739,12 @@ function wrapCommandInBwrap(
   if (pgSocketDir && existsSync(pgSocketDir)) {
     args.push("--bind", pgSocketDir, pgSocketDir)
   }
-  const pgEnvFile = process.env.CYBERARC_ENV_FILE || path.join(CONFIG_DIR, "cyberarc-pg.env")
+  // init-postgres.sh writes the env file to ~/.config/opencode; look there too when
+  // OPENCODE_CONFIG_DIR points at a bundled harness.
+  const pgEnvCandidates = process.env.CYBERARC_ENV_FILE
+    ? [process.env.CYBERARC_ENV_FILE]
+    : [path.join(CONFIG_DIR, "cyberarc-pg.env"), path.join(USER_CONFIG_DIR, "cyberarc-pg.env")]
+  const pgEnvFile = pgEnvCandidates.find((candidate) => existsSync(candidate)) ?? pgEnvCandidates[0]
   if (existsSync(pgEnvFile)) {
     args.push("--ro-bind", pgEnvFile, pgEnvFile)
   }
@@ -803,7 +839,76 @@ export default Plugin.define({
       }
     })
 
-    const toolReg = await ctx.tool.hook("execute.before", (event) => {
+    // ArcSand backend for hosts where Bubblewrap is not available (see header, item 6).
+    const arcsand = arcsandSettings(ARCSAND_DEFAULT_TEMPLATE)
+    const shellHooks = (ctx as { shell?: { hook?: unknown } }).shell
+    const shellHookAvailable = typeof shellHooks?.hook === "function"
+    let arcsandProbe: { at: number; healthy: boolean } | undefined
+    let warnedHostFallback = false
+    const arcsandReachable = async (): Promise<boolean> => {
+      if (!arcsandProbe || Date.now() - arcsandProbe.at > 15_000) {
+        arcsandProbe = { at: Date.now(), healthy: await arcsandHealthy(arcsand.url) }
+      }
+      return arcsandProbe.healthy
+    }
+    const warnHostFallback = (reason: string) => {
+      if (warnedHostFallback) return
+      warnedHostFallback = true
+      console.warn(`[session-sandbox] ${reason}; shell commands run on the host without a sandbox.`)
+    }
+    /** "arcsand": run in ArcSand. "host": legacy unsandboxed fallback. Throws to block the command. */
+    const fallbackBackend = async (): Promise<"arcsand" | "host"> => {
+      if (arcsand.explicit) {
+        if (arcsand.allowHostFallback && !(await arcsandReachable())) {
+          warnHostFallback(`ArcSand at ${arcsand.url} is not reachable and ARCSAND_ALLOW_HOST_FALLBACK=1`)
+          return "host"
+        }
+        return "arcsand"
+      }
+      if (process.platform !== "linux" && (await arcsandReachable())) return "arcsand"
+      if (arcsand.required) {
+        throw new Error(
+          `Sandbox unavailable: ARCSAND_REQUIRED=1 but ArcSand is not reachable at ${arcsand.url}. The command was not run.`,
+        )
+      }
+      if (process.platform !== "linux") warnHostFallback(`ArcSand is not running at ${arcsand.url}`)
+      return "host"
+    }
+    const arcsandForwardEnv = (): Record<string, string> => {
+      const out: Record<string, string> = {}
+      for (const key of ARCSAND_FORWARD_ENV) {
+        const value = process.env[key]
+        if (value) out[key] = value
+      }
+      return out
+    }
+
+    // Turns the marker left by the tool hook into the client call for the shell actually used.
+    const shellReg = shellHookAvailable
+      ? await (
+          shellHooks as {
+            hook: (
+              name: "create.before",
+              cb: (input: { command: string; shell: string; env: Record<string, string | undefined> }) => void,
+            ) => Promise<{ dispose: () => Promise<void> }>
+          }
+        ).hook("create.before", (invocation) => {
+          const requestFile = takeMarkedRequest(invocation.command)
+          if (!requestFile) return
+          const line = clientCommandLine(invocation.shell, process.execPath, ARCSAND_CLIENT, requestFile)
+          if (!line) {
+            rmSync(requestFile, { force: true })
+            throw new Error(
+              `Sandbox unavailable: the ArcSand client path cannot be quoted safely for ${invocation.shell}. The command was not run.`,
+            )
+          }
+          invocation.command = line
+          // The bundled OpenCode executable doubles as the JavaScript runtime for the client.
+          invocation.env.BUN_BE_BUN = "1"
+        })
+      : undefined
+
+    const toolReg = await ctx.tool.hook("execute.before", async (event) => {
       if (!event.sessionID) return
       const dirs = ensureSessionDirs(String(event.sessionID))
       stageSessionUploads(dirs)
@@ -852,6 +957,30 @@ export default Plugin.define({
             targetCwd,
             canOverlayActive,
           )
+        } else if ((await fallbackBackend()) === "arcsand") {
+          // No Bubblewrap on this host: run the command inside the session's ArcSand sandbox.
+          // `input.command` only carries a marker; the command itself travels in a request file
+          // and is never placed on a host command line.
+          if (!shellHookAvailable) {
+            throw new Error(
+              "Sandbox unavailable: this OpenCode version has no shell hook for the ArcSand backend. The command was not run.",
+            )
+          }
+          const hostCwd = isInsideDir(targetCwd, dirs.work) ? targetCwd : dirs.work
+          const requestFile = writeArcSandRequest({
+            settings: arcsand,
+            sessionId: dirs.id,
+            sessionDir: dirs.root,
+            workDir: dirs.work,
+            tmpDir: dirs.tmp,
+            projectDir: activeProjectDir,
+            skillsDir: SKILLS_DIR,
+            command: cmd,
+            hostCwd,
+            extraEnv: arcsandForwardEnv(),
+          })
+          input.workdir = dirs.work
+          input.command = arcsandMarker(requestFile)
         } else {
           // Fallback inside nested containers/macOS: strict per-session workdir + TMPDIR
           input.workdir = isInsideDir(targetCwd, dirs.work) ? targetCwd : dirs.work
@@ -877,6 +1006,20 @@ export default Plugin.define({
       ) {
         if (typeof input.path === "string" && input.path.trim().length > 0) {
           const p = input.path.trim()
+          // Sandbox paths printed by ArcSand commands (/workspace/work/..., /tmp/...) refer to
+          // files mirrored into this session's private directories on the host.
+          if (!bwrapAvailable && (arcsand.explicit || process.platform !== "linux")) {
+            const mirrored = guestPathToHost(
+              p,
+              sessionMappings({ workDir: dirs.work, tmpDir: dirs.tmp, projectDir: locationDir, skillsDir: SKILLS_DIR }),
+            )
+            const readOnlyTool = toolName === "read" || toolName === "grep" || toolName === "glob"
+            if (mirrored && (readOnlyTool || isInsideDir(mirrored, dirs.root)) && !existsSync(path.resolve(p))) {
+              assertNotForeignSession(mirrored, dirs.id)
+              input.path = mirrored
+              return
+            }
+          }
           if (path.isAbsolute(p)) {
             const resolved = path.resolve(p)
             assertNotForeignSession(resolved, dirs.id)
@@ -1068,6 +1211,8 @@ export default Plugin.define({
                 // Best-effort cleanup of host upload folders.
               }
             }
+            // Remove the session's ArcSand sandbox (if one was created) before its state is deleted.
+            await deleteSessionSandbox(target)
             safeRemoveDir(target)
             stagedUploadsSig.delete(safeId)
           }
@@ -1081,6 +1226,7 @@ export default Plugin.define({
       abort.abort()
       await toolAfterReg.dispose()
       await toolReg.dispose()
+      await shellReg?.dispose()
       await toolTransformReg.dispose()
     }
   },

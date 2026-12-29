@@ -484,19 +484,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
-name = "hex-client"
-version = "0.0.1"
-dependencies = [
- "harness-log",
- "net-trust",
- "serde_json",
- "ureq",
- "ureq-web",
- "web-time",
- "windows",
-]
-
-[[package]]
 name = "http"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1008,7 +995,6 @@ dependencies = [
  "browser-policy",
  "getrandom 0.4.3",
  "harness-log",
- "hex-client",
  "jpeg-encoder",
  "js-sys",
  "lagoon-icons",
@@ -1023,8 +1009,6 @@ dependencies = [
  "opencode-feature-composer-input",
  "opencode-feature-connect",
  "opencode-feature-diag",
- "opencode-feature-dictation",
- "opencode-feature-egg",
  "opencode-feature-export-logs",
  "opencode-feature-files",
  "opencode-feature-find",
@@ -1242,34 +1226,6 @@ dependencies = [
  "rustc-hash",
  "serde_json",
  "session-view",
-]
-
-[[package]]
-name = "opencode-feature-dictation"
-version = "0.0.1"
-dependencies = [
- "harness-log",
- "hex-client",
- "notify",
- "opencode-i18n",
- "opencode-kernel",
- "opencode-ui",
- "rune",
-]
-
-[[package]]
-name = "opencode-feature-egg"
-version = "0.0.1"
-dependencies = [
- "js-sys",
- "opencode-i18n",
- "opencode-kernel",
- "opencode-ui",
- "procwatch",
- "rune",
- "wasm-bindgen",
- "web-sys",
- "windows",
 ]
 
 [[package]]
@@ -1680,7 +1636,6 @@ name = "opencode-feature-tips"
 version = "0.0.1"
 dependencies = [
  "harness-log",
- "hex-client",
  "opencode-i18n",
  "opencode-kernel",
  "opencode-platform",
@@ -1693,7 +1648,6 @@ dependencies = [
 name = "opencode-feature-updater"
 version = "0.0.1"
 dependencies = [
- "authenticode",
  "browser-policy",
  "harness-log",
  "net-trust",

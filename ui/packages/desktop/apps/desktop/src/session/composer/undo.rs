@@ -11,7 +11,7 @@
 //! One machine for every window's offers: an offer lives exactly as long as its toast.
 
 #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-pub(super) mod split;
+pub(crate) mod split;
 
 use std::collections::HashSet;
 

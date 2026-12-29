@@ -4,13 +4,17 @@
 /// Who signs every program and library of a release: the signing certificate's subject name as
 /// `CertGetNameStringW` reads it (`CERT_NAME_SIMPLE_DISPLAY_TYPE`: the CN). The release
 /// workflow's `verify-windows` job reads it from here.
-pub const EXPECTED_PUBLISHER: &str = "Anomaly Innovations, Inc https://anoma.ly/";
+///
+/// ArcNave releases are signed by ArcNave's own certificate, never upstream's: an update signed
+/// by any other publisher (including upstream OpenCode's) is rejected. Override the CN at build
+/// time with `ARCNAVE_WINDOWS_PUBLISHER` when the signing certificate's subject differs.
+pub const EXPECTED_PUBLISHER: &str = match option_env!("ARCNAVE_WINDOWS_PUBLISHER") {
+    Some(cn) if !cn.is_empty() => cn,
+    _ => "ArcNave",
+};
 
 #[cfg(windows)]
-pub use authenticode::ACCEPTED_PUBLISHERS;
-
-#[cfg(windows)]
-pub(crate) const POLICY_KEY: &str = r"SOFTWARE\Policies\Anomaly\OpenCode";
+pub(crate) const POLICY_KEY: &str = r"SOFTWARE\Policies\ArcNave\ArcNave";
 
 #[cfg(windows)]
 pub(crate) struct WindowsBuildArgs<'a> {

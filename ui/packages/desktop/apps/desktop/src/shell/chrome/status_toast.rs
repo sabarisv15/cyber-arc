@@ -3,6 +3,9 @@
 //! Defines desktop-only toast actions (rewind undo, deferred undo, onboarding tips, crash recovery
 //! buttons, and plugin buttons) and implements [`ToastHost`] for [`App`].
 
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub(crate) mod split;
+
 pub use opencode_ui::toast::{
     ActionMeta, ComposerClearance, DURATION, FailureNotice, ToastButton, ToastHost, dismiss,
     dismiss_id, fail, fail_details, from_server, hotkey, key, plain, poll, retitle, say, show,

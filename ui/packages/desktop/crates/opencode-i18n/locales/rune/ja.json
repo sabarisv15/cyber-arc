@@ -400,5 +400,8 @@
   "rune.sections.addTo": "セクションに追加",
   "rune.sidebar.unsentDraft": "送信されていない下書き",
   "rune.settings.appearance.row.screenReader.title": "スクリーンリーダー",
-  "rune.settings.appearance.row.screenReader.description": "チャットの状態を読み上げてスクリーンリーダー対応を有効にするか、自動検出します"
+  "rune.settings.appearance.row.screenReader.description": "チャットの状態を読み上げてスクリーンリーダー対応を有効にするか、自動検出します",
+  "rune.composer.placeholder.ask": "何でも質問できます…",
+  "rune.composer.placeholder.followUp": "フォローアップを追加…",
+  "rune.draft.heading": "新しいセッション"
 }

@@ -400,5 +400,8 @@
   "rune.sections.addTo": "إضافة إلى قسم",
   "rune.sidebar.unsentDraft": "مسودة غير مرسلة",
   "rune.settings.appearance.row.screenReader.title": "قارئ الشاشة",
-  "rune.settings.appearance.row.screenReader.description": "الإعلان عن حالة المحادثة وتفعيل دعم قارئ الشاشة، أو الاكتشاف تلقائيًا"
+  "rune.settings.appearance.row.screenReader.description": "الإعلان عن حالة المحادثة وتفعيل دعم قارئ الشاشة، أو الاكتشاف تلقائيًا",
+  "rune.composer.placeholder.ask": "اسأل عن أي شيء…",
+  "rune.composer.placeholder.followUp": "أضف متابعة…",
+  "rune.draft.heading": "جلسة جديدة"
 }

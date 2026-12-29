@@ -8,7 +8,8 @@ mod product;
 mod win;
 
 pub use product::{
-    DEV_ID, DLL, EXE, HOMEPAGE, LOCAL_ID, OPENCODE_SCHEME, PUBLISHER, Product, STABLE_ID,
+    APP_NAME, BETA_ID, DATA_ID, DEBUG_DATA_ID, DEV_ID, DLL, EXE, HOMEPAGE, LOCAL_ID, OPENCODE_SCHEME, PUBLISHER, Product,
+    STABLE_ID,
     default_name, side_by_side,
 };
 #[cfg(feature = "resources")]

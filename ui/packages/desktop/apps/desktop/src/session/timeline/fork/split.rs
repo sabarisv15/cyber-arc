@@ -105,7 +105,6 @@ pub(crate) enum PendingAction {
     RewindTo { session: String, message_id: String },
     ToggleMessageMenu { session: String, message_id: String },
     RecallOnLimit { session: String, data: Value },
-    RecallRecentLimit { session: String },
 }
 
 #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
@@ -124,13 +123,12 @@ impl PendingAction {
         }
     }
     const fn is_background(&self) -> bool {
-        matches!(self, Self::RecallOnLimit { .. } | Self::RecallRecentLimit { .. })
+        matches!(self, Self::RecallOnLimit { .. })
     }
     fn target_session(&self) -> Option<&str> {
         match self {
             Self::ForkFrom { session, .. } | Self::RewindTo { session, .. }
-            | Self::ToggleMessageMenu { session, .. } | Self::RecallOnLimit { session, .. }
-            | Self::RecallRecentLimit { session } => Some(session.as_str()),
+            | Self::ToggleMessageMenu { session, .. } | Self::RecallOnLimit { session, .. } => Some(session.as_str()),
             Self::UndoRewind(undo) => Some(undo.session.as_str()),
             _ => None,
         }
@@ -195,7 +193,6 @@ pub(crate) struct HistoryModule {
     pub(crate) rewind_message_items: fn(&App, &str, &str, Menu) -> Option<Menu>,
     pub(crate) rewind_run_message_item: fn(&mut App, &str, &str, &str, &mut Tx),
     pub(crate) rewind_recall_on_limit: fn(&mut App, &str, &Value) -> bool,
-    pub(crate) rewind_recall_recent_limit: fn(&mut App, &str) -> bool,
 }
 
 /// Per-window loader slot and pending request stored in [`HISTORY_SPLIT`].
@@ -296,7 +293,6 @@ fn build_module() -> HistoryModule {
         rewind_message_items: |s, sid, mid, menu| rewind::message_items(s, sid, mid, menu),
         rewind_run_message_item: |s, sid, mid, id, tx| rewind::run_message_item(s, sid, mid, id, tx),
         rewind_recall_on_limit: |s, sid, data| rewind::limit_recall::recall_on_limit(s, sid, data),
-        rewind_recall_recent_limit: |s, sid| rewind::limit_recall::recall_recent_limit(s, sid),
     }
 }
 
@@ -517,7 +513,6 @@ fn replay_pending(s: &mut App, m: HistoryModule, action: PendingAction, tx: &mut
         PendingAction::RewindTo { session, message_id } => { tx.animated(); (m.rewind_to)(s, &session, &message_id, tx); }
         PendingAction::ToggleMessageMenu { session, message_id } => (m.rewind_toggle_menu)(s, &session, &message_id, tx),
         PendingAction::RecallOnLimit { session, data } => { let _recalled = (m.rewind_recall_on_limit)(s, &session, &data); }
-        PendingAction::RecallRecentLimit { session } => { let _recalled = (m.rewind_recall_recent_limit)(s, &session); }
     }
 }
 

@@ -7,19 +7,23 @@ concurrency: cyber-arc-upstream
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
     outputs:
       candidate: ${{ steps.merge.outputs.candidate }}
     steps:
-      - uses: actions/checkout@v4
+      # Credentials are kept on purpose: this job pushes the candidate branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: merge
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          old=$(cat deploy/windows/upstream-version.txt)
-          new=$(curl --fail --silent --show-error --retry 3 https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -er .tag_name)
+          old=$(tr -d '[:space:]' < deploy/windows/upstream-version.txt)
+          new=$(curl --fail --silent --show-error --retry 3 -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -er .tag_name)
           [[ "$new" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$old" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           dpkg --compare-versions "${new#v}" gt "${old#v}" || exit 0
           branch="updates/opencode-$new"
@@ -39,12 +43,23 @@ jobs:
           git diff --exit-code "$ours" "$tree" -- apps/desktop/assets/arcnave apps/desktop/assets/icon-prod apps/desktop/assets/icon-dev crates/opencode-ui/assets/fonts
           git rm -qr --cached ui/packages/desktop
           git read-tree --prefix=ui/packages/desktop/ "$tree"
-          git checkout-index -a -f -- ui/packages/desktop
-          python3 scripts/brand-locales.py --apply
-          bash scripts/verify-cyber-arc.sh
+          # Recreate the working tree from the merged index. The old tree is removed first so
+          # that files deleted upstream cannot linger on disk and be seen by the verifier or cargo.
+          rm -rf ui/packages/desktop
+          git ls-files -z -- ui/packages/desktop | git checkout-index -f -z --stdin
+          # New version, new pinned runtime CLI digests (hashed here, cross-checked with GitHub).
           echo "$new" > deploy/windows/upstream-version.txt
-          git add ui/packages/desktop deploy/windows/upstream-version.txt
+          bash scripts/update-cli-pins.sh "$new"
+          # Locale normalization, then the full verifier including the compile gate.
+          python3 scripts/brand-locales.py --apply
+          # ui/ changed on purpose: record its new fingerprint (the verifier compares against it).
+          bash scripts/sync-ui.sh --record
+          channel="$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' ui/packages/desktop/rust-toolchain.toml)"
+          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          rustup toolchain install "$channel" --profile minimal
+          ARCNAVE_VERIFY_CARGO=required ARCNAVE_VERIFY_PWSH=required bash scripts/verify-cyber-arc.sh
+          git add ui/packages/desktop deploy/windows/upstream-version.txt deploy/windows/cli-sha256.txt harness/sandbox/opencode-cli.sha256 deploy/ui-tree.sha256
           git commit -m "Prepare Cyber-Arc desktop update to $new"
           git push origin "HEAD:refs/heads/$branch"
           echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Review [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch) and test before merging." >> "$GITHUB_STEP_SUMMARY"
+          echo "Review [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch) and test before merging. Prefer updating arcnave first and copying its ui/ here with scripts/sync-ui.sh, so both products keep an identical ui/." >> "$GITHUB_STEP_SUMMARY"

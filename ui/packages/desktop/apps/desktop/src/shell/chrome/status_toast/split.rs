@@ -2,7 +2,7 @@
 //! `opencode_ui::toast` stack rendering, pulse easing, timer polling, and keyboard handlers.
 //!
 //! Compiled strictly under `all(target_arch = "wasm32", rune_wasm_split)`. Native desktop and
-//! unsplit web builds run `opencode_ui::toast` eagerly. `FreeLimitFeature::register` installs
+//! unsplit web builds run `opencode_ui::toast` eagerly. `kernel::builder` installs
 //! [`setup_waker`] before Frame 0 with no new scheduled poll system. Idle Frame-0 windows never
 //! allocate [`STATUS_TOASTS_SPLIT`] or trigger a chunk fetch; queued toasts remain in `s.toast`
 //! and wake one coalesced `App::deliverer()` poll, download `status_toasts`, install the `Copy`
@@ -98,7 +98,7 @@ fn clear_waker(s: &mut App) {
 }
 
 /// Wires the `App::deliverer()` waker before Frame 0 with no scheduled poll system.
-pub(super) fn setup_waker(s: &mut App, waker: Waker) {
+pub(crate) fn setup_waker(s: &mut App, waker: Waker) {
     if is_ready() || slot_ref(s).is_some_and(|st| st.phase == LoadPhase::Initialized) { return; }
     rune::split::set_stale_build_waker(waker);
     let schedule = new_poll_waker(s);

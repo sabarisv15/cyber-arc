@@ -40,9 +40,6 @@ use crate::{App, Source};
 
 pub(crate) static REWIND: opencode_kernel::Slot<RewindState> = opencode_kernel::Slot::new();
 
-#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-const RECENT_FAILURE_MS: i64 = 60_000;
-
 /// Split-aware limit-recall facade (defers to the `history` chunk only on matching refusals).
 pub mod limit_recall {
     use serde_json::Value;
@@ -56,15 +53,6 @@ pub mod limit_recall {
         #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
         if super::is_recallable_limit_event(data) {
             split::enqueue_background(s, session, PendingAction::RecallOnLimit { session: session.to_owned(), data: data.clone() });
-        }
-        false
-    }
-
-    pub fn recall_recent_limit(s: &mut App, session: &str) -> bool {
-        if let Some(m) = split::ready_module(s) { return (m.rewind_recall_recent_limit)(s, session); }
-        #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-        if super::has_recent_limit_failure(s, session) {
-            split::enqueue_background(s, session, PendingAction::RecallRecentLimit { session: session.to_owned() });
         }
         false
     }
@@ -740,14 +728,4 @@ fn is_recallable_limit_type(ty: &str) -> bool {
 fn is_recallable_limit_event(data: &Value) -> bool {
     data["error"]["type"].as_str().is_some_and(is_recallable_limit_type)
         && data["assistantMessageID"].as_str().is_some_and(|id| !id.is_empty())
-}
-
-#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-fn has_recent_limit_failure(s: &App, session: &str) -> bool {
-    let now_ms = *s.now_ms;
-    s.transcripts.get(session).is_some_and(|t| {
-        let Some(Message::Assistant(a)) = t.messages.iter().rfind(|m| !matches!(m, Message::Notice(n) if matches!(n.kind, NoticeKind::Idle(_)))) else { return false };
-        let (Some(failure), Some(completed)) = (a.failure(), a.completed.get()) else { return false };
-        is_recallable_limit_type(failure.kind.as_str()) && now_ms.saturating_sub(completed) <= RECENT_FAILURE_MS
-    })
 }

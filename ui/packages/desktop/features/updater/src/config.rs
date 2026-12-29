@@ -1,5 +1,5 @@
-//! OpenCode-specific `rune_update` configuration: dual-protocol `AnomalyFeed`
-//! (`anoma.ly/release` and `opencode.ai/update`), trust policies, and host hooks.
+//! ArcNave's `rune_update` configuration: the dual-protocol `AnomalyFeed` wire format pointed at
+//! an operator-supplied feed (`ARCNAVE_UPDATE_URL`; none by default), trust policies, and host hooks.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,14 +17,21 @@ use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPubli
 #[cfg(target_os = "linux")]
 use crate::config_os::{linux_package_name, linux_wm_class};
 
-/// Channel bundle IDs eligible for macOS team updates (`packages/desktop/src/main/identity.ts`).
+/// Channel bundle IDs eligible for macOS team updates: this product's own per-channel IDs
+/// (`win_install::STABLE_ID` and friends), never upstream's.
 pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(ch) if matches!(ch.as_bytes(), b"stable") => "ai.opencode.desktop",
-    Some(ch) if matches!(ch.as_bytes(), b"beta") => "anomaly.opencode-rune.beta",
-    _ => "ai.opencode.desktop.dev",
+    Some(ch) if matches!(ch.as_bytes(), b"stable") => win_install::STABLE_ID,
+    Some(ch) if matches!(ch.as_bytes(), b"beta") => win_install::BETA_ID,
+    _ => win_install::DEV_ID,
 };
 
-const MAC_SIGNING_TEAM: &str = "5NZ4Q7NXJ4";
+/// Apple Developer Team ID that must have signed a macOS update. ArcNave has no notarization
+/// certificate yet, so the default matches no real team and updates fail closed; supply the real
+/// ID at build time with `ARCNAVE_MAC_TEAM_ID` once one exists.
+const MAC_SIGNING_TEAM: &str = match option_env!("ARCNAVE_MAC_TEAM_ID") {
+    Some(team) if !team.is_empty() => team,
+    _ => "ARCNAVE-UNSIGNED",
+};
 pub(crate) const LEGACY_ENV_PREFIX: &str = "OPENCODE_UPDATE";
 const HELPER_PREFIX: &str = "opencode-update-helper-";
 
@@ -185,12 +192,10 @@ fn is_unified_service(service_base: &str) -> bool {
         .strip_prefix('[')
         .and_then(|s| s.split_once(']').map(|(h, _)| h))
         .unwrap_or_else(|| authority.split(':').next().unwrap_or_default());
-    let is_opencode_host = host.eq_ignore_ascii_case("opencode.ai")
-        || (host.len() > ".opencode.ai".len()
-            && host.as_bytes()[host.len() - ".opencode.ai".len()..]
-                .eq_ignore_ascii_case(b".opencode.ai"));
+    // ArcNave has no hosted update service, so no host is special-cased: an operator's feed is
+    // unified when its path says so.
     let trimmed_path = path.trim_end_matches('/');
-    is_opencode_host || trimmed_path.ends_with("/update") || trimmed_path.ends_with("/api")
+    !host.is_empty() && (trimmed_path.ends_with("/update") || trimmed_path.ends_with("/api"))
 }
 
 fn effective_build_channel() -> &'static str {
@@ -326,12 +331,7 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
             if loopback_debug {
                 WindowsPublisherPolicy::Disabled
             } else {
-                WindowsPublisherPolicy::AnyOf(
-                    crate::windows::ACCEPTED_PUBLISHERS
-                        .iter()
-                        .map(|s| (*s).to_owned())
-                        .collect(),
-                )
+                WindowsPublisherPolicy::AnyOf(vec![crate::windows::EXPECTED_PUBLISHER.to_owned()])
             }
         }
         #[cfg(not(windows))]

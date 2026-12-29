@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Додај во секција",
   "rune.sidebar.unsentDraft": "Неиспратен нацрт",
   "rune.settings.appearance.row.screenReader.title": "Читач на екран",
-  "rune.settings.appearance.row.screenReader.description": "Објавувај го статусот на разговорот и вклучи поддршка за читач на екран или откривај автоматски"
+  "rune.settings.appearance.row.screenReader.description": "Објавувај го статусот на разговорот и вклучи поддршка за читач на екран или откривај автоматски",
+  "rune.composer.placeholder.ask": "Прашајте што било…",
+  "rune.composer.placeholder.followUp": "Додајте дополнителна порака…",
+  "rune.draft.heading": "Нова сесија"
 }

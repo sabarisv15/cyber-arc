@@ -2,6 +2,8 @@
 # One-Command Installer for ArcNave General Harness (Linux / macOS / WSL2)
 #
 # 1. Installs the runtime CLI & server if not already present (pass --skip-opencode for offline hosts).
+#    The runtime comes from sandbox/install-opencode.sh: a version-pinned release archive whose
+#    SHA-256 must match sandbox/opencode-cli.sha256. Nothing is piped from the network into a shell.
 # 2. Copies config/, plugins/, and skills/ into ~/.config/opencode/
 #    (backing up any existing ~/.config/opencode/opencode.jsonc first).
 # 3. Marks all launcher and skill scripts executable.
@@ -35,11 +37,19 @@ if [[ "$SKIP_OPENCODE" -eq 0 ]]; then
     echo "[arcnave-install] Found existing runtime: $(opencode --version 2>/dev/null || echo installed)"
   else
     echo "[arcnave-install] Installing ArcNave runtime engine..."
-    curl -fsSL https://opencode.ai/v2/install | bash
+    bash "$ROOT_DIR/sandbox/install-opencode.sh"
     export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
     echo "[arcnave-install] Runtime installed: $(opencode --version 2>/dev/null || echo ok)"
   fi
 fi
+
+# Source layout: the repository keeps plugins/ and skills/ beside config/; the desktop bundle
+# ({app}\harness, Contents/Resources/harness) ships them inside config/.
+PLUGINS_SRC="$ROOT_DIR/plugins"
+SKILLS_SRC="$ROOT_DIR/skills"
+[[ -d "$PLUGINS_SRC" ]] || PLUGINS_SRC="$ROOT_DIR/config/plugins"
+[[ -d "$SKILLS_SRC" ]] || SKILLS_SRC="$ROOT_DIR/config/skills"
+[[ -d "$PLUGINS_SRC" && -d "$SKILLS_SRC" ]] || { echo "ERROR: plugins/ or skills/ not found under $ROOT_DIR" >&2; exit 1; }
 
 mkdir -p "$TARGET_DIR/commands" "$TARGET_DIR/db" "$TARGET_DIR/plugins" "$TARGET_DIR/skills"
 
@@ -61,13 +71,13 @@ case "$PROVIDER_MODE" in
   *)        cp "$ROOT_DIR/config/opencode.jsonc" "$TARGET_DIR/opencode.jsonc" ;;
 esac
 
-for plugin_dir in "$ROOT_DIR"/plugins/*; do
+for plugin_dir in "$PLUGINS_SRC"/*; do
   plugin_name="$(basename "$plugin_dir")"
   rm -rf "$TARGET_DIR/plugins/$plugin_name"
   cp -a "$plugin_dir" "$TARGET_DIR/plugins/$plugin_name"
 done
 
-for skill_dir in "$ROOT_DIR"/skills/*; do
+for skill_dir in "$SKILLS_SRC"/*; do
   skill_name="$(basename "$skill_dir")"
   rm -rf "$TARGET_DIR/skills/$skill_name"
   cp -a "$skill_dir" "$TARGET_DIR/skills/$skill_name"
@@ -78,6 +88,7 @@ chmod +x \
   "$ROOT_DIR/sandbox/run-chat.sh" \
   "$ROOT_DIR/sandbox/run-server.sh" \
   "$ROOT_DIR/sandbox/install.sh" \
+  "$ROOT_DIR/sandbox/install-opencode.sh" \
   "$ROOT_DIR/specs/serve-local-models.sh"
 
 if [[ -f "$ROOT_DIR/windows/wsl-bootstrap.sh" ]]; then

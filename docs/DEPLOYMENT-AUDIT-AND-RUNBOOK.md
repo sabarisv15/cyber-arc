@@ -20,7 +20,7 @@ All General Harness, Linux server, sandbox, OCR verification, and Windows launch
 | --- | --- | --- | --- | --- |
 | 1 | Desktop app false download-only trigger | `export_format()` scanned `Attached file:` lines and enabled `[ArcNave download only]`, injecting a deny-all tool overlay (`action: "*", effect: "deny"`). | Tools disabled on file attachments; HTTP 500 errors and failed analysis. | Fixed (`3527b34`) |
 | 2 | Attached PDFs not uploaded over loopback tunnel | Desktop app treated `http://127.0.0.1:4096` as local Windows storage and sent raw `C:\...` paths instead of uploading files to the Linux server. | Server could not read attached PDFs over SSH tunnel. | Fixed (`3527b34`) |
-| 3 | Missing RapidDoc ONNX models (7/12 vs 12/12) | Installing `rapid-doc-rust==0.1.2` does not pre-fetch all 12 ONNX models. Five models (`uvdoc.onnx`, `unet.onnx`, `slanet-plus.onnx`, `paddle_cls.onnx`, `ch_ppocr_mobile_v2.0_cls_mobile.onnx`) were missing on the fresh VM. | Silent OCR degradation: `uvdoc` page unwarping skipped (`0` pages instead of `12`), causing scanned bank statements to drop from `RECONCILED` (`Endpoint Diff = 0.00`) to `NEEDS_REVIEW`. On an offline Police machine, OCR fails completely. | Fixed (`deploy/scripts/rapid_doc_models.sha256`, `preflight-check.sh`, `setup-vm.sh` `RAPID_DOC_OFFLINE_DIR`) |
+| 3 | Missing RapidDoc ONNX models (7/12 vs 12/12) | Installing `rapid-doc-rust==0.1.2` does not pre-fetch all 12 ONNX models. Five models (`uvdoc.onnx`, `unet.onnx`, `slanet-plus.onnx`, `paddle_cls.onnx`, `ch_ppocr_mobile_v2.0_cls_mobile.onnx`) were missing on the fresh VM. | Silent OCR degradation: `uvdoc` page unwarping skipped (`0` pages instead of `12`), causing scanned bank statements to drop from `RECONCILED` (`Endpoint Diff = 0.00`) to `NEEDS_REVIEW`. On an offline Police machine, OCR fails completely. | Open in this repository: the files the original fix referred to (`rapid_doc_models.sha256`, a `RAPID_DOC_OFFLINE_DIR` option in `setup-vm.sh`) are not present at this revision, so the model pre-fetch is not enforced here. |
 | 4 | Old Bubblewrap (`0.6.1`) on Ubuntu 22.04 | Ubuntu 22.04 `apt install bubblewrap` installs `0.6.1`, which lacks `--overlay-src` / `--overlay` (requires `bwrap >= 0.9.0`, verified with official `0.11.1`). | Copy-on-Write OverlayFS silently disabled; sandbox falls back to read-only bind mounts. | Fixed (`setup-vm.sh` auto-builds official `0.11.1` when `< 0.9.0`; enforced by `preflight-check.sh`) |
 | 5 | SSH tunnel freeze / half-open drop on long sessions | `deploy/windows/Start-ArcNave-GCloud.bat` opens a bare `gcloud compute ssh ... -N -L 4096:127.0.0.1:4096` with no SSH keepalive and no auto-reconnect loop. | After ~1.5 hours or any network blip, PDF upload succeeds or stalls, then prompt delivery hangs on `Checking delivery · connection interrupted` and `Waiting for connection...`. | Fixed (`Start-ArcNave-GCloud.bat` & `Start-ArcNave-LAN.bat`: IAP, keepalive, 3s auto-reconnect) |
 
@@ -66,7 +66,7 @@ Every future deployment MUST match this exact verified stack before being handed
 
 ### 2. Agent Runtime & Sandbox (`127.0.0.1:4096`)
 
-- OpenCode runtime: pinned strictly to `v2.6.5`
+- OpenCode runtime: pinned to the version in `deploy/windows/upstream-version.txt` (currently `v2.6.7`); `harness/sandbox/install-opencode.sh` verifies the download against the SHA-256 in `harness/sandbox/opencode-cli.sha256`
 - Bubblewrap: `bwrap >= 0.9.0` (verified with official `0.11.1`) with working `--overlay-src` / `--overlay` Copy-on-Write OverlayFS
 - Required environment variables:
   - `MUSE_BASE_URL=http://127.0.0.1:8080/v1`
@@ -100,7 +100,7 @@ All 12 files MUST exist in `$HOME/.cache/rapid_doc/models/` (for the service use
 Every new server/workstation deployment MUST pass all 8 automated checks before opening the Desktop App:
 
 1. `curl -fsS http://127.0.0.1:8080/health` returns `{"status":"ok"}` and `/v1/models` lists `muse-glimmer-1.5`.
-2. `opencode --version` reports `2.6.5` and `http://127.0.0.1:4096` responds with Basic Auth enforced.
+2. `opencode --version` reports the pinned version (`2.6.7`, see `deploy/windows/upstream-version.txt`) and `http://127.0.0.1:4096` responds with Basic Auth enforced.
 3. `bwrap --version` is `>= 0.9.0` and a live Copy-on-Write OverlayFS probe (`--overlay-src` + `--overlay`) exits `0` as the service user.
 4. All 12/12 RapidDoc ONNX models exist in `$HOME/.cache/rapid_doc/models/` and pass SHA256 verification.
 5. Running `python3 -c "import rapid_doc_rust, fitz, pdfplumber, openpyxl, docx, pptx, pandas, cv2, onnxruntime"` INSIDE `bwrap` exits `0`.

@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Afegeix a una secció",
   "rune.sidebar.unsentDraft": "Esborrany no enviat",
   "rune.settings.appearance.row.screenReader.title": "Lector de pantalla",
-  "rune.settings.appearance.row.screenReader.description": "Anuncia l’estat del xat i activa la compatibilitat amb lectors de pantalla, o detecta-ho automàticament"
+  "rune.settings.appearance.row.screenReader.description": "Anuncia l’estat del xat i activa la compatibilitat amb lectors de pantalla, o detecta-ho automàticament",
+  "rune.composer.placeholder.ask": "Pregunteu qualsevol cosa…",
+  "rune.composer.placeholder.followUp": "Afegiu un seguiment…",
+  "rune.draft.heading": "Nova sessió"
 }

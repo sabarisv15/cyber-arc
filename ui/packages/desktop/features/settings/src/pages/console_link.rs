@@ -205,7 +205,7 @@ pub fn console_replaced<H: SettingsHost + 'static>(p: &Pal, key: String, name: &
 #[inline(never)]
 fn skills_link_inner(p: &Pal, font: TextStyle, wire: fn(El) -> El) -> El {
     let words = t!("settings.extensions.addSkills");
-    const URL: &str = "https://arcnave.in/docs/skills";
+    const URL: &str = "https://github.com/sabarisv15/arcnave#skills-and-capabilities";
     wire(
         text(words)
             .key("settings-extension-link")

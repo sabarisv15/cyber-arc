@@ -113,7 +113,7 @@ fn resolve_retained_change(
             &slot.region, &slot.submit_region, slot.last_submit_flags.get()?,
             shell || s.busy(id) || queue_editing_for_session(s, id), slot.last_multiline_fade.get(), None,
         ),
-        Route::Draft(_) if !super::draft::egg_live(s) && slot.last_draft_chrome_stamp.get() == stamp => {
+        Route::Draft(_) if slot.last_draft_chrome_stamp.get() == stamp => {
             let sidebar = (sidebar_shows_draft_title(s)
                 && slot.last_draft_title_hash.get() != Some(dock::draft_title_hash(s)))
                 .then_some(&slot.sidebar_draft_region);
@@ -168,10 +168,9 @@ fn sidebar_shows_draft_title(s: &App) -> bool {
         && s.nav_surface() == NavSurface::Sessions
 }
 
-fn composer_on_change_guards(s: &App) -> (u64, u64, u64, u64, u64, u64, u64) {
+fn composer_on_change_guards(s: &App) -> (u64, u64, u64, u64, u64, u64) {
     let slots = &s.kernel.slots;
     (
-        dock::dictation_stamp(s),
         crate::plugin_host::services::composer_state::ghost_version(s),
         slots.version(&crate::tab_hints::TAB_HINTS),
         slots.version(&crate::add_menu::ADD_MENU),
@@ -283,10 +282,9 @@ impl session_view::dock::DockHost for App {
         // A pending sequence owns its next stroke even if that stroke is plain text.
         crate::keys::field_overlay_key(self, ev, tx)
             || crate::key_sequence::field_key(self, ev, tx)
-            || crate::dictation::key(self, ev, tx)
     }
     fn dock_shortcut(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        self.shortcut_without_dictation(ev, tx)
+        self.shortcut_after_field_sequence(ev, tx)
     }
     fn dock_server(&self) -> Option<&str> {
         Some(self.checkout.active_untracked().as_str())
@@ -541,10 +539,10 @@ impl ComposerHost for App {
             t!("prompt.placeholder.shell", example = "git status")
         } else if self.composer_busy() || queued {
             t!("ui.promptInput.placeholder.followUp", slash = "/", at = "@")
-        } else if self.composer_border_underlay() && opencode_i18n::locale().tag().starts_with("en") {
-            "Ask a follow-up".to_owned()
-        } else if matches!(&*self.route, Route::Draft(_)) && opencode_i18n::locale().tag().starts_with("en") {
-            "Ask anything...".to_owned()
+        } else if self.composer_border_underlay() {
+            t!("rune.composer.placeholder.followUp").to_owned()
+        } else if matches!(&*self.route, Route::Draft(_)) {
+            t!("rune.composer.placeholder.ask").to_owned()
         } else {
             t!("ui.promptInput.placeholder.normal", slash = "/", at = "@")
         }
@@ -557,9 +555,6 @@ impl ComposerHost for App {
     }
     fn composer_spellcheck(&self) -> bool {
         self.settings.spellcheck
-    }
-    fn composer_dictating(&self) -> bool {
-        crate::dictation::is_active(self)
     }
     /// A session's composer sits on its docks (`region.tsx` passes `borderUnderlay`); the
     /// new-session page's doesn't.
@@ -594,9 +589,6 @@ impl ComposerHost for App {
         }
         toolbar::trailing(self, p, scope)
     }
-    fn composer_before_editor(&self, p: &Pal) -> Option<El> {
-        crate::dictation::preview(self, p)
-    }
     fn composer_held_height(&self) -> Option<f32> {
         self.kernel.slots.get(&crate::suggestions::SUGGEST).state.held_height()
     }
@@ -613,7 +605,6 @@ impl ComposerHost for App {
         if let Some(cause @ (rune::InputCause::Undo | rune::InputCause::Redo)) = tx.input_cause() {
             crate::attachments::undo::sync(self, cause);
         }
-        crate::dictation::dismiss_error(self);
         crate::plugin_host::services::composer_state::on_composer_edit(self);
         crate::tab_hints::cancel(self, tx);
         // Only `!` in normal mode without IME preedit transitions `ADD_MENU` to shell mode;
@@ -660,7 +651,7 @@ impl ComposerHost for App {
         let stamp = Some(dock::composer_chrome_stamp_hash(self));
         let token = match rune::Tracked::untracked(&self.route) {
             Route::Session { .. } if slot.last_chrome_stamp.get() == stamp => slot.region.mount_token(),
-            Route::Draft(_) if !super::draft::egg_live(self) && slot.last_draft_chrome_stamp.get() == stamp => {
+            Route::Draft(_) if slot.last_draft_chrome_stamp.get() == stamp => {
                 slot.draft_region.mount_token()
             }
             _ => None,

@@ -290,7 +290,6 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
             s.preview_pointer_pressed(tx);
             if !changed { tx.live_only(); }
         })
-        .on_key_up(|s: &mut App, ev, tx| crate::dictation::key_up(s, ev, tx))
         .on_window_focus(|s: &mut App, focused, tx| {
             let epoch_before = rune::tracked::current_mutation_epoch();
             let plugin_before = crate::plugin_host::epoch();
@@ -299,8 +298,6 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
             if focused {
                 crate::rune_mcp::on_active(s);
             } else {
-                #[cfg(not(target_arch = "wasm32"))]
-                crate::dictation::window_left(s, false, tx);
                 changed |= crate::key_sequence::disarm_on_blur(s, tx) | crate::panels::disarm_close_guard(s);
                 crate::tabs::navigation::cancel(s);
                 crate::terminal::split::clear_held_keys(s);
@@ -342,10 +339,6 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
             changed |= crate::plugin_host::ui::titlebar_pill::on_window_focus(s, focused, tx);
             if !changed && rune::tracked::current_mutation_epoch() == epoch_before && crate::plugin_host::epoch() == plugin_before {
                 tx.live_only();
-                // A live-only focus change skips the usual poll. Ready has no timer of its own.
-                if focused && was_blurred && crate::dictation::is_active(s) {
-                    tx.request_poll();
-                }
             }
         })
         // A resize across the breakpoint reaches the drawers in the frame it lands.

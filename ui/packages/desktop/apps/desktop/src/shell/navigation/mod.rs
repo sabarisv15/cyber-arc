@@ -17,7 +17,7 @@ pub(crate) mod subagents;
 pub mod tabs;
 pub mod view_model;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use opencode_feature_settings::row_layout::RowLayout;

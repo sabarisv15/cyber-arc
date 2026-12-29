@@ -4,6 +4,7 @@
 !deploy/gcloud/.env.example
 
 # Build outputs
+/dist/
 /ui/packages/desktop/target/
 /target/
 *.exe

@@ -48,12 +48,54 @@ if (-not $urlMatch.Success) {
     $urlMatch = [regex]::Match($pairText, "https?://127\.0\.0\.1:[0-9]+[^\s]*")
 }
 
+# Default port 4096 (same as harness/sandbox/run-server.sh and the deploy/windows launchers);
+# ARCNAVE_PORT (preferred) or OPENCODE_PORT overrides it.
+$port = 4096
+foreach ($candidate in @($env:ARCNAVE_PORT, $env:OPENCODE_PORT)) {
+    if ($candidate -match '^[0-9]+$') { $port = [int]$candidate; break }
+}
+$serverUrl = "http://127.0.0.1:$port"
 if ($urlMatch.Success) {
+    $serverUrl = ([uri]$urlMatch.Value).GetLeftPart([System.UriPartial]::Authority)
+}
+
+# Prefer the native Cyber-Arc desktop app when it is installed: beside this harness folder
+# (unified installer layout {app}\harness\windows) or in the default per-user install folder.
+$nativeExe = $null
+$exeCandidates = @(
+    (Join-Path $PSScriptRoot "..\..\CyberArc.exe"),
+    (Join-Path $PSScriptRoot "..\CyberArc.exe")
+)
+if ($env:LOCALAPPDATA) {
+    $exeCandidates += (Join-Path $env:LOCALAPPDATA "Programs\Cyber-Arc\CyberArc.exe")
+}
+foreach ($candidate in $exeCandidates) {
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        $nativeExe = (Resolve-Path -LiteralPath $candidate).Path
+        break
+    }
+}
+
+if ($nativeExe) {
+    Write-Host "Opening the native Cyber-Arc desktop app ($nativeExe)..." -ForegroundColor Green
+    Write-Host "Server: $serverUrl" -ForegroundColor Yellow
+    if ($urlMatch.Success) {
+        Write-Host "If Cyber-Arc asks you to sign in, paste this one-time connection link: $($urlMatch.Value)" -ForegroundColor Yellow
+    }
+    $env:ARCNAVE_REMOTE_FILES = "1"
+    Start-Process -FilePath $nativeExe -WorkingDirectory (Split-Path -Parent $nativeExe) -ArgumentList @(
+        "--server", $serverUrl,
+        "--color-theme", "arcnave",
+        "--scheme", "light",
+        "--tab-layout", "vertical",
+        "--ui-font", '"Curious Sans"'
+    )
+} elseif ($urlMatch.Success) {
     $uiUrl = $urlMatch.Value
-    Write-Host "Opening ArcNave Web UI in your browser..." -ForegroundColor Green
-    Write-Host "URL (also works in ArcNave Desktop App): $uiUrl" -ForegroundColor Yellow
+    Write-Host "CyberArc.exe is not installed next to this harness; opening the Web UI in your browser instead..." -ForegroundColor Green
+    Write-Host "URL: $uiUrl" -ForegroundColor Yellow
     Start-Process $uiUrl
 } else {
-    Write-Host "Server started. Open http://127.0.0.1:49374 in your browser." -ForegroundColor Yellow
-    Start-Process "http://127.0.0.1:49374"
+    Write-Host "Server started. CyberArc.exe is not installed; open $serverUrl in your browser." -ForegroundColor Yellow
+    Start-Process $serverUrl
 }

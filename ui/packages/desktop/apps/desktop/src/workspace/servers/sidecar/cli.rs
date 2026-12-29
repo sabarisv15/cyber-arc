@@ -175,6 +175,14 @@ fn dev_executable_name() -> &'static str {
     if cfg!(windows) { "opencode-cli-dev.exe" } else { "opencode-cli-dev" }
 }
 
+/// File name of the product-branded bundled runtime: `ArcNave-CLI[.exe]` for ArcNave,
+/// `CyberArc-CLI[.exe]` for Cyber-Arc (the build-time product name without punctuation).
+#[cfg(any(windows, target_os = "macos"))]
+fn product_cli_name() -> String {
+    let stem: String = win_install::APP_NAME.chars().filter(char::is_ascii_alphanumeric).collect();
+    if cfg!(windows) { format!("{stem}-CLI.exe") } else { format!("{stem}-CLI") }
+}
+
 fn cli_binary_name() -> &'static str {
     if cfg!(windows) { "opencode.exe" } else { "opencode" }
 }
@@ -392,12 +400,15 @@ fn find_bundled_cli(isolated: bool) -> Option<PathBuf> {
     let exe_dir = exe.parent()?;
     let name = if !packaged() && isolated { dev_executable_name() } else { executable_name() };
     let mut candidates = Vec::new();
+    // The unified installer and DMG ship the pinned runtime as `<Product>-CLI[.exe]`
+    // (`ArcNave-CLI`, `CyberArc-CLI`), beside the app on Windows and in `Contents/Resources` on macOS.
     #[cfg(target_os = "macos")]
     if let Some(contents) = exe_dir.parent() {
+        if !isolated { candidates.push(contents.join("Resources").join(product_cli_name())); }
         candidates.push(contents.join("Resources").join(name));
     }
     #[cfg(windows)]
-    if !isolated { candidates.push(exe_dir.join("ArcNave-CLI.exe")); }
+    if !isolated { candidates.push(exe_dir.join(product_cli_name())); }
     candidates.push(exe_dir.join(name));
     #[cfg(target_os = "linux")]
     if let Some(prefix) = exe_dir.parent() {

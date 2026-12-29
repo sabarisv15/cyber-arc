@@ -11,6 +11,7 @@ ARCNAAVE_USER="${SUDO_USER:-$USER}"
 ARCNAAVE_HOME="$(eval echo "~$ARCNAAVE_USER")"
 BWRAP_MIN_VERSION="0.9.0"
 BWRAP_TARGET_VERSION="0.11.1"
+BWRAP_TARGET_SHA256="c1b7455a1283b1295879a46d5f001dfd088c0bb0f238abb5e128b3583a246f71"  # bubblewrap-0.11.1.tar.xz
 OPENCODE_PIN_VERSION="$(tr -d '[:space:]' < "$REPO_DIR/deploy/windows/upstream-version.txt" 2>/dev/null | sed 's/^v//' || echo '2.6.7')"
 [[ -n "$OPENCODE_PIN_VERSION" ]] || OPENCODE_PIN_VERSION="2.6.7"
 
@@ -39,9 +40,11 @@ if ! version_ge "$BWRAP_VER" "$BWRAP_MIN_VERSION"; then
   sudo apt-get install -y --no-install-recommends build-essential libcap-dev meson ninja-build pkg-config
   TMP_BWRAP="$(mktemp -d)"
   trap 'rm -rf "$TMP_BWRAP"' EXIT
-  curl -fsSL "https://github.com/containers/bubblewrap/releases/download/v${BWRAP_TARGET_VERSION}/bubblewrap-${BWRAP_TARGET_VERSION}.tar.xz" \
-    -o "$TMP_BWRAP/bwrap.tar.xz"
-  tar -xf "$TMP_BWRAP/bwrap.tar.xz" -C "$TMP_BWRAP"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$TMP_BWRAP/bubblewrap.tar.xz" \
+    "https://github.com/containers/bubblewrap/releases/download/v${BWRAP_TARGET_VERSION}/bubblewrap-${BWRAP_TARGET_VERSION}.tar.xz"
+  echo "${BWRAP_TARGET_SHA256}  $TMP_BWRAP/bubblewrap.tar.xz" | sha256sum -c - \
+    || { echo "ERROR: bubblewrap source SHA-256 mismatch; nothing was built." >&2; rm -rf "$TMP_BWRAP"; exit 1; }
+  tar -xJf "$TMP_BWRAP/bubblewrap.tar.xz" -C "$TMP_BWRAP"
   meson setup "$TMP_BWRAP/build" "$TMP_BWRAP/bubblewrap-${BWRAP_TARGET_VERSION}" --prefix=/usr/local -Dman=disabled -Dtests=false
   ninja -C "$TMP_BWRAP/build"
   sudo ninja -C "$TMP_BWRAP/build" install
@@ -62,8 +65,13 @@ if [[ "${ARCNAVE_SKIP_WEB_BUILD_TOOLS:-0}" != "1" ]]; then
 
   echo "[3/7] Installing Node.js 20 + PowerShell (pwsh) + Rust 1.99.1 + wasm-bindgen-cli 0.2.129..."
   if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-    sudo apt-get install -y nodejs
+    # NodeSource apt repository with its signing key in a dedicated keyring (no script piped to a shell).
+    sudo install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL --proto '=https' --tlsv1.2 https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+      | sudo gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" \
+      | sudo tee /etc/apt/sources.list.d/nodesource.list >/dev/null
+    sudo apt-get update -qq && sudo apt-get install -y nodejs
   fi
   if ! command -v pwsh >/dev/null 2>&1; then
     source /etc/os-release
@@ -72,7 +80,21 @@ if [[ "${ARCNAVE_SKIP_WEB_BUILD_TOOLS:-0}" != "1" ]]; then
     sudo apt-get update -qq && sudo apt-get install -y powershell
   fi
   if ! command -v rustup >/dev/null 2>&1; then
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.99.1
+    # rustup-init: fixed version, SHA-256 pinned below (no script piped to a shell).
+    RUSTUP_INIT_VERSION="1.29.3"
+    case "$(uname -m)" in
+      x86_64)        RUSTUP_TRIPLE="x86_64-unknown-linux-gnu";  RUSTUP_SHA256="b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55" ;;
+      aarch64|arm64) RUSTUP_TRIPLE="aarch64-unknown-linux-gnu"; RUSTUP_SHA256="9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282" ;;
+      *) echo "ERROR: unsupported CPU architecture for rustup: $(uname -m)" >&2; exit 1 ;;
+    esac
+    RUSTUP_TMP="$(mktemp -d)"
+    curl --proto '=https' --tlsv1.2 -fsSL -o "$RUSTUP_TMP/rustup-init" \
+      "https://static.rust-lang.org/rustup/archive/${RUSTUP_INIT_VERSION}/${RUSTUP_TRIPLE}/rustup-init"
+    echo "${RUSTUP_SHA256}  $RUSTUP_TMP/rustup-init" | sha256sum -c - \
+      || { echo "ERROR: rustup-init SHA-256 mismatch; nothing was installed." >&2; rm -rf "$RUSTUP_TMP"; exit 1; }
+    chmod +x "$RUSTUP_TMP/rustup-init"
+    "$RUSTUP_TMP/rustup-init" -y --default-toolchain 1.99.1
+    rm -rf "$RUSTUP_TMP"
   fi
   export PATH="$HOME/.cargo/bin:$PATH"
   rustup toolchain install 1.99.1 --component clippy --component rustfmt

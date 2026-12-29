@@ -451,8 +451,6 @@ impl App {
         self.forget_server_jobs(key);
         self.forget_server_permission_sent(key);
         crate::notifications::forget_server(self, key);
-        crate::free_limit::forget_server(self, key);
-        crate::go_limit::forget_server(self, key);
         crate::location_missing::forget_server(self, key);
         crate::start_location::forget_server(self, key);
         crate::line_comments::forget_server(self, key, permanent, tx);

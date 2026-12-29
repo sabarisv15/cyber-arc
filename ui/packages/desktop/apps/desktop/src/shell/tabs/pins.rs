@@ -14,7 +14,6 @@ pub use opencode_runtime::pins::{AUTO_COLORS, PinColor, PinGroup, PinItem, PinRe
 use rune::Tx;
 
 use crate::App;
-use crate::popup::Item;
 use crate::session::meta::status::MarksSnapshot;
 use crate::session_menu::Line;
 use crate::tabs::Tab;

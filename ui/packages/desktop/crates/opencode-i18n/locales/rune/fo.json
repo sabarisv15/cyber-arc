@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Legg í part",
   "rune.sidebar.unsentDraft": "Ósent uppskot",
   "rune.settings.appearance.row.screenReader.title": "Skíggjalesari",
-  "rune.settings.appearance.row.screenReader.description": "Boða frá kjattstøðu og virkja stuðul til skíggjalesara, ella finn sjálvvirkandi"
+  "rune.settings.appearance.row.screenReader.description": "Boða frá kjattstøðu og virkja stuðul til skíggjalesara, ella finn sjálvvirkandi",
+  "rune.composer.placeholder.ask": "Spyr um alt…",
+  "rune.composer.placeholder.followUp": "Legg framhaldsboð afturat…",
+  "rune.draft.heading": "Nýggj setan"
 }

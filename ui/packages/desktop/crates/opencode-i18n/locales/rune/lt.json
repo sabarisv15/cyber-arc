@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Pridėti į skiltį",
   "rune.sidebar.unsentDraft": "Neišsiųstas juodraštis",
   "rune.settings.appearance.row.screenReader.title": "Ekrano skaitytuvas",
-  "rune.settings.appearance.row.screenReader.description": "Pranešti apie pokalbio būseną ir įjungti ekrano skaitytuvo palaikymą arba aptikti automatiškai"
+  "rune.settings.appearance.row.screenReader.description": "Pranešti apie pokalbio būseną ir įjungti ekrano skaitytuvo palaikymą arba aptikti automatiškai",
+  "rune.composer.placeholder.ask": "Klauskite bet ko…",
+  "rune.composer.placeholder.followUp": "Pridėkite tolesnę užklausą…",
+  "rune.draft.heading": "Naujas seansas"
 }

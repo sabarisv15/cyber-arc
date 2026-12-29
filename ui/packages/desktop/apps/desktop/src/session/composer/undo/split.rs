@@ -2,7 +2,7 @@
 //! undo rollback/commit arms, archive-trail transitions, and toast offer pruning.
 //!
 //! Compiled strictly under `all(target_arch = "wasm32", rune_wasm_split)`. Native desktop and
-//! unsplit web builds execute [`super`] eagerly with zero split machinery. `FreeLimitFeature`
+//! unsplit web builds execute [`super`] eagerly with zero split machinery. `kernel::builder`
 //! registers [`setup_waker`] and [`on_close`] before Frame 0 with no scheduled poll system; idle
 //! windows allocate neither [`UNDO_SPLIT_DRIVER`] nor [`UNDO_SPLIT`] (`0` new `App` fields).
 //! Callers allocate `status_toast::undoable` IDs synchronously, queue mutations FIFO in

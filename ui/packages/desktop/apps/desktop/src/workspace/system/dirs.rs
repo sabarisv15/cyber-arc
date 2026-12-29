@@ -30,7 +30,15 @@ use rune::dirs::AppDirs;
 
 use crate::App;
 
+// The product's own data folder (`win_install::DATA_ID`): `rune-opencode` for ArcNave, the
+// product ID for any other product built from this tree, so two products never share state.
+#[cfg(not(target_arch = "wasm32"))]
+const APP_ID: &str = win_install::DATA_ID;
+#[cfg(not(target_arch = "wasm32"))]
+const DEBUG_APP_ID: &str = win_install::DEBUG_DATA_ID;
+#[cfg(target_arch = "wasm32")]
 const APP_ID: &str = "rune-opencode";
+#[cfg(target_arch = "wasm32")]
 const DEBUG_APP_ID: &str = "rune-opencode.debug";
 
 /// The app's folders, for code that removes them (`install`).
@@ -44,8 +52,7 @@ pub(crate) fn app() -> Option<&'static AppDirs> {
         }
         // This local ArcNave installation started on the development profile.
         // Keep its drafts, tabs and preferences when upgrading the executable.
-        let existing = option_env!("ARCNAVE_KEEP_PROFILE") == Some("1")
-            && option_env!("OPENCODE_RUNE_WINDOW_TITLE") == Some("ArcNave");
+        let existing = option_env!("ARCNAVE_KEEP_PROFILE") == Some("1");
         AppDirs::new(if cfg!(debug_assertions) || existing { DEBUG_APP_ID } else { release_id() })
     })
     .as_ref()
@@ -122,10 +129,7 @@ pub fn updates() -> Option<PathBuf> {
     let app = app()?;
     #[cfg(target_os = "macos")]
     let cache = {
-        let bundle = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-            Some("beta") => "anomaly.opencode-rune.beta",
-            _ => opencode_feature_updater::mac::TEAM_BUNDLE_ID,
-        };
+        let bundle = opencode_feature_updater::mac::TEAM_BUNDLE_ID;
         app.sibling(bundle).cache().join("Updates")
     };
     #[cfg(not(target_os = "macos"))]
@@ -159,12 +163,6 @@ pub fn official() -> Vec<PathBuf> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn engine() -> Option<AppDirs> {
     Some(app()?.sibling("co.anomaly.opencode"))
-}
-
-/// The folder the Hex dictation app writes its endpoint file to.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn hex_support() -> Option<PathBuf> {
-    Some(app()?.sibling("hex").data().to_owned())
 }
 
 /// Where Export saves a session or debug logs.

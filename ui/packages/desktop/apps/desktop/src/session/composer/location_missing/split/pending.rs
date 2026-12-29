@@ -12,7 +12,6 @@ use rune::{Tracked, Waker};
 
 use super::super::{is_missing_ignoring_dock, location_matches_active_page};
 use super::super::sync::Location;
-use crate::go_limit::GoFailureInput;
 use crate::project_switcher::WorktreePick;
 use crate::servers::runtime::{same_peer_key, signed_out};
 use crate::surfaces::split::ActionOrigin;
@@ -186,93 +185,12 @@ impl PendingDeepLinkDrain {
     }
 }
 
-pub(super) struct PendingGoFailure {
-    pub(super) origin: Box<GuardOrigin>,
-    pub(super) input: Box<GoFailureInput>,
-    pub(super) model_key: Option<String>,
-    pub(super) always_shows_tray: bool,
-}
-
-impl PendingGoFailure {
-    pub(super) fn matches_session(&self, server: &ServerKey, session_id: &str) -> bool {
-        self.input.session_id == session_id && same_peer_key(&self.input.server, server)
-    }
-
-    pub(super) fn same_dedup_key(
-        &self,
-        server: &ServerKey,
-        session_id: &str,
-        assistant_id: &str,
-        created_ms: i64,
-    ) -> bool {
-        self.matches_session(server, session_id)
-            && self.input.created_ms == created_ms
-            && self.input.assistant_id == assistant_id
-    }
-
-    pub(super) fn is_valid(&self, s: &App, tracked: bool) -> bool {
-        if !self.origin.is_server_valid(s) {
-            return false;
-        }
-        let route = if tracked { &*s.route } else { Tracked::untracked(&s.route) };
-        let on_session = matches!(
-            route,
-            Route::Session { server, id } if self.matches_session(server, id)
-        );
-        if !on_session || s.session_untracked(&self.input.session_id).is_some_and(|i| i.parent.is_some()) {
-            return false;
-        }
-        !matches!(Tracked::untracked(&s.source), Source::Live { .. })
-            || server_available(&self.input.server, crate::servers::runtime::active(s))
-    }
-
-    pub(super) fn belongs_to_server(&self, key: &ServerKey) -> bool {
-        self.origin.belongs_to_server(key) || same_peer_key(&self.input.server, key)
-    }
-
-    pub(super) fn into_stale(self) -> Option<StaleGoTray> {
-        self.always_shows_tray.then_some(StaleGoTray {
-            origin: self.origin,
-            server: self.input.server,
-            session_id: self.input.session_id,
-            model_key: self.model_key,
-        })
-    }
-}
-
-pub(super) struct StaleGoTray {
-    pub(super) origin: Box<GuardOrigin>,
-    pub(super) server: ServerKey,
-    pub(super) session_id: String,
-    pub(super) model_key: Option<String>,
-}
-
-impl StaleGoTray {
-    pub(super) fn matches_session(&self, server: &ServerKey, session_id: &str) -> bool {
-        self.session_id == session_id && same_peer_key(&self.server, server)
-    }
-
-    pub(super) fn is_valid(&self, s: &App, tracked: bool) -> bool {
-        if !self.origin.is_server_valid(s) {
-            return false;
-        }
-        let route = if tracked { &*s.route } else { Tracked::untracked(&s.route) };
-        matches!(route, Route::Session { server, id } if self.matches_session(server, id))
-            && !s.session_untracked(&self.session_id).is_some_and(|i| i.parent.is_some())
-    }
-
-    pub(super) fn belongs_to_server(&self, key: &ServerKey) -> bool {
-        self.origin.belongs_to_server(key) || same_peer_key(&self.server, key)
-    }
-}
-
 /// Single highest-priority eligible category popped per replay step so lower-priority queued
 /// actions remain intact across subsequent ticks/deliveries.
 pub(super) enum ReplayBatch {
     LocationRecover(PendingRecover),
     LocationAction(PendingLocationAction),
     DeepLinkDrain(PendingDeepLinkDrain),
-    GoFailure(PendingGoFailure),
 }
 
 /// True when neither `orig` nor any listed peer alias for `orig` is currently signed out.

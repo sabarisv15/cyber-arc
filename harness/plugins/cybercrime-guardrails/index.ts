@@ -29,6 +29,11 @@ function resolveCyberDbScript(): string | null {
       "scripts",
       "cyber_db.py",
     ),
+    // Desktop bundle: the app points OPENCODE_CONFIG_DIR at <bundle>/harness/config, which
+    // carries the skills. Checked last so an installed ~/.config/opencode copy keeps priority.
+    process.env.OPENCODE_CONFIG_DIR
+      ? path.join(process.env.OPENCODE_CONFIG_DIR, "skills", "cybercrime-investigation", "scripts", "cyber_db.py")
+      : undefined,
   ].filter((p): p is string => Boolean(p))
 
   for (const p of candidates) {

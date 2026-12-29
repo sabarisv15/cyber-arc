@@ -1,5 +1,16 @@
-//! OpenCode (Rune)'s per-channel Windows install identity and mapping to
+//! The product's per-channel install identity and mapping to
 //! `rune_update::win_install::ProductSpec`.
+//!
+//! One source tree builds more than one product. `build.rs` resolves the identity from the
+//! build-time environment and hands it here as compile-time literals:
+//!
+//! | Variable             | Default              | Cyber-Arc               |
+//! |----------------------|----------------------|-------------------------|
+//! | `ARCNAVE_PRODUCT_ID` | `in.arcnave.desktop` | `in.arcnave.cyber-arc`  |
+//! | `ARCNAVE_APP_NAME`   | `ArcNave`            | `Cyber-Arc`             |
+//!
+//! Every channel ID, the single-instance namespace, the data folder and the URL scheme derive
+//! from those two values, so two products installed side by side never share state.
 
 #![forbid(unsafe_code)]
 
@@ -14,16 +25,24 @@ pub const DLL: &str = "opencode-desktop.dll";
 /// Display publisher name shown in Apps & features and PE `CompanyName`.
 pub const PUBLISHER: &str = "ArcNave";
 pub const HOMEPAGE: &str = "https://arcnave.in";
-/// ArcNave URL scheme and per-channel OS application IDs.
-pub const OPENCODE_SCHEME: &str = "arcnave";
-pub const STABLE_ID: &str = "in.arcnave.desktop";
-pub const DEV_ID: &str = "in.arcnave.desktop.dev";
-pub const LOCAL_ID: &str = "in.arcnave.desktop.local";
+/// The product's display name (`ARCNAVE_APP_NAME`, default `ArcNave`).
+pub const APP_NAME: &str = env!("ARCNAVE_APP_NAME_RESOLVED");
+/// The product's URL scheme: [`APP_NAME`] in lower case (`arcnave`, `cyber-arc`).
+pub const OPENCODE_SCHEME: &str = env!("ARCNAVE_URL_SCHEME_RESOLVED");
+/// Per-channel OS application IDs, all under `ARCNAVE_PRODUCT_ID` (default `in.arcnave.desktop`).
+pub const STABLE_ID: &str = env!("ARCNAVE_PRODUCT_ID_RESOLVED");
+pub const DEV_ID: &str = concat!(env!("ARCNAVE_PRODUCT_ID_RESOLVED"), ".dev");
+pub const BETA_ID: &str = concat!(env!("ARCNAVE_PRODUCT_ID_RESOLVED"), ".beta");
+pub const LOCAL_ID: &str = concat!(env!("ARCNAVE_PRODUCT_ID_RESOLVED"), ".local");
+/// The per-user data folder's name (`rune-opencode` for ArcNave, the product ID otherwise) and
+/// the one debug builds and kept development profiles use.
+pub const DATA_ID: &str = env!("ARCNAVE_DATA_ID_RESOLVED");
+pub const DEBUG_DATA_ID: &str = concat!(env!("ARCNAVE_DATA_ID_RESOLVED"), ".debug");
 /// Internal single-instance lock namespace shared across upgrades.
-pub(crate) const FAMILY: &str = "in.arcnave.desktop";
+pub(crate) const FAMILY: &str = STABLE_ID;
 /// Pre-consolidation Windows Rune dev uninstall/registration ID, retained for migration.
 #[cfg(feature = "runtime")]
-pub(crate) const LEGACY_RUNE_ID: &str = "in.arcnave.desktop.legacy";
+pub(crate) const LEGACY_RUNE_ID: &str = concat!(env!("ARCNAVE_PRODUCT_ID_RESOLVED"), ".legacy");
 
 /// The release channel `channel` names when it is an app of its own beside dev's: `stable` or
 /// `beta`.
@@ -38,16 +57,16 @@ pub fn side_by_side(channel: Option<&str>) -> Option<&'static str> {
 /// The name a build of `channel` shows when its title isn't set.
 pub fn default_name(channel: Option<&str>) -> &'static str {
     match side_by_side(channel) {
-        Some("stable") => "ArcNave",
-        Some(_) => "ArcNave Beta",
-        None => "ArcNave Dev",
+        Some("stable") => APP_NAME,
+        Some(_) => concat!(env!("ARCNAVE_APP_NAME_RESOLVED"), " Beta"),
+        None => concat!(env!("ARCNAVE_APP_NAME_RESOLVED"), " Dev"),
     }
 }
 
 fn default_id(channel: Option<&str>) -> &'static str {
     match channel {
         Some("stable") => STABLE_ID,
-        Some("beta") => "in.arcnave.desktop.beta",
+        Some("beta") => BETA_ID,
         Some("dev") => DEV_ID,
         _ => LOCAL_ID,
     }
@@ -57,7 +76,7 @@ fn default_linux_id(channel: Option<&str>) -> &'static str {
     match channel {
         Some("stable") => STABLE_ID,
         Some("dev") => DEV_ID,
-        Some("beta") => "in.arcnave.desktop.beta",
+        Some("beta") => BETA_ID,
         _ => LOCAL_ID,
     }
 }
@@ -65,8 +84,8 @@ fn default_linux_id(channel: Option<&str>) -> &'static str {
 fn default_scheme(channel: Option<&str>) -> &'static str {
     match channel {
         Some("stable" | "dev") => OPENCODE_SCHEME,
-        Some("beta") => "arcnave-beta",
-        _ => "arcnave-local",
+        Some("beta") => concat!(env!("ARCNAVE_URL_SCHEME_RESOLVED"), "-beta"),
+        _ => concat!(env!("ARCNAVE_URL_SCHEME_RESOLVED"), "-local"),
     }
 }
 

@@ -16,7 +16,8 @@ mod split;
 pub(crate) use delete_tabs::{DeletedEntry, DeletedTab, tabs_with_pending_deletes};
 use delete_tabs::DELETED_TABS;
 pub use opencode_feature_session_menu::{
-    Line, Menus, RENAME_OVERLAY_ID, SessionMenuHost, Spot, Target, menu,
+    Line, Menus, RENAME_OVERLAY_ID, SessionMenuHost, Spot, Target, menu, session_item,
+    session_submenu, session_submenu_enabled,
 };
 use opencode_feature_session_menu::{
     DELETE_OVERLAY_ID, HostAction, HostDeliverer, MenuPick, Offered, SaveFileDone, SessionMarks,

@@ -1,0 +1,27 @@
+# Line endings are part of the contract for the files below (enforced by the verifier).
+# Without these rules a Windows checkout (core.autocrlf=true) would give the bundled
+# shell scripts CRLF endings, which breaks them inside WSL, Docker and macOS.
+
+# Everything we author outside ui/ is LF in the repository and in every checkout...
+/.github/** text=auto eol=lf
+/deploy/**  text=auto eol=lf
+/docs/**    text=auto eol=lf
+/harness/** text=auto eol=lf
+/scripts/** text=auto eol=lf
+/*.md       text eol=lf
+
+*.sh        text eol=lf
+*.command   text eol=lf
+*.sha256    text eol=lf
+/deploy/windows/cli-sha256.txt       text eol=lf
+/deploy/windows/upstream-version.txt text eol=lf
+
+# ...except what Windows command interpreters and Notepad read: CRLF in the checkout.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.ps1       text eol=crlf
+*.iss       text eol=crlf
+/deploy/windows/README.txt        text eol=crlf
+/deploy/windows/*.env.example     text eol=crlf
+
+# ui/packages/desktop carries its own .gitattributes (upstream).

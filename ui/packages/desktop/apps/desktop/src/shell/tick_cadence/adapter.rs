@@ -168,8 +168,6 @@ fn capture_idle_activity(s: &App) -> IdleActivity {
         }) || slot_is(sl, &crate::mentions::MENTIONS, |m| !m.is_idle()),
         find: slot_is(sl, &crate::find::FIND, |f| f.is_open()),
         model_picker: s.composer_ext.pickers.open() == Some(crate::pickers::Kind::Model),
-        dictation: crate::dictation::needs_poll(s),
-        egg: false,
         hover_prefetch: slot_is(sl, &crate::session::pages::HOVER_PREFETCH, |hp| {
             hp.is_pending()
         }),

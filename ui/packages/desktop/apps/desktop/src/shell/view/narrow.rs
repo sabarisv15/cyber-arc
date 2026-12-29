@@ -95,8 +95,6 @@ pub(crate) struct Toolbar {
     pub agent: Agent,
     /// The model's name shows whole; otherwise it fades at its edge from `MODEL_FLOOR` down.
     pub model_whole: bool,
-    /// The dictation mic shows (⇧⌘M still dictates).
-    pub mic: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -117,7 +115,6 @@ impl Toolbar {
             effort: k < 2,
             agent: match k { 0..=2 => Agent::Name, 3..=5 => Agent::Icon, _ => Agent::Gone },
             model_whole: k < 4,
-            mic: k < 5,
         }
     }
 }

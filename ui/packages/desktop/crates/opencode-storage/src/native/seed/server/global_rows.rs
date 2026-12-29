@@ -19,7 +19,7 @@ const MAX_PINS: usize = 500;
 const MAX_SESSIONS_LIST: usize = 2000;
 const MAX_GROUPS: usize = 200;
 /// Reject wildly future `free-limit.resetAt` values (> 30 days ahead) so corrupted timestamps
-/// cannot lock out the composer (`features/session-menu` / `free_limit.rs:141-166`).
+/// are never seeded from an imported profile.
 const MAX_FREE_LIMIT_AHEAD_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 /// Queries, validates, and collects all approved global `opencode.global.dat` keys using a

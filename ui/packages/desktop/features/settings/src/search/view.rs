@@ -108,7 +108,6 @@ fn field_inner(s: &dyn SettingsHost, p: &Pal, narrow: bool, ops: &dyn field_ops:
         )
         .child(icon(&ic::XMARK_SMALL, 16.0).color(p.icon_faint).group_color(p.icon))
     });
-    let hint = if opencode_i18n::locale().tag().starts_with("en") { "Search settings" } else { t!("settings.search.placeholder") };
     let field = row()
         .key("settings-search")
         .w_full()

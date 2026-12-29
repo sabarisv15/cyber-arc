@@ -3,83 +3,66 @@ on:
   workflow_dispatch:
     inputs:
       arcsand_ref:
-        description: "ArcSand branch or tag to bundle into the macOS DMG"
+        description: "ArcSand release tag (vX.Y.Z) or full 40-character commit SHA to bundle"
         required: false
-        default: "main"
+        default: "v1.0.0"
         type: string
 permissions:
   contents: read
+env:
+  ARCSAND_REF: ${{ inputs.arcsand_ref || 'v1.0.0' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash scripts/verify-cyber-arc.sh
+      - name: Require a pinned ArcSand ref (no branches)
+        shell: bash
+        run: |
+          if [[ ! "$ARCSAND_REF" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]]; then
+            echo "::error::arcsand_ref must be a release tag (vX.Y.Z) or a full commit SHA, got '$ARCSAND_REF'"
+            exit 1
+          fi
+      # The build job below compiles with --locked, so the compile gate is not repeated here.
+      - name: Verify (static rules + PowerShell parse)
+        env:
+          ARCNAVE_VERIFY_CARGO: skip
+          ARCNAVE_VERIFY_PWSH: required
+        run: bash scripts/verify-cyber-arc.sh
 
   build-macos:
     needs: verify
     runs-on: macos-15
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Checkout ArcSand sandbox runtime
-        uses: actions/checkout@v4
+      - name: Checkout ArcSand sandbox runtime (pinned ref)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: sabarisv15/arcsand
-          ref: ${{ inputs.arcsand_ref || 'main' }}
+          ref: ${{ env.ARCSAND_REF }}
           path: dist/arcsand
           persist-credentials: false
-      - name: Build Cyber-Arc Unified macOS DMG (UI + Cyber Harness + ArcSand)
+      - name: Install the Rust toolchain pinned in rust-toolchain.toml
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="$(tr -d '[:space:]' < deploy/windows/upstream-version.txt | sed 's/^v//')"
-          STAGE="dist/macos-dmg"
-          rm -rf "$STAGE"
-          mkdir -p "$STAGE/ArcNave.app/Contents/MacOS" "$STAGE/ArcNave.app/Contents/Resources"
-
-          (
-            cd ui/packages/desktop
-            OPENCODE_RUNE_WINDOW_TITLE="ArcNave" \
-            OPENCODE_RUNE_BUILD_CHANNEL="stable" \
-            OPENCODE_RUNE_VERSION="$VERSION" \
-            OPENCODE_VERSION="$VERSION" \
-            cargo build -p opencode-desktop --bin opencode-desktop --profile release-quick
-          )
-
-          cp ui/packages/desktop/target/release-quick/opencode-desktop "$STAGE/ArcNave.app/Contents/MacOS/ArcNave"
-          cp ui/packages/desktop/apps/desktop/assets/icon-prod/icon.icns "$STAGE/ArcNave.app/Contents/Resources/ArcNave.icns"
-          cat > "$STAGE/ArcNave.app/Contents/Info.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>ArcNave</string>
-            <key>CFBundleDisplayName</key><string>ArcNave</string>
-            <key>CFBundleIdentifier</key><string>in.arcnave.cyber-arc</string>
-            <key>CFBundleVersion</key><string>${VERSION}</string>
-            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-            <key>CFBundleExecutable</key><string>ArcNave</string>
-            <key>CFBundleIconFile</key><string>ArcNave.icns</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>NSHighResolutionCapable</key><true/>
-          </dict></plist>
-          EOF
-
-          # Bundle Cyber-Arc Harness + ArcSand sandbox runtime alongside ArcNave.app
-          cp -R harness "$STAGE/harness"
-          mkdir -p "$STAGE/sandbox"
-          for item in src templates installers scripts docker-compose.yml docker-compose.offline.yml Dockerfile.api pyproject.toml .env.example LICENSE THIRD-PARTY-LICENSES.md README.md; do
-            if [ -e "dist/arcsand/$item" ]; then
-              cp -R "dist/arcsand/$item" "$STAGE/sandbox/$item"
-            fi
-          done
-          ln -s /Applications "$STAGE/Applications"
-
-          hdiutil create -volname "Cyber-Arc" -srcfolder "$STAGE" -ov -format UDZO "dist/Cyber-Arc-${VERSION}-macOS-arm64.dmg"
-      - uses: actions/upload-artifact@v4
+          channel="$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' ui/packages/desktop/rust-toolchain.toml)"
+          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::rust-toolchain.toml has no pinned channel"; exit 1; }
+          rustup toolchain install "$channel" --profile minimal
+      # build-dmg.sh: cargo build --locked, pinned + SHA-256 verified runtime CLI, harness/ and
+      # sandbox/ inside Contents/Resources, Install-ArcSand.command at the top of the DMG.
+      - name: Build Cyber-Arc unified macOS DMG (UI + Harness + ArcSand)
+        shell: bash
+        env:
+          ARCSAND_DIR: dist/arcsand
+        run: bash deploy/macos/build-dmg.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Cyber-Arc-macOS-arm64
           path: dist/*.dmg

@@ -584,14 +584,13 @@ impl App {
     /// OpenCode Desktop's key defaults; true when `ev` was one.
     ///
     /// Called from focused text inputs (`on_input_key`), which run ahead of `keys::on_key` and
-    /// therefore include `dictation::key`. `keys::on_key` already invokes `dictation::key` earlier
-    /// (between `key_band::MID` and `knobs::key`) and calls [`Self::shortcut_without_dictation`] so
-    /// one key press never evaluates `dictation::key` twice.
+    /// therefore feed `key_sequence::field_key` first. Callers that already ran the field
+    /// sequence use [`Self::shortcut_after_field_sequence`] so one key press never steps it twice.
     pub fn shortcut(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        shortcuts::dispatch_shortcut(self, ev, tx, true, true)
+        shortcuts::dispatch_shortcut(self, ev, tx, true)
     }
-    pub(crate) fn shortcut_without_dictation(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        shortcuts::dispatch_shortcut(self, ev, tx, false, false)
+    pub(crate) fn shortcut_after_field_sequence(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        shortcuts::dispatch_shortcut(self, ev, tx, false)
     }
 
     pub fn live(&self) -> bool { matches!(*self.source, Source::Live { .. }) }

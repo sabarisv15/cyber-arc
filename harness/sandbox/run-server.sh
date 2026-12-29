@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ArcNave Multi-Chat Server Launcher with Per-Session Sandbox Isolation
 #
-# Use this when connecting ArcNave Web UI (https://arcnave.in), ArcNave Desktop App,
+# Use this when connecting the Cyber-Arc Web UI, the Cyber-Arc Desktop App,
 # or multiple API clients to a single sandboxed server. Each chat session automatically gets:
 #   - Its own private writable workspace (/tmp/opencode-sessions/<sessionID>/work)
 #   - Its own private /tmp (/tmp/opencode-sessions/<sessionID>/tmp)
@@ -9,7 +9,10 @@
 #   - Blocked cross-session history search/read/prompt tools via opencode.jsonc
 #
 # Usage:
-#   bash sandbox/run-server.sh [project_or_input_dir] [--host 127.0.0.1] [--port 4096] [--cors https://arcnave.in]
+#   bash sandbox/run-server.sh [project_or_input_dir] [--host 127.0.0.1] [--port 4096] [--cors https://your-web-ui.example]
+#
+# Port: 4096 by default, the same default as the Windows launchers in deploy/windows/.
+# Override with --port, or the ARCNAVE_PORT (preferred) / OPENCODE_PORT environment variable.
 set -euo pipefail
 
 PROJECT_DIR="${1:-$PWD}"
@@ -19,7 +22,7 @@ fi
 PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd)"
 
 HOST="${OPENCODE_HOST:-127.0.0.1}"
-PORT="${OPENCODE_PORT:-4096}"
+PORT="${ARCNAVE_PORT:-${OPENCODE_PORT:-4096}}"
 CORS_ORIGINS=()
 
 while [[ $# -gt 0 ]]; do
@@ -30,6 +33,10 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
+if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
+  echo "ERROR: invalid port '$PORT' (set --port, ARCNAVE_PORT or OPENCODE_PORT to 1-65535)" >&2
+  exit 1
+fi
 
 SESSION_ROOT="${OPENCODE_SESSION_ROOT:-/tmp/opencode-sessions}"
 mkdir -p "$SESSION_ROOT"
@@ -72,7 +79,7 @@ if [[ ! -x "$OPENCODE_BIN" ]]; then
   OPENCODE_BIN="$(command -v opencode || true)"
 fi
 if [[ -z "$OPENCODE_BIN" ]]; then
-  echo "ERROR: opencode runtime binary not found. Install via https://opencode.ai/v2/install" >&2
+  echo "ERROR: opencode runtime binary not found. Install the pinned, checksum-verified runtime with: bash $(dirname "${BASH_SOURCE[0]}")/install-opencode.sh" >&2
   exit 1
 fi
 

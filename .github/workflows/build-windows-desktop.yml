@@ -3,38 +3,55 @@ on:
   workflow_dispatch:
     inputs:
       arcsand_ref:
-        description: "ArcSand branch or tag to bundle into the Windows installer"
+        description: "ArcSand release tag (vX.Y.Z) or full 40-character commit SHA to bundle"
         required: false
-        default: "main"
+        default: "v1.0.0"
         type: string
 permissions:
   contents: read
+env:
+  ARCSAND_REF: ${{ inputs.arcsand_ref || 'v1.0.0' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash scripts/verify-cyber-arc.sh
+      - name: Require a pinned ArcSand ref (no branches)
+        shell: bash
+        run: |
+          if [[ ! "$ARCSAND_REF" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]]; then
+            echo "::error::arcsand_ref must be a release tag (vX.Y.Z) or a full commit SHA, got '$ARCSAND_REF'"
+            exit 1
+          fi
+      # The build job below compiles with --locked, so the compile gate is not repeated here.
+      - name: Verify (static rules + PowerShell parse)
+        env:
+          ARCNAVE_VERIFY_CARGO: skip
+          ARCNAVE_VERIFY_PWSH: required
+        run: bash scripts/verify-cyber-arc.sh
 
   build-windows:
     needs: verify
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Checkout ArcSand sandbox runtime
-        uses: actions/checkout@v4
+      - name: Checkout ArcSand sandbox runtime (pinned ref)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: sabarisv15/arcsand
-          ref: ${{ inputs.arcsand_ref || 'main' }}
+          ref: ${{ env.ARCSAND_REF }}
           path: dist/arcsand
           persist-credentials: false
-      - shell: pwsh
+      - name: Build Cyber-Arc unified Windows installer (UI + Harness + ArcSand, cargo --locked, pinned CLI)
+        shell: pwsh
         run: ./deploy/windows/Build-ArcNave-Desktop.ps1 -ArcSandDir dist/arcsand
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Cyber-Arc-Windows
           path: |

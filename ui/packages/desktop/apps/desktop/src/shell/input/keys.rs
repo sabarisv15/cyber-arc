@@ -186,7 +186,6 @@ fn overlays_and_shortcuts(s: &mut App, ev: &KeyEvent, tx: &mut Tx, include_panel
     let bare_escape = is_bare_escape(ev, tx);
     if overlay_key(s, ev, tx)
         || (ev.key == Key::Escape && !s.dock_shown() && s.suggest_key(ev, tx))
-        || ((!bare_escape || crate::dictation::is_active(s)) && crate::dictation::key(s, ev, tx))
     {
         return true;
     }
@@ -205,7 +204,7 @@ fn overlays_and_shortcuts(s: &mut App, ev: &KeyEvent, tx: &mut Tx, include_panel
         || s.add_key(ev, tx)
         || s.draft_location_key(ev, tx)
         || crate::shortcuts::run_window_accelerators(s, ev, tx)
-        || s.shortcut_without_dictation(ev, tx)
+        || s.shortcut_after_field_sequence(ev, tx)
         || (!yields_to_layout_text(ev, tx)
             && s.pickers().open().is_none()
             && !s.settings_open()

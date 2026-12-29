@@ -12,7 +12,6 @@ use opencode_ui::palette::Pal;
 use opencode_ui::popover::ViewportWindow;
 use opencode_ui::scroller::{Bar, scroller};
 use opencode_ui::style::{UI, hover_reveal};
-use opencode_ui::widgets::DialogSize;
 use rune::{Cx, Direction, El, PointerEvent, Transition, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
@@ -94,17 +93,18 @@ pub fn view<H: ProjectSwitcherHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> [El
         .layout_size("window")
         .or_else(|| cx.layout_size("zoomed"))
         .unwrap_or([1280.0 / s.zoom().max(1e-3), 820.0 / s.zoom().max(1e-3)]);
-    view_inner(s, s, p, win)
+    // ArcNave: the dialog drops down from the location-picker trigger (`search_layer`), so the
+    // trigger's corner is read here, where the layout `Cx` is in hand.
+    let anchor = crate::view::trigger(cx, &["location-pickers"], [win[0] - 22.0, 83.0]);
+    view_inner(s, s, p, win, anchor)
 }
 
 #[inline(never)]
-fn view_inner(host: &dyn ProjectSwitcherHost, ops: &dyn ProjectSwitcherOps, p: &Pal, win: [f32; 2]) -> [El; 2] {
-    let size = DialogSize::Large;
-    let (w, max_h) = (size.width(win[0]), size.height(win[1]));
+fn view_inner(host: &dyn ProjectSwitcherHost, ops: &dyn ProjectSwitcherOps, p: &Pal, win: [f32; 2], anchor: [f32; 2]) -> [El; 2] {
     let Some(open) = host.project_switcher().state.open_state() else {
         return [el().key("project-switcher-scrim"), el().key("project-switcher")];
     };
-    crate::view::search_layer("project-switcher-scrim", p, win, Some(crate::view::trigger(cx, &["location-pickers"], [win[0] - 22.0, 83.0])), |w, max_h| {
+    crate::view::search_layer("project-switcher-scrim", p, win, Some(anchor), |w, max_h| {
     let q = host.project_switcher().query();
     let list_rows = rows_slice(host);
     let lit = active(host, &list_rows);
@@ -206,8 +206,8 @@ fn view_inner(host: &dyn ProjectSwitcherHost, ops: &dyn ProjectSwitcherOps, p: &
         ops.scroll_listbox(placeholder, p, scroll_h, list)
     };
     let card = dlg::CompactCard { dialog: "project-switcher", label: placeholder, search: "project-switcher-search", divider: "project-switcher-divider" };
-    let dialog = ops.wire_modal_close(dlg::compact_dialog_card(p, card, [w, dlg::COMPACT_HEAD_H + scroll_h], search, None, scroll));
-    dlg::compact_modal_layer("project-switcher-scrim", p, size, win, dialog)
+    ops.wire_modal_close(dlg::compact_dialog_card(p, card, [w, dlg::COMPACT_HEAD_H + scroll_h], search, None, scroll))
+    })
 }
 
 fn step_meta(mode: &StepMode) -> (&'static str, Option<&'static str>) {

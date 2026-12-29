@@ -226,7 +226,6 @@ pub fn build() -> Kernel<App> {
     #[cfg(not(target_arch = "wasm32"))]
     b.with_feature(&crate::diag_viewer::CaptureViewerFeature);
     b.with_feature(&crate::surfaces::automations::AutomationsFeature);
-    b.with_feature(&crate::surfaces::egg::EggFeature);
     #[cfg(feature = "office")]
     b.with_feature(&crate::surfaces::office::OfficeFeature);
     b.with_feature(&crate::surfaces::updater::UpdaterFeature);
@@ -238,11 +237,15 @@ pub fn build() -> Kernel<App> {
     b.with_feature(&crate::attachments::ComposerInputFeature);
     b.with_feature(&crate::connect::ConnectFeature);
     #[cfg(not(target_arch = "wasm32"))]
-    b.with_feature(&crate::dictation::DictationFeature);
     b.with_feature(&crate::files::FilesFeature);
     b.with_feature(&crate::find::FindFeature);
-    b.with_feature(&crate::free_limit::FreeLimitFeature);
-    b.with_feature(&crate::go_limit::GoLimitFeature);
+    // Split web builds: the lazy `status_toasts` and `composer_undo` chunks wake through these.
+    #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+    {
+        b.add_setup("status_toasts.waker", crate::status_toast::split::setup_waker);
+        b.add_setup("composer_undo.waker", crate::undo::split::setup_waker);
+        b.add_close("composer_undo.close", crate::undo::split::on_close);
+    }
     b.with_feature(&crate::location_missing::LocationMissingFeature);
     b.with_feature(&crate::message_nav::HistoryFeature);
     b.with_feature(&crate::queue::InboxFeature);

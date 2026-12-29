@@ -22,9 +22,10 @@ rune-json.workspace = true
 rune-update = { workspace = true, features = ["in-app", "tar-zst", "delta", "native-dialog"] }
 ureq = { workspace = true, features = ["rustls"] }
 url.workspace = true
+# The product's per-channel app IDs (`TEAM_BUNDLE_ID`); its install identity on Windows.
+win-install = { path = "../../crates/win-install", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-authenticode = { path = "../../crates/authenticode" }
 rune-update = { workspace = true, features = ["authenticode", "win-install"] }
 win-install = { path = "../../crates/win-install" }
 

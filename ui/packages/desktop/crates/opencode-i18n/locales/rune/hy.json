@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Ավելացնել բաժին",
   "rune.sidebar.unsentDraft": "Չուղարկված սևագիր",
   "rune.settings.appearance.row.screenReader.title": "Էկրան ընթերցող",
-  "rune.settings.appearance.row.screenReader.description": "Հայտնել զրույցի կարգավիճակը և միացնել էկրան ընթերցողի աջակցությունը, կամ հայտնաբերել ավտոմատ"
+  "rune.settings.appearance.row.screenReader.description": "Հայտնել զրույցի կարգավիճակը և միացնել էկրան ընթերցողի աջակցությունը, կամ հայտնաբերել ավտոմատ",
+  "rune.composer.placeholder.ask": "Հարցրեք որևէ բան…",
+  "rune.composer.placeholder.followUp": "Ավելացրեք հետագա հաղորդագրություն…",
+  "rune.draft.heading": "Նոր նիստ"
 }

@@ -282,18 +282,6 @@ fn composer_attachments_stamp(s: &App) -> u64 {
     h.finish()
 }
 
-pub(super) fn dictation_stamp(s: &App) -> u64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        s.kernel.slots.version(&crate::dictation::DICTATION)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = s;
-        0
-    }
-}
-
 /// Precomputed dock inputs threaded from [`composer_dock_hash`] into [`composer_dock_with`] so
 /// `"composer-body"` inputs and route-gated dock predicates are evaluated once per keystroke
 /// instead of twice.
@@ -349,14 +337,11 @@ fn active_dock_stamp(s: &App, pending_stamp: u64) -> Option<ActiveDockStamp> {
 #[derive(Clone, Copy, Hash)]
 pub(in crate::shell::view) struct ComposerDockStamp {
     dock_hash: u64,
-    above_hash: u64,
     before_hash: u64,
     queue_stamp: u64,
     surfaces_ver: u64,
     is_child: bool,
     missing: bool,
-    free_limited: bool,
-    has_go_limit: bool,
     has_queue: bool,
     active_dock_region: Option<u64>,
     body_hash: Option<u64>,
@@ -423,7 +408,7 @@ fn composer_body_hash(
         (s.narrow(), s.layout.narrow.sm(), opencode_ui::style::a11y_active()),
         session_view::scroller::device_scale().to_bits(),
         crate::keymap::overrides::version(),
-        (crate::speech::listening(s), dictation_stamp(s), s.settings.spellcheck),
+        (crate::speech::listening(s), s.settings.spellcheck),
     )
         .hash(&mut h);
     (
@@ -521,7 +506,6 @@ pub(in crate::shell::view) fn composer_dock_hash(
         _ => (checkout_server, None, false),
     };
     let missing = !is_child && crate::location_missing::replaces_composer(s);
-    let free_limited = !is_child && !missing && crate::free_limit::shown(s);
     let session_chrome = (is_child || missing)
         .then(|| {
             session_id.map(|id| {
@@ -550,8 +534,6 @@ pub(in crate::shell::view) fn composer_dock_hash(
     let pal_key = (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp());
     let locale_id = opencode_i18n::locale().id();
     let dock_w_bits = session_view::style::dock_w().to_bits();
-    let go_stamp = (!is_child && !missing).then(|| crate::go_limit::dock_stamp(s)).flatten();
-    let has_go_limit = go_stamp.is_some();
     let has_queue = queue_key.is_some();
     let queue_stamp = (!is_child && !missing)
         .then(|| {
@@ -560,11 +542,6 @@ pub(in crate::shell::view) fn composer_dock_hash(
             qh.finish()
         })
         .unwrap_or(0);
-    let above_hash = (has_go_limit || free_limited).then(|| {
-        let mut ah = DefaultHasher::new();
-        (pal_key, locale_id, dock_w_bits, route_server, checkout_server, go_stamp, free_limited).hash(&mut ah);
-        ah.finish()
-    }).unwrap_or(0);
     let before_slots_ver = (!is_child && !missing)
         .then(|| crate::plugin_host::ui::slots::slot_surfaces_version(s, opencode_plugin_spec::SlotName::ComposerBefore))
         .unwrap_or(0);
@@ -580,21 +557,18 @@ pub(in crate::shell::view) fn composer_dock_hash(
         locale_id,
         dock_w_bits,
         composer_surfaces_ver,
-        (route_server, checkout_server, session_id, is_child, missing, free_limited, session_chrome, queue_key, body_hash),
-        (go_stamp, pending_stamp, active_dock.map(|d| d.state), selected_badge, before_hash),
+        (route_server, checkout_server, session_id, is_child, missing, session_chrome, queue_key, body_hash),
+        (pending_stamp, active_dock.map(|d| d.state), selected_badge, before_hash),
     );
     let mut h = DefaultHasher::new();
     inputs.hash(&mut h);
     ComposerDockStamp {
         dock_hash: h.finish(),
-        above_hash,
         before_hash,
         queue_stamp,
         surfaces_ver: composer_surfaces_ver,
         is_child,
         missing,
-        free_limited,
-        has_go_limit,
         has_queue,
         active_dock_region: active_dock.map(|d| d.region),
         body_hash,
@@ -626,14 +600,11 @@ pub(in crate::shell::view) fn composer_dock_with(
 ) -> El {
     let ComposerDockStamp {
         dock_hash,
-        above_hash,
         before_hash,
         queue_stamp,
         surfaces_ver,
         is_child,
         missing,
-        free_limited,
-        has_go_limit,
         has_queue,
         active_dock_region,
         body_hash,
@@ -691,22 +662,6 @@ pub(in crate::shell::view) fn composer_dock_with(
         })),
         _ => None,
     };
-    let above = (has_go_limit || free_limited).then(|| {
-        with_prefixed_key("composer-above-", target, |above_key| {
-            rune::region_with(above_key, above_hash, || {
-                let go_tray = match rune::Tracked::untracked(&s.route) {
-                    Route::Session { id, .. } if has_go_limit => crate::go_limit::tray(s, p, id),
-                    _ => None,
-                };
-                col()
-                    .transition(Transition::none())
-                    .w_full()
-                    .center()
-                    .children(go_tray)
-                    .children(free_limited.then(|| crate::free_limit::panel(p).mb(8.0)))
-            })
-        })
-    });
     let plugin_before = (!missing && before_hash != 0).then(|| {
         rune::region_with("plugin-composer-before", before_hash, || {
             let before = crate::plugin_host::composer_before_slots(s, p, false);
@@ -746,7 +701,7 @@ pub(in crate::shell::view) fn composer_dock_with(
             Some(dh) => { let mut hex = [0u8; 16]; with_prefixed_key("composer-body-dock-", hex_u64(dh, &mut hex), build_body) }
         }
     };
-    dock.children(queue).children(above).children(plugin_before).child(body)
+    dock.children(queue).children(plugin_before).child(body)
 }
 
 /// Retained palette guard paired with [`super::AttachQueueUntrackedGuard`] so deferred retained

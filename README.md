@@ -39,7 +39,9 @@ Investigating Officer (Desktop / Web UI — Tamil & English)
     |
     +-- Cyber-Arc Harness (19 skills, /legal command, SHA-256 guardrails)
     |       |
-    |       +-- Per-Case Bubblewrap Sandbox (read-only evidence, isolated /tmp/case.db)
+    |       +-- Per-Case Sandbox (read-only evidence, isolated /tmp/case.db):
+    |       |     Linux / WSL2 ....... Bubblewrap namespace on the host
+    |       |     Windows / macOS .... ArcSand container (Docker), reached over http://127.0.0.1:8085
     |       +-- Forensic & Legal Core (CDR/IPDR/Bank correlation + 106-Act offline legal.db)
     |       +-- 3-Tier OCR Pipeline (PyMuPDF -> PaddleOCR-VL-1.8 -> Local Vision LLM)
     |
@@ -67,18 +69,56 @@ bash harness/sandbox/install.sh
 bash harness/sandbox/run-chat.sh
 
 # Or start the multi-case local server with SHA-256 prompt audit logging
+# (127.0.0.1:4096; override with ARCNAVE_PORT)
 bash harness/sandbox/run-server.sh
 ```
+
+`install.sh` installs the runtime CLI through `harness/sandbox/install-opencode.sh`: a fixed version whose SHA-256 is pinned in `harness/sandbox/opencode-cli.sha256`. Nothing is piped from the network into a shell.
 
 ### Deployment Targets
 
 | Target | Entry Point | Notes |
 | --- | --- | --- |
 | Offline Single-PC Workstation | [`docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md`](docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md) | Zero-internet local deployment and hardware sizing reference |
-| Windows Unified Installer (`.exe`) | [`deploy/windows/Build-ArcNave-Desktop.ps1`](deploy/windows/Build-ArcNave-Desktop.ps1) | Single installer bundling `ArcNave.exe` + `harness\` + `sandbox\` (`sabarisv15/arcsand`) |
-| macOS Unified Bundle (`.dmg`) | [`.github/workflows/build-macos-desktop.yml`](.github/workflows/build-macos-desktop.yml) | Apple Silicon `.dmg` bundling `ArcNave.app` + `harness/` + `sandbox/` |
+| Windows Unified Installer (`.exe`) | [`deploy/windows/Build-ArcNave-Desktop.ps1`](deploy/windows/Build-ArcNave-Desktop.ps1) | Single installer: `CyberArc.exe` + `CyberArc-CLI.exe` (pinned runtime) + `harness\` + `sandbox\` (`sabarisv15/arcsand` at tag `v1.0.0`). Own installer identity (`deploy/windows/CyberArc.iss`), installs to `%LOCALAPPDATA%\Programs\Cyber-Arc` and can sit next to ArcNave. |
+| macOS Unified Bundle (`.dmg`) | [`deploy/macos/build-dmg.sh`](deploy/macos/build-dmg.sh) | Apple Silicon `.dmg`: `Cyber-Arc.app` (bundle id `in.arcnave.cyber-arc`) with the runtime CLI, `harness/` and `sandbox/` inside `Contents/Resources/`, plus `Install-ArcSand.command`. Ad-hoc signed, not notarized. |
 | Departmental Linux GPU Server | [`deploy/gcloud/README.md`](deploy/gcloud/README.md) | Local/private server setup, systemd units, and preflight checks |
 | Standalone Sandbox Platform | [`sabarisv15/arcsand`](https://github.com/sabarisv15/arcsand) | Separate reusable repo (`arcsand-cyber` template) bundled automatically at build time |
+
+### How the installed desktop app is wired
+
+The desktop app starts the bundled runtime CLI itself and, when a `harness/` folder ships next to it (`{app}\harness` on Windows, `Contents/Resources/harness` on macOS), passes these to the runtime unless you already set them:
+
+| Variable | Value | Effect |
+| --- | --- | --- |
+| `OPENCODE_CONFIG_DIR` / `OPENCODE_CONFIG` | `<bundle>/harness/config` and its `opencode.jsonc` | The Cyber-Arc harness config, `/legal`, both plugins and all 19 skills are loaded without any manual setup. |
+| `ARCNAVE_HARNESS_DIR` | `<bundle>/harness` | Lets plugins find the bundle. |
+| `ARCSAND_URL` | `http://127.0.0.1:8085` (only when `<bundle>/sandbox` exists) | Shell commands run inside an ArcSand container (`arcsand-cyber` template). If ArcSand is not running the command is refused, never run on the host. |
+
+The bundled config still needs a model endpoint (`MUSE_BASE_URL` / `MUSE_API_KEY`, see below). Ports: the harness server uses **4096** everywhere (`ARCNAVE_PORT` or `OPENCODE_PORT` overrides it); ArcSand uses 8085. The local PostgreSQL socket is available to Bubblewrap sandboxes only, not inside ArcSand containers (see [`harness/README.md`](harness/README.md)). Details: [`deploy/windows/README.txt`](deploy/windows/README.txt), [`deploy/macos/README.txt`](deploy/macos/README.txt).
+
+The UI source in `ui/` is byte-identical to ArcNave's. The Cyber-Arc name, bundle id and data folders are injected at build time (`ARCNAVE_PRODUCT_ID=in.arcnave.cyber-arc`, `ARCNAVE_APP_NAME=Cyber-Arc`) by the build scripts and workflows; `scripts/sync-ui.sh --from ../arcnave` copies a newer UI and `deploy/ui-tree.sha256` records its fingerprint.
+
+### Building and verifying
+
+```bash
+# Everything CI checks: static release rules, PowerShell parsing, ui/ fingerprint and cargo check --locked
+bash scripts/verify-cyber-arc.sh
+
+# Windows (PowerShell, on Windows): unified installer. cargo --locked, pinned CLI digest, ArcSand v1.0.0
+.\deploy\windows\Build-ArcNave-Desktop.ps1
+
+# macOS (Apple Silicon)
+bash deploy/macos/build-dmg.sh
+```
+
+| Guarantee | Where it is enforced |
+| --- | --- |
+| `Cargo.lock` is never rewritten by a build | `--locked` in both build scripts and in the verifier's compile gate |
+| The runtime CLI is a fixed version with a pinned SHA-256 | `deploy/windows/cli-sha256.txt` = `harness/sandbox/opencode-cli.sha256`; refresh with `scripts/update-cli-pins.sh` |
+| ArcSand is bundled from a release tag or full commit SHA, never a branch | `-ArcSandRef` / `ARCSAND_REF` (default `v1.0.0`); a local checkout only with `-ArcSandDir` / `ARCSAND_DIR` |
+| GitHub Actions are pinned to commit SHAs | `.github/workflows/*.yml`, checked by `scripts/verify-deploy.py` |
+| Cyber-Arc never shares an installer identity with ArcNave | `AppId=CyberArc.Desktop.Win64` in `deploy/windows/CyberArc.iss`, checked by `scripts/verify-deploy.py` |
 
 ## Model configuration
 
@@ -115,6 +155,8 @@ Security and evidentiary controls:
 | [Harness & Sandbox Setup](harness/README.md) | Windows one-click install, Linux Bubblewrap setup, `/legal` usage, and verification commands. |
 | [Offline Single-PC Deployment](docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md) | Air-gapped hardware sizing, local inference wiring, and zero-internet station setup. |
 | [Model Architecture & Benchmarks](docs/FR-15.11-MODEL-EVALUATION-AND-BENCHMARKS.md) | Reference benchmark methodology, OCR evaluation, and CDR scale results. |
+| [Windows Unified Installer Guide](deploy/windows/README.txt) | Running the bundled Cyber-Arc UI, harness, and local ArcSand sandbox on Windows. |
+| [macOS Bundle Guide](deploy/macos/README.txt) | Installing Cyber-Arc.app and the ArcSand sandbox on Apple Silicon. |
 | [Deployment Audit & Runbook](docs/DEPLOYMENT-AUDIT-AND-RUNBOOK.md) | Preflight verification, hardening checks, and operational procedures. |
 
 ## Repository layout
@@ -124,12 +166,13 @@ ui/                  Offline-first shared ArcNave Desktop UI (packages/desktop +
 harness/             Cyber-Arc Investigation Harness (19 skills, plugins, sandbox, offline legal DB)
   config/            Agent instructions (AGENTS.md), /legal command, and provider config templates
   db/                Local case database schema and initialization assets
-  plugins/           session-sandbox (Bubblewrap isolation) and cybercrime-guardrails (SHA-256 audit)
+  plugins/           session-sandbox (Bubblewrap on Linux/WSL2, ArcSand elsewhere) and cybercrime-guardrails (SHA-256 audit)
   sandbox/           Installers, single-case/multi-case launchers, Postgres init, and Ubuntu Dockerfile
   skills/            19 skills (5 cybercrime & Indian law + 14 general document/finance/data skills)
   benchmarks/        Reproducible forensic and document-intelligence evaluation scripts
-deploy/              Single source of truth for Windows unified (.exe/.zip), Linux/GCloud, and preflight scripts
-scripts/             Integrity verifier (`verify-cyber-arc.sh`) and locale brand normalizer (`brand-locales.py`)
+  tests/             End-to-end test of the ArcSand sandbox backend (real runtime CLI + real ArcSand)
+deploy/              Single source of truth for Windows unified (.exe/.zip), macOS (.dmg), Linux/GCloud, and preflight scripts
+scripts/             Integrity verifier (`verify-cyber-arc.sh` + `verify-deploy.py`), `sync-ui.sh`, `update-cli-pins.sh`, `brand-locales.py`
 docs/                Harness architecture, offline deployment guide, benchmarks, and runbook
 .github/workflows/   Fast integrity CI (`verify.yml`), manual Windows/macOS unified builds, and upstream merge check
 ```

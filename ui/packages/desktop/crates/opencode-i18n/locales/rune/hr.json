@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Dodaj u odjeljak",
   "rune.sidebar.unsentDraft": "Neposlana skica",
   "rune.settings.appearance.row.screenReader.title": "Čitač zaslona",
-  "rune.settings.appearance.row.screenReader.description": "Najavi status razgovora i uključi podršku za čitač zaslona ili otkrij automatski"
+  "rune.settings.appearance.row.screenReader.description": "Najavi status razgovora i uključi podršku za čitač zaslona ili otkrij automatski",
+  "rune.composer.placeholder.ask": "Pitaj bilo što…",
+  "rune.composer.placeholder.followUp": "Dodaj naknadnu poruku…",
+  "rune.draft.heading": "Nova sesija"
 }

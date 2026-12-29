@@ -400,5 +400,8 @@
   "rune.sections.addTo": "Hozzáadás szakaszhoz",
   "rune.sidebar.unsentDraft": "Elküldetlen piszkozat",
   "rune.settings.appearance.row.screenReader.title": "Képernyőolvasó",
-  "rune.settings.appearance.row.screenReader.description": "A csevegés állapotának felolvasása és a képernyőolvasó támogatásának bekapcsolása, vagy automatikus felismerés"
+  "rune.settings.appearance.row.screenReader.description": "A csevegés állapotának felolvasása és a képernyőolvasó támogatásának bekapcsolása, vagy automatikus felismerés",
+  "rune.composer.placeholder.ask": "Kérdezz bármit…",
+  "rune.composer.placeholder.followUp": "Követő üzenet hozzáadása…",
+  "rune.draft.heading": "Új munkamenet"
 }
