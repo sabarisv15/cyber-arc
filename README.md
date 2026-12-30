@@ -2,7 +2,7 @@
   <picture>
     <source srcset=".github/assets/logo-dark.png" media="(prefers-color-scheme: dark)">
     <source srcset=".github/assets/logo-light.png" media="(prefers-color-scheme: light)">
-    <img src=".github/assets/logo-light.png" alt="arcnave: Cyber-Arc" width="420">
+    <img src=".github/assets/logo-light.png" alt="arcnave: arc cyber" width="420">
   </picture>
 </p>
 
