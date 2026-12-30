@@ -20,7 +20,7 @@
 #
 # Environment:
 #   ARCSAND_DIR       ArcSand checkout to bundle (default: dist/arcsand, cloned at ARCSAND_REF)
-#   ARCSAND_REF       ArcSand release tag or full commit SHA to clone (default: v1.0.0)
+#   ARCSAND_REF       ArcSand release tag or full commit SHA to clone (default: v1.1.0)
 #   ARCSAND_REPO      ArcSand repository URL
 #   CLI_ARCHIVE       Offline copy of opencode-darwin-arm64.zip (still verified against the pin)
 #   DESKTOP_BINARY    Already-built desktop binary to package instead of compiling
@@ -44,7 +44,7 @@ APP="$STAGE/$PRODUCT_NAME.app"
 RES="$APP/Contents/Resources"
 CLI_ASSET="opencode-darwin-arm64.zip"
 PIN_FILE="$ROOT/deploy/windows/cli-sha256.txt"
-ARCSAND_REF="${ARCSAND_REF:-v1.0.0}"
+ARCSAND_REF="${ARCSAND_REF:-v1.1.0}"
 ARCSAND_REPO="${ARCSAND_REPO:-https://github.com/sabarisv15/arcsand.git}"
 
 die() { echo "[build-dmg] ERROR: $*" >&2; exit 1; }

@@ -54,7 +54,7 @@ PRODUCTS = {
 }
 
 # Pinned third-party versions this repository is expected to carry.
-ARCSAND_REF = "v1.0.0"
+ARCSAND_REF = "v1.1.0"
 CLI_ASSETS = (
     "opencode-windows-x64-baseline.zip",
     "opencode-darwin-arm64.zip",

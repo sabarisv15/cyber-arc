@@ -25,22 +25,22 @@ const SCRUB_TRACK_H: f32 = 4.0;
 const CONTROL_BAR_H: f32 = 34.0;
 
 static PLAY_ICON: Icon = Icon {
-    name: "lagoon-play_icon", view: 24.0,
+    name: "arcnave-play_icon", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 4q0-2 2-1l12 8q1 1 0 2L8 21q-2 1-2-1Z" />"#,
 };
 
 static PAUSE_ICON: Icon = Icon {
-    name: "lagoon-pause_icon", view: 24.0,
+    name: "arcnave-pause_icon", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 4h4v16H5Z M15 4h4v16h-4Z" />"#,
 };
 
 static SOUND_ICON: Icon = Icon {
-    name: "lagoon-sound_icon", view: 24.0,
+    name: "arcnave-sound_icon", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 9h4l5-5v16l-5-5H3Z M16 9q3 3 0 6 M19 6q6 6 0 12" />"#,
 };
 
 static MUTED_ICON: Icon = Icon {
-    name: "lagoon-muted_icon", view: 24.0,
+    name: "arcnave-muted_icon", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 9h4l5-5v16l-5-5H3Z M16 9l6 6m0-6-6 6" />"#,
 };
 

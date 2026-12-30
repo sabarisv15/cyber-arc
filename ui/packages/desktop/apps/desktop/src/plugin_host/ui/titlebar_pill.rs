@@ -32,7 +32,7 @@ use crate::plugin_host::{Overlay, PluginHost};
 
 /// Desktop's default titlebar item icon: a download arrow (`titlebar-items.tsx`).
 pub static DOWNLOAD: rune::Icon = rune::Icon {
-    name: "lagoon-download", view: 24.0,
+    name: "arcnave-download", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m-5-5 5 5 5-5 M4 15v4q0 2 2 2h12q2 0 2-2v-4" />"#,
 };
 
@@ -200,7 +200,7 @@ fn build_button(app: &App, p: &Pal, vertical: bool, pill: Pill) -> (El, PillWrap
     let identity = identity_for(app, key, &pill.label, pill.title.as_deref());
     let cue = attention::Cue::for_pill(app, key, identity, open, busy || pill.working);
     let glyph = if busy || pill.working {
-        rune_kit::Loader::new().size(12.0).color(p.v2.icon_accent).build(&crate::palette::kit(p))
+        opencode_ui::widgets::loader().size(12.0).color(p.v2.icon_accent).build(&crate::palette::kit(p))
     } else {
         rune::icon(pill.icon, 14.0).color(icon_color)
     };

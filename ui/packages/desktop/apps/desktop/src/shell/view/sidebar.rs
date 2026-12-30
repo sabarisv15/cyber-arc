@@ -227,7 +227,7 @@ fn rail(p: &Pal) -> El {
             .size(34.0, 32.0).center().radius(7.0).hover(p.hover).press(p.pressed)
             .child(icon(glyph, 18.0).color(p.text))
     };
-    col().key("lagoon-rail").pin(Some(11.0), Some(chrome().row_h + 9.0), None, Some(10.0)).w(34.0).gap(1.0)
+    col().key("arcnave-rail").pin(Some(11.0), Some(chrome().row_h + 9.0), None, Some(10.0)).w(34.0).gap(1.0)
         .child(button("rail-new", t!("command.session.new"), &ic::PLUS).on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx)))
         .child(button("rail-home", t!("home.title"), &pinned_area::SESSIONS_STACK).on_press(|s: &mut App, tx: &mut Tx| { s.toggle_home(tx); }))
         .child(button("rail-search", t!("command.session.search"), &ic::MAGNIFYING_GLASS).on_press(App::open_session_search))
@@ -417,10 +417,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
                 .children(header_slots_iter.take().unwrap_or_default())
         }))
         .children(actions_el)
-        .children({
-            let sections = crate::plugin_host::sidebar_section_slots(s, p);
-            (!sections.is_empty()).then(|| col().key("plugin-sidebar-sections").w_full().mt(10.0).gap(8.0).children(sections))
-        })
+        .children(show_actions.then(|| plugin_sections(s, p)).flatten())
         .children(show_actions.then(|| el().key("tabs-gap").w_full().h(section_head::NAV_GAP)))
         // The history header reads sidebar_w to decide which buttons fit. Its resize must
         // not rebuild the session list, whose rows only need the new layout constraints.
@@ -444,14 +441,27 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         .children(cfg!(windows).then(|| crate::app_menu::profile(s, p)))
 }
 
+/// Plugin `sidebar.section` slots, placed below the navigation actions and above `NAV_GAP` in
+/// both Manual (`contents`) and Recent (`navigation::list::view`) sidebar layouts.
+pub(crate) fn plugin_sections(s: &App, p: &Pal) -> Option<El> {
+    let sections = crate::plugin_host::sidebar_section_slots(s, p);
+    (!sections.is_empty()).then(|| col().key("plugin-sidebar-sections").w_full().mt(10.0).gap(8.0).children(sections))
+}
+
 /// Native sidebar header row (macOS/Linux side tabs), isolated in its own `"sidebar-header"`
 /// region when no dynamic plugin header slots are mounted so tab switches reuse it whole.
-fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El {
+fn native_header(
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] s: &App,
+    p: &Pal,
+    lights_end: f32,
+    header_slots: Vec<El>,
+) -> El {
     let build_row = |slots: Option<Vec<El>>| {
-        row().w_full().h(48.0).mb(2.0).gap(8.0).center_y().window_drag_thresholded()
-            .child(el().key("lights").w((lights_end - INSET_START).max(0.0)).h(28.0))
-            .children(cfg!(target_os = "linux").then(|| crate::app_menu::button(s, p).ml(-2.0)))
-            .child(spacer())
+        let bar = row().w_full().h(48.0).mb(2.0).gap(8.0).center_y().window_drag_thresholded()
+            .child(el().key("lights").w((lights_end - INSET_START).max(0.0)).h(28.0));
+        #[cfg(not(target_arch = "wasm32"))]
+        let bar = bar.children(cfg!(target_os = "linux").then(|| crate::app_menu::button(s, p).ml(-2.0)));
+        bar.child(spacer())
             .children(slots.map(|items| row().key("plugin-sidebar-header").gap(4.0).center_y().no_window_drag().children(items)))
             .child(el().key("toggle-slot").size(28.0, 28.0))
     };

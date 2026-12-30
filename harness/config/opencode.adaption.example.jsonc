@@ -45,6 +45,7 @@
     { "action": "execute", "resource": "*", "effect": "deny" },
     { "action": "websearch", "resource": "*", "effect": "deny" },
     { "action": "webfetch", "resource": "*", "effect": "deny" },
+    { "action": "opencode_api", "resource": "*", "effect": "deny" },
     { "action": "browser", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "external_directory", "resource": "~/.config/opencode/skills/*", "effect": "allow" },

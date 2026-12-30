@@ -24,7 +24,7 @@ pub struct Pal {
     /// builds a new palette, and what memoizes on the theme keys on both.
     pub generation: u64,
     pub bg_base: Color,
-    pub lagoon_light: bool,
+    pub arcnave_light: bool,
     pub bg_deep: Color,
     pub layer1: Color,
     pub layer2: Color,
@@ -494,12 +494,12 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         Some(theme) => ThemeSrc::Loaded { theme, fallback: &fallback, dark },
         None => { let mode = usize::from(dark); ThemeSrc::Default { mode, blend_bg: default_oc2::color_at(mode, default_oc2::BLEND_BG_SLOT) } }
     };
-    let lagoon_light = !dark && (theme == 0 || crate::themes::all().get(theme).is_some_and(|i| {
-        i.id == crate::brand::THEME_ID || i.id == crate::brand::LEGACY_THEME_ID
+    let arcnave_light = !dark && (theme == 0 || crate::themes::all().get(theme).is_some_and(|i| {
+        i.id == crate::brand::THEME_ID
     }));
     let c = |id: Tok| {
         let color = t.color(id);
-        if !lagoon_light { return color; }
+        if !arcnave_light { return color; }
         match id.1 {
             "background-bg-base" => hex_or("#ffffffff", color),
             "background-bg-deep" => hex_or("#fbfbfbff", color),
@@ -562,9 +562,9 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         // Resolved `oc-2` `--text-base` / `--text-weak` / `--icon-warning-base` (`oc-2.json:20-21,273-274`, `theme/resolve.ts:17,327`).
         v1_text_base: oc2(k!("text-text-muted"), "#a0a0a0", "#6f6f6f"), v1_text_weak: oc2(k!("text-text-faint"), "#707070", "#8f8f8f"),
         v1_icon_warning: oc2(k!("state-fg-warning"), "#c78b05", "#f9b13f"),
-        v1_icon_strong: if themed { text } else { hex(if dark { "#ededed" } else { "#171717" }) },
+        v1_icon_strong: if themed { loaded.as_ref().and_then(|th| th.try_color("icon-strong-base")).unwrap_or_else(|| c(k!("icon-icon-base"))) } else { hex(if dark { "#ededed" } else { "#171717" }) },
         v1_icon_weak: oc2(k!("icon-icon-faint"), "#343434", "#dbdbdb"),
-        lagoon_light,
+        arcnave_light,
         bg_base: c(k!("background-bg-base")), bg_deep: c(k!("background-bg-deep")),
         layer1: c(k!("background-bg-layer-01")), layer2, layer3: c(k!("background-bg-layer-03")),
         contrast: c(k!("background-bg-contrast")), text, muted: c(k!("text-text-muted")),
@@ -790,6 +790,8 @@ fn kit_from(p: &Pal) -> Kit {
     (c.hover, c.pressed, c.scrim) = (p.hover, p.pressed, p.scrim);
     let v = &p.v2;
     (c.bg_inverse, c.text_inverse, c.icon_inverse, c.icon_accent) = (v.bg_inverse, v.text_inverse, v.icon_inverse, v.icon_accent);
+    (c.std_icon, c.std_icon_strong, c.std_icon_invert, c.icon_weaker) = (p.standard.icon, p.v1_icon_strong, v.icon_inverse, p.icon_faint);
+    (c.submit_fg, c.submit_icon) = (p.q.submit_text, if p.dark { v.icon_inverse } else { p.q.contrast_text });
     for (state, theirs, fg) in [(&mut c.success, v.success, p.diff_add), (&mut c.danger, v.danger, p.diff_del), (&mut c.warning, v.warning, p.warning), (&mut c.info, v.info, p.info)] {
         *state = rune_kit::StateColors { fg, icon: fg, ..theirs };
     }

@@ -10,7 +10,7 @@ use crate::App;
 use crate::palette::Pal;
 
 static DRAG_GRIP_ICON: Icon = Icon {
-    name: "lagoon-drag_grip_icon", view: 24.0,
+    name: "arcnave-drag_grip_icon", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 5h.1 M15 5h.1 M9 12h.1 M15 12h.1 M9 19h.1 M15 19h.1" />"#,
 };
 

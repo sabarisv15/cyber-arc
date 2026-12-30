@@ -66,7 +66,7 @@ Every future deployment MUST match this exact verified stack before being handed
 
 ### 2. Agent Runtime & Sandbox (`127.0.0.1:4096`)
 
-- OpenCode runtime: pinned to the version in `deploy/windows/upstream-version.txt` (currently `v2.6.7`); `harness/sandbox/install-opencode.sh` verifies the download against the SHA-256 in `harness/sandbox/opencode-cli.sha256`
+- OpenCode runtime: pinned to the version in `deploy/windows/upstream-version.txt` (currently `v2.7.0`); `harness/sandbox/install-opencode.sh` verifies the download against the SHA-256 in `harness/sandbox/opencode-cli.sha256`
 - Bubblewrap: `bwrap >= 0.9.0` (verified with official `0.11.1`) with working `--overlay-src` / `--overlay` Copy-on-Write OverlayFS
 - Required environment variables:
   - `MUSE_BASE_URL=http://127.0.0.1:8080/v1`
@@ -100,7 +100,7 @@ All 12 files MUST exist in `$HOME/.cache/rapid_doc/models/` (for the service use
 Every new server/workstation deployment MUST pass all 8 automated checks before opening the Desktop App:
 
 1. `curl -fsS http://127.0.0.1:8080/health` returns `{"status":"ok"}` and `/v1/models` lists `muse-glimmer-1.5`.
-2. `opencode --version` reports the pinned version (`2.6.7`, see `deploy/windows/upstream-version.txt`) and `http://127.0.0.1:4096` responds with Basic Auth enforced.
+2. `opencode --version` reports the pinned version (`2.7.0`, see `deploy/windows/upstream-version.txt`) and `http://127.0.0.1:4096` responds with Basic Auth enforced.
 3. `bwrap --version` is `>= 0.9.0` and a live Copy-on-Write OverlayFS probe (`--overlay-src` + `--overlay`) exits `0` as the service user.
 4. All 12/12 RapidDoc ONNX models exist in `$HOME/.cache/rapid_doc/models/` and pass SHA256 verification.
 5. Running `python3 -c "import rapid_doc_rust, fitz, pdfplumber, openpyxl, docx, pptx, pandas, cv2, onnxruntime"` INSIDE `bwrap` exits `0`.

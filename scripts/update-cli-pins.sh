@@ -13,7 +13,7 @@
 #
 # Usage:
 #   bash scripts/update-cli-pins.sh            # version from deploy/windows/upstream-version.txt
-#   bash scripts/update-cli-pins.sh v2.6.7     # explicit version
+#   bash scripts/update-cli-pins.sh v2.7.0     # explicit version
 #   bash scripts/update-cli-pins.sh --check    # only verify: both files identical, version matches
 # ==============================================================================
 set -euo pipefail

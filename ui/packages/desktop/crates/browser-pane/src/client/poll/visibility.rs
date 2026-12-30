@@ -189,7 +189,6 @@ impl BrowserHost {
         }
         if should_send {
             self.send(HostMsg::Resize { tab_id, width_pt, height_pt, scale });
-            self.fit_page(tab_id);
         }
     }
 

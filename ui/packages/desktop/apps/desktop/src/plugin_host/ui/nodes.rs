@@ -190,7 +190,7 @@ fn settings_list(a: &mut NodeArgs) -> Result<El, String> {
 
 /// Official `Menu.SubTrigger` right-pointing triangle (`menu.tsx:53-63`: `M6 4L10 8L6 12V4Z`).
 static MENU_SUB_TRIANGLE: rune::Icon = rune::Icon {
-    name: "lagoon-menu_sub_triangle", view: 24.0,
+    name: "arcnave-menu_sub_triangle", view: 24.0,
     body: r#"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />"#,
 };
 

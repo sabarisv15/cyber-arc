@@ -80,7 +80,7 @@ bash harness/sandbox/run-server.sh
 | Target | Entry Point | Notes |
 | --- | --- | --- |
 | Offline Single-PC Workstation | [`docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md`](docs/FR-15.12-OFFLINE-SINGLE-PC-DEPLOYMENT-GUIDE.md) | Zero-internet local deployment and hardware sizing reference |
-| Windows Unified Installer (`.exe`) | [`deploy/windows/Build-ArcNave-Desktop.ps1`](deploy/windows/Build-ArcNave-Desktop.ps1) | Single installer: `CyberArc.exe` + `CyberArc-CLI.exe` (pinned runtime) + `harness\` + `sandbox\` (`sabarisv15/arcsand` at tag `v1.0.0`). Own installer identity (`deploy/windows/CyberArc.iss`), installs to `%LOCALAPPDATA%\Programs\Cyber-Arc` and can sit next to ArcNave. |
+| Windows Unified Installer (`.exe`) | [`deploy/windows/Build-ArcNave-Desktop.ps1`](deploy/windows/Build-ArcNave-Desktop.ps1) | Single installer: `CyberArc.exe` + `CyberArc-CLI.exe` (pinned runtime) + `harness\` + `sandbox\` (`sabarisv15/arcsand` at tag `v1.1.0`). Own installer identity (`deploy/windows/CyberArc.iss`), installs to `%LOCALAPPDATA%\Programs\Cyber-Arc` and can sit next to ArcNave. |
 | macOS Unified Bundle (`.dmg`) | [`deploy/macos/build-dmg.sh`](deploy/macos/build-dmg.sh) | Apple Silicon `.dmg`: `Cyber-Arc.app` (bundle id `in.arcnave.cyber-arc`) with the runtime CLI, `harness/` and `sandbox/` inside `Contents/Resources/`, plus `Install-ArcSand.command`. Ad-hoc signed, not notarized. |
 | Departmental Linux GPU Server | [`deploy/gcloud/README.md`](deploy/gcloud/README.md) | Local/private server setup, systemd units, and preflight checks |
 | Standalone Sandbox Platform | [`sabarisv15/arcsand`](https://github.com/sabarisv15/arcsand) | Separate reusable repo (`arcsand-cyber` template) bundled automatically at build time |
@@ -105,7 +105,7 @@ The UI source in `ui/` is byte-identical to ArcNave's. The Cyber-Arc name, bundl
 # Everything CI checks: static release rules, PowerShell parsing, ui/ fingerprint and cargo check --locked
 bash scripts/verify-cyber-arc.sh
 
-# Windows (PowerShell, on Windows): unified installer. cargo --locked, pinned CLI digest, ArcSand v1.0.0
+# Windows (PowerShell, on Windows): unified installer. cargo --locked, pinned CLI digest, ArcSand v1.1.0
 .\deploy\windows\Build-ArcNave-Desktop.ps1
 
 # macOS (Apple Silicon)
@@ -116,7 +116,7 @@ bash deploy/macos/build-dmg.sh
 | --- | --- |
 | `Cargo.lock` is never rewritten by a build | `--locked` in both build scripts and in the verifier's compile gate |
 | The runtime CLI is a fixed version with a pinned SHA-256 | `deploy/windows/cli-sha256.txt` = `harness/sandbox/opencode-cli.sha256`; refresh with `scripts/update-cli-pins.sh` |
-| ArcSand is bundled from a release tag or full commit SHA, never a branch | `-ArcSandRef` / `ARCSAND_REF` (default `v1.0.0`); a local checkout only with `-ArcSandDir` / `ARCSAND_DIR` |
+| ArcSand is bundled from a release tag or full commit SHA, never a branch | `-ArcSandRef` / `ARCSAND_REF` (default `v1.1.0`); a local checkout only with `-ArcSandDir` / `ARCSAND_DIR` |
 | GitHub Actions are pinned to commit SHAs | `.github/workflows/*.yml`, checked by `scripts/verify-deploy.py` |
 | Cyber-Arc never shares an installer identity with ArcNave | `AppId=CyberArc.Desktop.Win64` in `deploy/windows/CyberArc.iss`, checked by `scripts/verify-deploy.py` |
 

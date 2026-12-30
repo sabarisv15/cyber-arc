@@ -8,7 +8,7 @@
 pub const ESTIMATE_MAX_BYTES: usize = 16_384;
 /// Canonical column width in tenths of a point (`696.0 pt`, matching `opencode_ui::style::CONTENT_W`
 /// for the default `Comfortable` timeline width).
-pub const CANONICAL_COL_W_TENTHS: usize = 6_540;
+pub const CANONICAL_COL_W_TENTHS: usize = 6_960;
 
 /// Packed 5-byte canonical line-count estimate stored inside `SettledProse`'s tail padding.
 ///

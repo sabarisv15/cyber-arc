@@ -228,23 +228,12 @@ fn wire_osr_pointer_and_keys_inner<S: 'static>(
 }
 
 impl BrowserHost {
-    pub(crate) fn fit_page(&mut self, tab_id: u64) {
-        let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab_id) else { return };
-        if t.context.is_isolated() || t.preview.is_some() || crate::site_zoom::site_of(&t.url).is_none() { return; }
-        let factor = if t.device.is_some() { self.site_zoom.get(&t.url) }
-            else { self.site_zoom.for_pane(&t.url, t.viewport_pt.0) };
-        if (t.zoom - factor).abs() < 0.001 { return; }
-        t.zoom = factor;
-        if t.has_engine_tab { self.send(HostMsg::SetZoom { tab_id, factor }); }
-    }
-
     pub fn set_device(&mut self, tab_id: u64, device: Option<crate::device::Device>) {
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) else { return };
         if tab.device == device { return; }
         tab.device = device.clone();
         let scale = device.as_ref().map_or(1.0, |d| d.fit([tab.viewport_pt.0, tab.viewport_pt.1]));
         self.send(HostMsg::Emulate { tab_id, device, scale });
-            self.fit_page(tab_id);
     }
 
     fn apply_tab_viewport(
@@ -500,7 +489,6 @@ impl BrowserHost {
         let (width_pt, height_pt, sc) = (width_pt.max(1.0), height_pt.max(1.0), scale.max(1.0));
         if self.apply_tab_viewport(tab_id, None, width_pt, height_pt, sc) {
             self.send(HostMsg::Resize { tab_id, width_pt, height_pt, scale: sc });
-            self.fit_page(tab_id);
         }
         self.record_synced_viewport(tab_id);
     }

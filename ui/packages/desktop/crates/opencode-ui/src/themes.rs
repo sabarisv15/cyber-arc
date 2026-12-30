@@ -369,7 +369,7 @@ split_fn!(
 
 fn index_impl(id: &str) -> usize {
     if id.is_empty() || id == DEFAULT { return 0; }
-    let canonical = if id == crate::brand::LEGACY_THEME_ID { crate::brand::THEME_ID } else { id };
+    let canonical = id;
     let list = all_impl();
     let found = list.iter().position(|t| t.id == canonical);
     #[cfg(target_arch = "wasm32")]

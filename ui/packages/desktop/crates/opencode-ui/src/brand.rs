@@ -8,7 +8,6 @@ pub const NAME: &str = "ArcNave";
 pub const LOWER: &str = "arcnave";
 pub const DOMAIN: &str = "arcnave.in";
 pub const THEME_ID: &str = "arcnave";
-pub const LEGACY_THEME_ID: &str = "lagoon";
 
 /// Replaces any ASCII case-variant of the upstream brand name (`OpenCode`, `opencode`,
 /// `OPENCODE`) in user-facing display labels with [`NAME`].

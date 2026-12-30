@@ -34,10 +34,7 @@ impl BrowserHost {
             rune::marks::mark("browser.page.loaded");
         }
         self.next_tab_id = self.next_tab_id.max(snap.tab_id + 1);
-        let want_zoom = match self.tabs.iter().find(|t| t.id == snap.tab_id) {
-            Some(t) if t.device.is_none() && t.preview.is_none() => self.site_zoom.for_pane(&snap.url, t.viewport_pt.0),
-            _ => self.site_zoom.get(&snap.url),
-        };
+        let want_zoom = self.site_zoom.get(&snap.url);
         if let Some(t) = self.tabs.iter_mut().find(|t| t.id == snap.tab_id) {
             // Ignore late in-flight engine snapshots after a tab has been hibernated so it never
             // resurrects into a zombie with `has_engine_tab == true`.
@@ -64,9 +61,14 @@ impl BrowserHost {
             let agent_changed = !t.prompts.agent_driven && snap.agent_driven;
             let target_zoom = if is_site && !t.context.is_isolated() { want_zoom } else { t.zoom };
             let zoom_changed = (t.zoom - target_zoom).abs() > 0.001;
-            let sync_engine_zoom = is_site
-                && !t.context.is_isolated()
-                && (new_site || first_confirm || zoom_changed || (snap.zoom - target_zoom).abs() > 0.001);
+            // Isolated tabs (such as MCP Apps) hold their own `t.zoom`; re-apply on first confirm,
+            // navigation, or load completion so CEF's initial commit cannot leave them at 1.0.
+            let sync_engine_zoom = if is_site && !t.context.is_isolated() {
+                new_site || first_confirm || zoom_changed || (snap.zoom - target_zoom).abs() > 0.001
+            } else {
+                (first_confirm || url_changed || (t.loading && !snap.loading))
+                    && ((snap.zoom - target_zoom).abs() > 0.001 || (target_zoom - 1.0).abs() > 0.001)
+            };
             let clear_refusal =
                 !blank_after_inherited && (url_changed || snap.load_error.is_some()) && t.refusal.is_some();
             t.prompts.on_snapshot_document(snap.document);

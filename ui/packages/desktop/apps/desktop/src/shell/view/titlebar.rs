@@ -87,7 +87,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
     }
     let insets = cx.chrome_insets();
     let top = chrome.layout == TabLayout::Horizontal;
-    let mut bar = WindowTitlebar::from_insets(insets)
+    let bar = WindowTitlebar::from_insets(insets)
         .key("titlebar")
         .height(chrome.row_h)
         .top_padding(chrome.row_pad)
@@ -97,34 +97,8 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         // (`titlebar.tsx:192`), as the traffic lights stay on the left.
         .direction(ui_direction());
     // Desktop's app menu is Windows' and Linux's (`windows-menu.tsx`); a browser has none.
-    if !cfg!(any(target_os = "macos", target_arch = "wasm32")) {
-        if !top && !chrome.narrow && *s.sidebar_open {
-            if cfg!(windows) && s.shows_sidebar() {
-                let history = |forward: bool| {
-                    let (key, label, bind) = if forward {
-                        ("history-forward", t!("desktop.menu.forward"), crate::keymap::Bind::GoForward)
-                    } else {
-                        ("history-back", t!("desktop.menu.back"), crate::keymap::Bind::GoBack)
-                    };
-                    row().key(key).role("button").label_static(label).help(label).help_keys(bind.keycaps())
-                        .size(29.0, 28.0).radius(6.0).center().focus_inset(p).hover(p.hover).press(p.pressed)
-                        .child(icon(&ic::ARROW_LEFT, 15.0).icon_rotation(if forward { std::f32::consts::PI } else { 0.0 }).color(p.icon_muted))
-                        .on_press(move |s: &mut App, tx: &mut Tx| { s.navigate(forward, tx); })
-                };
-                bar = bar.leading(row().key("sidebar-tools").center_y()
-                    .child(el().w((*s.sidebar_w - 137.0).max(0.0)).h(1.0).window_drag())
-                    .child(nav_button(p, "sidebar-find", t!("command.session.search"), &ic::MAGNIFYING_GLASS, false)
-                        .size(29.0, 28.0).help(t!("command.session.search")).help_keys(crate::keymap::Bind::SessionSearch.keycaps())
-                        .on_press(|s: &mut App, tx: &mut Tx| { s.close_settings(); s.open_session_search(tx); }))
-                    .child(history(false)).child(history(true)));
-            } else {
-                bar = bar.leading(el().w((*s.sidebar_w - 92.0).max(0.0)).h(1.0));
-            }
-        }
-        if !cfg!(windows) || !s.shows_sidebar() || chrome.narrow || !*s.sidebar_open {
-            bar = bar.leading(crate::app_menu::button(s, p).motion(GLIDE));
-        }
-    }
+    #[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
+    let bar = bar.leading(crate::app_menu::button(s, p).motion(GLIDE));
     // A narrow window's row holds one trigger for the tabs' drawer, `px-2` (`titlebar.tsx:755`),
     // and the titlebar items' row 6 after it (`gap-1.5`).
     if chrome.narrow {
@@ -162,21 +136,16 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         } else {
             toggle_button(s, p, false, false)
         };
-        bar = bar.leading(toggle).leading(el().w(5.0).h(1.0).window_drag());
-        if !cfg!(windows) || !s.shows_sidebar() {
-            let mut built = bar;
-            if let Some(items) = crate::plugin_host::titlebar_items(s, p) {
-                let items = match ui_direction() {
-                    rune::Direction::Rtl => items.ml(12.0),
-                    _ => items.mr(12.0),
-                };
-                built = built.trailing(items);
-            }
-            return Some(built.build(&crate::palette::kit(p)));
+        let mut built = bar.leading(toggle);
+        if let Some(items) = crate::plugin_host::titlebar_items(s, p) {
+            let items = match ui_direction() {
+                rune::Direction::Rtl => items.ml(12.0),
+                _ => items.mr(12.0),
+            };
+            built = built.trailing(items);
         }
-
+        return Some(built.build(&crate::palette::kit(p)).role("group").window_drag_thresholded());
     }
-    if top {
     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
     let settings_open = s.settings_open();
     let route = rune::Tracked::untracked(&s.route);
@@ -200,8 +169,6 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
             .child(search_button(p, s.search_label()))
             .child(automations_button(p, auto_open))
     });
-    bar = bar.leading(nav);
-    }
     let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
     let (visible_indices, sections) = crate::shell::navigation::tabs::horizontal_strip_indices(s);
     // Floor-quantize overflowing strip widths to 8 pt steps so the budget never exceeds the
@@ -214,7 +181,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         (w.is_finite() && w >= 0.0 && w < fits).then(|| if w >= STRIP_BUCKET_PT { (w / STRIP_BUCKET_PT).floor() * STRIP_BUCKET_PT } else { 0.0 })
     }).flatten();
     let strip = super::tab_strip::tab_strip_filtered(s, p, STRIP, TabOrientation::Horizontal, viewport, Some(new_button(p)), &visible_indices, sections);
-
+    let bar = bar.leading(nav);
     let mut bar = match pinned_bar {
         Some(pins) => bar.leading(pins.no_window_drag()),
         None => bar,
@@ -267,7 +234,7 @@ fn automations_button(p: &Pal, open: bool) -> El {
     nav_button(p, "automations", t!("automations.title"), &crate::automations::CLOCK, open)
         .help(t!("automations.title"))
         .matched(NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
-        .on_press(|s: &mut App, tx: &mut Tx| crate::automations::open(s, tx))
+        .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
 }
 
 fn home_button(p: &Pal, open: bool) -> El {
@@ -315,11 +282,9 @@ fn new_button(p: &Pal) -> El {
 /// A width at which `tabs` titlebar tabs, the gaps between them and the + after them all fit
 /// at their full width: from there up the strip's width changes nothing the view draws. It
 /// errs wide (every tab unpinned, a generous gap and +), which only reads the width sooner.
-pub(super) const STRIP_OVERFLOW: TabOverflow = TabOverflow::ShrinkThenScroll {
-    min_width: 28.0, max_width: 178.0, pinned_width: 36.0, fade_width: 24.0,
-};
-
 fn full_strip_w(tabs: usize) -> f32 {
-    let TabOverflow::ShrinkThenScroll { max_width, .. } = STRIP_OVERFLOW else { return f32::INFINITY };
+    let TabOverflow::ShrinkThenScroll { max_width, .. } = TabOverflow::HORIZONTAL_DEFAULT else { return f32::INFINITY };
     tabs as f32 * (max_width + 8.0) + 96.0
 }
+
+pub(super) const STRIP_OVERFLOW: rune_kit::shell::TabOverflow = rune_kit::shell::TabOverflow::ShrinkThenScroll { min_width: 28.0, max_width: 178.0, pinned_width: 36.0, fade_width: 24.0 };

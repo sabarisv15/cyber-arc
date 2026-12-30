@@ -1,4 +1,7 @@
-//! Compact tool previews, independent of the reply media layout.
+//! Tool-call image gallery aware of the timeline media experiment (`opencode#68464`):
+//! hides images already claimed by a reply (`dedupe == Reply`) and renders 88 pt `Fill` tiles
+//! while keeping Rune's default bento grid untouched whenever `transcript_media` is off.
+
 use std::sync::Arc;
 
 use opencode_kit::model::Attachment;
@@ -8,12 +11,12 @@ use rune::{El, SurfaceFit, col, el, row};
 use crate::TimelineHost;
 use crate::images::{
     Strip as LightboxStrip, TileState, bento, classify_tile, failed_tile_icon, failed_tile_label,
-    opens, shows, tile_ring, unavailable_chip,
+    gallery, opens, shows, tile_ring, unavailable_chip,
 };
 use crate::media::turn::shown_tool_images;
 use crate::palette::Pal;
 
-const TILE_H: f32 = 72.0;
+const TILE_H: f32 = 88.0;
 
 mod ops {
     use opencode_kit::model::Attachment;
@@ -53,7 +56,28 @@ pub(crate) fn gallery_for_tool<S: TimelineHost>(
     files: &[Attachment],
     named: &[String],
 ) -> Option<El> {
-    let named = if s.transcript_media() { named } else { &[] };
+    if !s.transcript_media() {
+        return gallery(s, p, key, files, false, 0.0, None);
+    }
+    #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
+    { gallery_for_tool_inner(s, p, key, files, named) }
+    #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+    {
+        match super::split_bridge::gallery_for_tool(s, p, key, files, named) {
+            super::split_bridge::ToolGallery::Rendered(el) => el,
+            super::split_bridge::ToolGallery::Fallback => gallery(s, p, key, files, false, 0.0, None),
+        }
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub(super) fn gallery_for_tool_impl<S: TimelineHost>(
+    s: &S,
+    p: &Pal,
+    key: &str,
+    files: &[Attachment],
+    named: &[String],
+) -> Option<El> {
     gallery_for_tool_inner(s, p, key, files, named)
 }
 
@@ -87,7 +111,7 @@ fn gallery_for_tool_inner(
         #[cfg(not(target_arch = "wasm32"))]
         let (nat_w, nat_h) = store.thumbnail_size(f);
         let aspect = (nat_w / nat_h.max(1.0)).clamp(0.5, 2.5);
-        let max_w = s.width().clamp(TILE_H, 112.0);
+        let max_w = s.width().max(TILE_H);
         let w = (TILE_H * aspect).clamp(TILE_H * 0.6, max_w).round();
         let h = TILE_H;
         let ring = tile_ring("border", p.border);

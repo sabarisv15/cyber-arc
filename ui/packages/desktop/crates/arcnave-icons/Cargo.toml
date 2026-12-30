@@ -1,0 +1,12 @@
+[package]
+name = "arcnave-icons"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+
+[features]
+slim-web-icons = ["upstream/slim-web-icons"]
+
+[dependencies]
+rune.workspace = true
+upstream = { package = "rune-theme-opencode", git = "https://github.com/anomalyco/rune", rev = "68bbb641ccfa3d4f0539004b57fbacc8cc7c52cd" }

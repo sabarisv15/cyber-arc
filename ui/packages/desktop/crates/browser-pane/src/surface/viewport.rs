@@ -480,7 +480,6 @@ impl BrowserHost {
         self.last_viewport = ((width_pt, height_pt), sc);
         if self.apply_tab_viewport(tab_id, Some(origin_zoom), width_pt, height_pt, sc) {
             self.send(HostMsg::Resize { tab_id, width_pt, height_pt, scale: sc });
-            self.fit_page(tab_id);
             if let Some(device) = self.tab(tab_id).and_then(|t| t.device.clone()) {
                 // CEF receives ordinary surface-local input; the CDP metrics scale
                 // maps the composited page to that surface's window points.

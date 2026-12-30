@@ -615,7 +615,7 @@ fn card_frame(p: &Pal) -> El {
         .radius(CARD_RADIUS)
         .fill(p.bg_base)
         ;
-    if p.lagoon_light { card.box_shadow(rune::Shadow { spread: 1.0, ..Pal::ring_out(p.border) }) } else { card.elevate(p.raised) }
+    if p.arcnave_light { card.box_shadow(rune::Shadow { spread: 1.0, ..Pal::ring_out(p.border) }) } else { card.elevate(p.raised) }
 }
 
 pub(super) fn side_bottom_corners(

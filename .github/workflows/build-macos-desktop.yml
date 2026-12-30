@@ -5,12 +5,12 @@ on:
       arcsand_ref:
         description: "ArcSand release tag (vX.Y.Z) or full 40-character commit SHA to bundle"
         required: false
-        default: "v1.0.0"
+        default: "v1.1.0"
         type: string
 permissions:
   contents: read
 env:
-  ARCSAND_REF: ${{ inputs.arcsand_ref || 'v1.0.0' }}
+  ARCSAND_REF: ${{ inputs.arcsand_ref || 'v1.1.0' }}
 jobs:
   verify:
     runs-on: ubuntu-latest

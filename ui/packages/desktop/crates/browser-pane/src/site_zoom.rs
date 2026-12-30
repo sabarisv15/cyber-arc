@@ -1,5 +1,5 @@
 //! Page zoom remembered per site, like Chrome: zoom a site once and its pages open at that
-//! zoom again, in every tab and after a relaunch. Reset removes the override and restores automatic pane sizing.
+//! zoom again, in every tab and after a relaunch. Sites at 100% aren't stored.
 //!
 //! The app keeps the levels (its database, as JSON text): this crate reads them through the app
 //! once a page first opens and hands every change back, touching no file and starting no thread.
@@ -68,24 +68,7 @@ impl SiteZoom {
         )
     }
 
-    /// Fit ordinary pages in narrow side panes. Work in logical viewport points,
-    /// not device pixels. Never persist a size inferred from the current layout.
-    pub(crate) fn for_pane(&mut self, url: &str, width: f32) -> f64 {
-        let saved = self.get(url);
-        if !(url.starts_with("https://") || url.starts_with("http://")) || width < 1.0 {
-            return saved;
-        }
-        if let Some(site) = site_of(url) {
-            match self {
-                Self::Memory { levels } | Self::Read { levels, .. } if levels.contains_key(&site) => return saved,
-                _ => {}
-            }
-        }
-        if width < 510.0 { 0.8 } else if width < 610.0 { 0.85 }
-        else if width < 720.0 { 0.9 } else { 1.0 }
-    }
-
-    pub(crate) fn set(&mut self, url: &str, zoom: f64, reset: bool) {
+    pub(crate) fn set(&mut self, url: &str, zoom: f64) {
         self.prepare();
         let Some(site) = site_of(url) else { return };
         let (levels, store) = match self {
@@ -93,7 +76,7 @@ impl SiteZoom {
             Self::Read { levels, store } => (levels, Some(store)),
             Self::Unread { .. } => return,
         };
-        let changed = if reset { levels.remove(&site).is_some() } else { levels.insert(site, zoom) != Some(zoom) };
+        let changed = if (zoom - 1.0).abs() < 0.001 { levels.remove(&site).is_some() } else { levels.insert(site, zoom) != Some(zoom) };
         if changed && let Some(store) = store {
             let map: serde_json::Map<String, Value> = levels.iter().map(|(k, v)| (k.clone(), Value::from(*v))).collect();
             (store.write)(Value::Object(map).to_string());

@@ -1,6 +1,8 @@
 //! Shared OpenCode UI typography, layout metrics, pointer/safe-area frame state, Markdown styling,
 //! Find marks, disclosure arrows, and the Soft Radar activity spinner.
 
+mod table;
+
 use std::ops::Range;
 
 use rune::{Anim, Color, El, Icon, LocalTime, TextHighlight, TextStyle, col, el, icon};
@@ -14,21 +16,20 @@ pub const INSTANT: Anim = Anim::INSTANT;
 pub const HOVER_FADE: Anim = Anim::INSTANT;
 
 // Type: Inter variable (weights 440/530/670 are real instances) and IBM Plex Mono.
-pub const UI: TextStyle = TextStyle::new(12.727, 400.0).lh(18.182);
-pub const UI_MED: TextStyle = TextStyle::new(12.727, 500.0).lh(18.182);
-pub const UI_SMALL: TextStyle = TextStyle::new(11.818, 400.0).lh(16.0);
-const ANSWER_FACE: rune::Family = rune::Family::Named("Curious Serif, Georgia, Cambria, Times New Roman");
-pub const MD: TextStyle = TextStyle::new(15.545, 400.0).lh(25.0).family(ANSWER_FACE);
-pub const BUBBLE: TextStyle = TextStyle::new(15.545, 400.0).lh(23.0);
+pub const UI: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
+pub const UI_MED: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04);
+pub const UI_SMALL: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
+pub const MD: TextStyle = TextStyle::new(14.0, 440.0).lh(22.4);
+pub const BUBBLE: TextStyle = TextStyle::new(14.0, 440.0).lh(21.0);
 pub const H1: TextStyle = TextStyle::new(17.0, 600.0).lh(24.0);
 pub const H2: TextStyle = TextStyle::new(15.0, 600.0).lh(24.0);
 pub const H3: TextStyle = TextStyle::new(13.0, 600.0).lh(20.0);
 // Reply headings (`markdown.css`): line-height 150%; h4 to h6 share one, in the muted colour.
 pub const MD_H: [TextStyle; 4] = [
-    TextStyle::new(18.182, 600.0).lh(25.455).family(ANSWER_FACE),
-    TextStyle::new(16.364, 600.0).lh(23.636).family(ANSWER_FACE),
-    TextStyle::new(14.545, 600.0).lh(21.818).family(ANSWER_FACE),
-    TextStyle::new(14.545, 600.0).lh(23.636).family(ANSWER_FACE),
+    TextStyle::new(17.0, 600.0).lh(25.5),
+    TextStyle::new(15.0, 600.0).lh(22.5),
+    TextStyle::new(14.0, 670.0).lh(21.0),
+    TextStyle::new(14.0, 530.0).lh(21.0),
 ];
 
 fn readable_weight(dark: bool) -> f32 {
@@ -135,28 +136,36 @@ pub fn align_baseline(el: El, reference: TextStyle, font: TextStyle) -> El {
 }
 
 /// `--container-session`: 744 including 24 px padding on each side.
-pub const CONTENT_W: f32 = 654.0;
+pub const CONTENT_W: f32 = 696.0;
 
 /// Desktop's dock: the composer and all that stacks with it sit 12 pt off the chat's sides and
 /// bottom, so at full width they stand 12 pt wider than the reply text on each side.
 pub const DOCK_SIDE: f32 = 12.0;
 pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 
-/// The composer box's corner radius: shared by the prompt and dock surfaces.
+/// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`).
 /// The new-session Easter egg's paddle grows out of the composer from this radius.
-pub const COMPOSER_RADIUS: f32 = 20.0;
+pub const COMPOSER_RADIUS: f32 = 10.0;
 
 /// The composer surface's background fill: `layer1` in dark mode, `bg_base` in light mode.
 pub fn composer_fill(p: &Pal) -> Color {
-    if p.dark { p.layer1 } else { Color::WHITE }
+    if p.dark { p.layer1 } else { p.bg_base }
 }
 
 /// Shared outline quote glyph used by quote buttons and quote cards.
-pub static OUTLINE_QUOTE: Icon = Icon { name: "outline-quote", view: 24.0, body: r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /> <path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /></g>"# };
+pub static OUTLINE_QUOTE: Icon = Icon {
+    name: "outline-quote",
+    view: 16.0,
+    body: r#"<path d="M9.5 8.49927C10.8333 8.49927 12.1667 8.49927 13.5 8.49927C13.5 9.74927 13.5 11.2493 13.5 12.4993C12.1667 12.4993 10.8333 12.4993 9.5 12.4993V7C9.5 5 10.5 3.5 13 3.5001" stroke="currentColor"/><path d="M2.5 8.49927C3.83333 8.49927 5.16667 8.49927 6.5 8.49927C6.5 9.74927 6.5 11.2493 6.5 12.4993C5.16667 12.4993 3.83333 12.4993 2.5 12.4993V7C2.5 5 3.5 3.5 6 3.5001" stroke="currentColor"/>"#,
+};
 
 /// Desktop's `comment` (`"speech-bubble"` alias in `packages/ui/src/icons/catalog.ts:221-224, 586`):
 /// what a session mention's chip and `@` suggestion row lead with.
-pub static SESSION: Icon = Icon { name: "comment", view: 24.0, body: r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></g>"# };
+pub static SESSION: Icon = Icon {
+    name: "comment",
+    view: 16.0,
+    body: r#"<path d="M1.5 2.5V10.5H5.5L8 13.5L10.5 10.5H14.5V2.5H1.5Z" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pointer { Hover, NoHover, Touch }
@@ -165,6 +174,7 @@ thread_local! {
     static SESSION_W: std::cell::Cell<f32> = const { std::cell::Cell::new(CONTENT_W) };
     static NARROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static POINTER: std::cell::Cell<Pointer> = const { std::cell::Cell::new(Pointer::Hover) };
+    static ANY_POINTER_FINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SAFE_AREA: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.0; 4]) };
     static KEYBOARD_INSET: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
     static DIALOG_TOP_INSET: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
@@ -208,12 +218,13 @@ pub fn set_narrow(narrow: bool) { NARROW.set(narrow); }
 pub fn narrow() -> bool { NARROW.get() }
 /// Tells this frame's session views the pointer can't hover (`Cx::hover_none`), so what a
 /// mouse would reveal on hover shows, as Desktop's `@media (hover: none)` rules do.
-pub fn set_pointer(hover_none: bool, touch: bool) {
-    POINTER.set(if touch { Pointer::Touch } else if hover_none { Pointer::NoHover } else { Pointer::Hover });
-}
+pub fn set_pointer(hover_none: bool, touch: bool) { POINTER.set(if touch { Pointer::Touch } else if hover_none { Pointer::NoHover } else { Pointer::Hover }); }
 /// The pointer can't hover this frame.
 pub fn hover_none() -> bool { POINTER.get() != Pointer::Hover }
 pub fn touch_controls() -> bool { POINTER.get() == Pointer::Touch }
+/// Records whether the web host reports a fine pointer (`(any-pointer: fine)`) alongside touch.
+pub fn set_any_pointer_fine(fine: bool) { ANY_POINTER_FINE.set(fine); }
+pub fn any_pointer_fine() -> bool { ANY_POINTER_FINE.get() }
 pub fn set_safe_area(insets: [f32; 4]) { SAFE_AREA.set(insets); }
 /// The window keeps its content clear of these and lets its surfaces (the shell's panel, a
 /// sheet, the touch bar) run under them to the screen's edge. Zero off a phone.
@@ -233,9 +244,7 @@ pub fn set_dialog_top_inset(v: f32) {
     DIALOG_TOP_INSET.set(if v.is_finite() { v.max(0.0) } else { 0.0 });
 }
 /// Top titlebar/caption-control inset in zoomed points for modal dialogs (`0.0` when absent).
-pub fn dialog_top_inset() -> f32 {
-    DIALOG_TOP_INSET.get()
-}
+pub fn dialog_top_inset() -> f32 { DIALOG_TOP_INSET.get() }
 /// Sets whether the host currently shrank the layout viewport for an on-screen software keyboard
 /// (`Cx::keyboard_resizes_viewport`, e.g. `interactive-widget=resizes-content`).
 pub fn set_keyboard_resizes_viewport(resizes: bool) { KEYBOARD_RESIZES_VIEWPORT.set(resizes); }
@@ -314,11 +323,11 @@ pub fn field(edit: &rune::TextEdit, style: TextStyle) -> El {
 pub fn hover_reveal(e: El) -> El { if hover_none() { e } else { e.group_opacity(0.0, 1.0) } }
 
 /// The session header's height (`.session-header-layout`'s `block-size: 48px`).
-pub const HEADER_H: f32 = 50.0;
+pub const HEADER_H: f32 = 48.0;
 
 /// The timeline's two side paddings together: `px-6`, `px-4` in a narrow window.
 pub fn sides() -> f32 {
-    if NARROW.get() { 32.0 } else { 28.0 }
+    if NARROW.get() { 32.0 } else { 48.0 }
 }
 
 /// Room above the timeline's first row, which starts with 8 of its own over the first prompt:
@@ -347,7 +356,11 @@ pub fn arrow(p: &Pal, open: bool) -> El {
 
 /// `fill-triangle-down` turned a quarter left, as Desktop's CSS turns a shut arrow, drawn so
 /// rather than rotated so it needs no layer of its own.
-static TRIANGLE_RIGHT: Icon = Icon { name: "oc-fill-triangle-right", view: 24.0, body: r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></g>"# };
+static TRIANGLE_RIGHT: Icon = Icon {
+    name: "oc-fill-triangle-right",
+    view: 16.0,
+    body: r#"<path d="M6.75194 10.62376C6.41861 10.81816 6 10.57776 6 10.19186V5.8079C6 5.422 6.41861 5.1816 6.75194 5.376L10.5096 7.56797C10.8404 7.76091 10.8404 8.23881 10.5096 8.43175L6.75194 10.62376Z" fill="currentColor"/>"#,
+};
 
 /// Text people can select and copy, as Desktop's content is (`user-select: text`); the chrome
 /// around it (triggers, labels, buttons) stays unselectable.
@@ -382,19 +395,19 @@ pub fn nested(p: &Pal, gap: f32, content: El) -> El {
 /// Interactive nested rail strip (`nested-rail.ts`, `timeline-next.css:130-146`): 14 pt hit strip
 /// holding a 1 pt rail 2 pt in that rests at half `p.border`, brightens to full `p.border` on
 /// hover, and runs `collapse` on click without entering Tab order.
-pub fn nested_rail<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
-    let (strip, line) = rail_parts(p, top, bottom, collapse);
-    strip.child(line)
+#[inline] pub fn nested_rail<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
+    nested_rail_inner(p, top, bottom, rune::TxHandler::new(collapse))
 }
+#[inline(never)] fn nested_rail_inner(p: &Pal, top: f32, bottom: f32, collapse: rune::TxHandler) -> El { let (s, l) = rail_parts(p, top, bottom, collapse); s.child(l) }
 
 /// A rail spanning a growth row. Stretching the hit strip leaves its children's layout
 /// alone, so the ink needs to follow the same presented bottom independently.
-pub fn growing_rail<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
-    let (strip, line) = rail_parts(p, top, bottom, collapse);
-    strip.stretch_bottom().child(line.stretch_bottom())
+#[inline] pub fn growing_rail<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
+    growing_rail_inner(p, top, bottom, rune::TxHandler::new(collapse))
 }
+#[inline(never)] fn growing_rail_inner(p: &Pal, top: f32, bottom: f32, collapse: rune::TxHandler) -> El { let (s, l) = rail_parts(p, top, bottom, collapse); s.stretch_bottom().child(l.stretch_bottom()) }
 
-fn rail_parts<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> (El, El) {
+fn rail_parts(p: &Pal, top: f32, bottom: f32, collapse: rune::TxHandler) -> (El, El) {
     let line = el().key("rail-line").pin(Some(2.0), Some(0.0), None, Some(0.0)).w(1.0).fill(p.border).group_opacity(0.5, 1.0);
     let strip = el().key("rail").pin(Some(0.0), Some(top), None, Some(bottom)).w(14.0).hover_group().focusable(false).a11y_hidden().on_press(collapse);
     (strip, line)
@@ -402,10 +415,10 @@ fn rail_parts<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut
 
 /// Like [`nested`], with an interactive rail strip that brightens on hover and collapses the
 /// open row on click (`nested-rail.ts`, `timeline-next.css:130-146`).
-pub fn nested_collapsible<S: 'static>(p: &Pal, gap: f32, content: El, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
-    let ink = nested_ink(gap);
-    nested_wrap(gap, nested_rail(p, gap + ink, ink, collapse), content)
+#[inline] pub fn nested_collapsible<S: 'static>(p: &Pal, gap: f32, content: El, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
+    nested_collapsible_inner(p, gap, content, rune::TxHandler::new(collapse))
 }
+#[inline(never)] fn nested_collapsible_inner(p: &Pal, gap: f32, content: El, collapse: rune::TxHandler) -> El { let ink = nested_ink(gap); nested_wrap(gap, nested_rail_inner(p, gap + ink, ink, collapse), content) }
 
 /// Row-scoped key for an inactive Find highlight (`Tx::read_highlights_after_layout`).
 pub fn find_hit_key(row_key: &str, i: usize) -> String {
@@ -494,10 +507,9 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
         // heading after it keeps its own top margin (collapsed to the larger of the two).
         .rule(p.border_muted)
         .rule_margin(20.0, 20.0)
-        .paragraph_margin(0.0, 14.545)
         .body_font(md_font(p.dark))
         .heading_font(1, h1)
-        .heading_font(2, h2).heading_margin(2, 17.0, 6.0)
+        .heading_font(2, h2)
         .heading_font(3, h3)
         .heading_font(4, h4);
     let md = apply_task_checkbox(md.list(32.0, 8.0).list_markers_outside(true).list_nested_indent(16.0, 28.0), p, 12.0)
@@ -508,7 +520,7 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
         .text_width(width)
         .code_scroll_bar(rune_kit::ScrollBarStyle::table_overlay(p.border_muted, p.q.border_strong))
         .table_scroll_bar(p.border_muted, p.q.border_strong);
-    let md = apply_table_look(md, p, k)
+    let md = table::apply_table_look(md, p, k)
         .link_icons(14.0, 4.0)
         .code_block_font(CODE)
         .selection(p.timeline_selection)
@@ -523,7 +535,7 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
             .prose_width(width.min(560.0))
             .table_font(TextStyle::new(13.5, readable_weight(p.dark)).lh(20.5).tracking(0.03).features("'cv05' 1"))
     } else {
-        md.strong_weight(600.0)
+        md
     }
 }
 
@@ -543,7 +555,7 @@ pub fn user_markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
     let m = USER_MD;
     let md = markdown_style(p, color, width)
         .body_font(bubble_font(p.dark))
-        .heading_font(1, h1).heading_font(2, h2).heading_margin(2, 17.0, 6.0).heading_font(3, h3).heading_font(4, h4)
+        .heading_font(1, h1).heading_font(2, h2).heading_font(3, h3).heading_font(4, h4)
         .inline_code_bg(code_span_bg)
         .paragraph_margin(m.para.0, m.para.1)
         .heading_margin(1, m.headings[0].0, m.headings[0].1)
@@ -560,70 +572,6 @@ pub fn user_markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
         .table_margin(m.block_margin.0, m.block_margin.1)
         .rule_margin(m.rule.0, m.rule.1)
         .image_margin(m.image.0, m.image.1)
-}
-
-/// Configures Markdown tables for the active [`crate::readability::TableLook`].
-///
-/// The `ConsoleV2` option keeps OpenCode's tactile `layer_01` Console tray
-/// (`packages/session-ui/src/components/markdown.css`) while removing the double parallel outer
-/// border (fill contrast defines the 3 pt bezel; one crisp 0.5 pt inner ring frames the concentric
-/// `bg_base` body card), keeping 18 pt wrapped leading, sharing a squeezed table's width by
-/// [`crate::readability::TableColumns`], letting narrow tables hug their content, respecting
-/// column alignment, fading scrolling edges softly (`56 pt`), and leaving row hover off for
-/// read-only text.
-fn apply_table_look(md: MarkdownStyle, p: &Pal, k: &rune_kit::Kit) -> MarkdownStyle {
-    use crate::readability::{TableColumns, TableLook};
-    let body_font = TextStyle::new(12.727, 400.0).lh(18.182);
-    let hug = crate::readability::table_hug();
-    let fade = crate::readability::table_fade().points();
-    let shrink = match crate::readability::table_columns() {
-        TableColumns::Proportional => rune_kit::TableShrink::Proportional,
-        TableColumns::WidestFirst => rune_kit::TableShrink::WidestFirst,
-    };
-    let shared = |md: MarkdownStyle, header_pad_y: f32| {
-        md.table_rules(p.border_muted).table_header_text(p.text).table_header_pad(8.0, header_pad_y)
-            .table_cell_padding(8.0, 7.0).table_font(body_font).table_tabular_figures(true)
-            .table_shrink(shrink).table_margin(16.0, 16.0).table_fade(fade)
-    };
-    let editorial = |md: MarkdownStyle, header_pad_y: f32| {
-        shared(md, header_pad_y).table_header_weight(650.0).table_full_width(!hug).table_column_align(true).table_row_hover(None)
-    };
-    match crate::readability::table_look() {
-        TableLook::ConsoleV2 => {
-            // Under forced-colors (`p.forced`), `layer_01` and `bg_base` share the same window
-            // fill, so keep solid theme `border` rings to preserve contrast.
-            let (outer_ring, inner_ring, inner_drop) = if p.forced {
-                (p.border, p.border, Color::TRANSPARENT)
-            } else {
-                (
-                    if p.dark { Color::TRANSPARENT } else { p.text.alpha(0.04) },
-                    p.text.alpha(if p.dark { 0.13 } else { 0.11 }),
-                    Color::BLACK.alpha(if p.dark { 0.34 } else { 0.06 }),
-                )
-            };
-            let shadows = [
-                rune::Shadow { y: 1.0, blur: 3.0, color: inner_drop, ..rune::Shadow::default() },
-                Pal::ring_out(inner_ring),
-            ];
-            // Concentric inside rune-kit's 6 pt frame radius (`6.0 - 3.0 = 3.0`).
-            editorial(md.table_frame(p.layer1, outer_ring, 3.0).table_body(p.q.neutral, 3.0, &shadows), 7.0)
-        }
-        TableLook::TonalTray => {
-            let (tray, card) = if p.dark {
-                (crate::palette::over(p.bg_base, p.text, 0.06), crate::palette::over(p.bg_base, Color::BLACK, 0.22))
-            } else {
-                (crate::palette::over(p.bg_base, p.text, 0.05), p.bg_base)
-            };
-            let forced_ring = [Pal::ring_out(p.border)];
-            let (outer_ring, shadows): (Color, &[rune::Shadow]) = if p.forced { (p.border, &forced_ring) } else { (Color::TRANSPARENT, &[]) };
-            editorial(md.table_frame(tray, outer_ring, 3.0).table_body(card, 3.0, shadows), 7.0)
-        }
-        TableLook::Hairline => editorial(md.table_outline(None).table_header_fill(Color::TRANSPARENT).table_header_rule(p.border).table_flush_left(true), 8.0),
-        TableLook::LegacyTray => md.table_card(k).table_header_text(p.muted).table_header_weight(530.0).table_column_align(false).table_fade(0.0),
-        // Keep `Flat` full-width until upstream `anomalyco/rune#4488` shrinks ringed outline frames.
-        TableLook::Flat => shared(md.table_frame(p.bg_base, p.border_muted, 0.5).table_header_fill(p.text.alpha(if p.dark { 0.03 } else { 0.02 })), 8.0)
-            .table_full_width(true).table_header_weight(700.0).table_column_align(false),
-    }
 }
 
 /// The least a diagram in a reply shrinks to fit the column: below it labels get too small to
@@ -676,7 +624,7 @@ pub fn activity_ring_static(p: &Pal, size: f32) -> El { static_ring(size, busy_i
 /// card that works draws this, so they all read alike at any size (throttled to 8 Hz on settled
 /// software tiers).
 pub fn busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
-    let s = rune_kit::Spinner::new().size(size).color(busy_ink(k));
+    let s = rune_kit::Spinner::new().size(size).color(busy_ink(k)).essential(true);
     (if settled_software() { s.fps(8.0) } else { s }).build(k).key("ring")
 }
 
@@ -685,7 +633,7 @@ pub fn busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
 /// (`tab-nav.css:64-67`). Holds a static frame (0 Hz) on settled software tiers.
 pub fn tab_busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
     let color = if k.dark { k.c.icon_base } else { busy_ink(k) };
-    if settled_software() { static_ring(size, color) } else { rune_kit::Spinner::new().size(size).color(color).build(k).key("ring") }
+    if settled_software() { static_ring(size, color) } else { rune_kit::Spinner::new().size(size).color(color).essential(true).build(k).key("ring") }
 }
 
 /// The busy glyph's ink in light and dark: `icon_muted` (`activity-ring.css`,

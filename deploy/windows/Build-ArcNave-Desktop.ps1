@@ -10,7 +10,7 @@
 #   - The OpenCode runtime CLI is downloaded from a fixed, versioned URL and must match the
 #     SHA-256 pinned in deploy\windows\cli-sha256.txt (or pass -CliZip for an offline copy,
 #     which is verified against the same pin).
-#   - ArcSand is cloned at a pinned tag (-ArcSandRef, default v1.0.0). A local checkout is only
+#   - ArcSand is cloned at a pinned tag (-ArcSandRef, default v1.1.0). A local checkout is only
 #     used when you pass -ArcSandDir explicitly; there is no implicit sibling-folder fallback.
 # ==============================================================================
 param(
@@ -18,7 +18,7 @@ param(
     [switch]$SkipSandbox,
     [string]$ArcSandDir = "",
     [string]$ArcSandRepo = "https://github.com/sabarisv15/arcsand.git",
-    [string]$ArcSandRef = "v1.0.0",
+    [string]$ArcSandRef = "v1.1.0",
     # Offline copy of opencode-windows-x64-baseline.zip (still verified against cli-sha256.txt).
     [string]$CliZip = "",
     # Already-built desktop binary to package instead of compiling (CI re-packaging, tests).
