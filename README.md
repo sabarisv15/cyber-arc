@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source srcset=".github/assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
-    <source srcset=".github/assets/logo-light.svg" media="(prefers-color-scheme: light)">
-    <img src=".github/assets/logo-light.svg" alt="Cyber-Arc logo" width="350">
+    <source srcset=".github/assets/logo-dark.png" media="(prefers-color-scheme: dark)">
+    <source srcset=".github/assets/logo-light.png" media="(prefers-color-scheme: light)">
+    <img src=".github/assets/logo-light.png" alt="arcnave: Cyber-Arc" width="420">
   </picture>
 </p>
 
